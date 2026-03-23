@@ -72,6 +72,7 @@ CommandBar::CommandBar(int x, int y, int w, int h) : Fl_Group(x, y, w, h) {
 
 void CommandBar::set_status(const std::string& text) {
     status_->copy_label(text.c_str());
+    status_->copy_tooltip(text.c_str());
     status_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     status_->redraw();
 }
@@ -83,6 +84,7 @@ void CommandBar::set_info(const std::string& text) {
 
 void CommandBar::set_warning(const std::string& text) {
     status_->copy_label(text.c_str());
+    status_->copy_tooltip(text.c_str());
     status_->labelcolor(theme::fl_rgb(0xFF4444));
     status_->redraw();
 }

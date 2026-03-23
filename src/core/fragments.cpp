@@ -187,6 +187,8 @@ MergeResult merge_fragment(Molecule& main, const Molecule& fragment,
         main.add_atom(a.Z, a.x + translation.x, a.y + translation.y,
                       a.z + translation.z);
     }
+    result.new_bond_start = first_new;
+    result.new_bond_end = first_new + frag.size() - 1;
     // Copy fragment internal bonds
     for (int i = 0; i < frag.size(); ++i) {
         for (int j : frag.adj[i]) {
@@ -235,13 +237,13 @@ MergeResult merge_fragment(Molecule& main, const Molecule& fragment,
     }
     if (h_to_remove >= 0) {
         main.remove_atom(h_to_remove);
-        if (h_to_remove <= result.new_bond_end) result.new_bond_end--;
+        if (h_to_remove >= result.new_bond_start &&
+            h_to_remove <= result.new_bond_end) result.new_bond_end--;
     }
 
     main.modified = true;
     result.ok = true;
-    result.new_bond_start = first_new;
-    // new_bond_end may have been adjusted by trimming
+    // new_bond range may have been adjusted by trimming
     if (result.new_bond_end >= main.size()) result.new_bond_end = main.size() - 1;
     return result;
 }

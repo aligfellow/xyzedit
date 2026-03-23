@@ -26,6 +26,7 @@ git clone <repo> && cd xyzedit
 - Bond detection using xyzgraph-style VDW thresholds with geometric cleanup
 - Fragment library: merge pre-built XYZ or SMILES-generated fragments
 - Geometric hydrogen placement for any coordination number (tetrahedral through octahedral+)
+- Rough optimization via xTB or AIMNet2 (`:opt`, `:opt all`, optional backend)
 - Stereocenter inversion (`:inv`)
 - Element change (`:c`), atom addition (`:add`), deletion (`:del`)
 - Undo/redo (Ctrl+Z/Y), dark/light themes (`-d`/`-l`)
@@ -60,6 +61,20 @@ Requires only a C++17 compiler, cmake, and X11 dev headers. Builds everything ex
 ```
 
 FLTK is optional. On Arch: `pacman -S fltk`. On Ubuntu: `apt install libfltk1.3-dev`.
+
+### AIMNet2 backend requirements (optional)
+
+`aimnet2` optimization backend is available in the GUI and requires Python + packages:
+
+```bash
+python3 -m pip install "aimnet[ase]"
+```
+
+If your default `python3` is not the right environment, point xyzedit at another interpreter:
+
+```bash
+export XYZEDIT_PYTHON=/path/to/python3.11
+```
 
 ## Usage
 
@@ -97,7 +112,7 @@ Options:
 | `:a i j k [val]` | Angle |
 | `:t i j k l [val]` | Torsion |
 | `:b i j` | Toggle bond |
-| `:s i [i...]` | Select atoms |
+| `:s i [i...]` | Select atoms (also `:s 1-5`, `:s 1,3,8`) |
 | `:c sym [i]` | Change element |
 | `:ah [i...]` | Add hydrogen |
 | `:dh [i...]` | Remove hydrogen |
@@ -107,6 +122,8 @@ Options:
 | `:smi SMILES` | Load SMILES fragment |
 | `:h [i]` | Set hot atom / cycle expendable H |
 | `:m i` | Merge fragment at atom |
+| `:opt [all] [xtb\|aimnet2]` | Rough optimization (default backend: xTB) |
+| `:err` | Show last full error message (GUI) |
 | `:w [file]` | Save |
 | `:e file` | Open |
 | `:n` / `:p` | Next/prev frame |

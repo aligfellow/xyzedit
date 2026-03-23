@@ -2,11 +2,15 @@
 
 #include <X11/keysym.h>
 #include <algorithm>
+#include <array>
+#include <chrono>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <iostream>
 #include <set>
+#include <unistd.h>
 
 #include "core/colors.h"
 #include "core/commands.h"
@@ -14,6 +18,7 @@
 #include "core/fragments.h"
 #include "core/hydrogens.h"
 #include "core/math3d.h"
+#include "core/optimizer.h"
 #include "core/paths.h"
 #include "core/render.h"
 #include "core/xyz_io.h"
@@ -42,6 +47,10 @@ X11App::X11App(int argc, char** argv) {
     }
 }
 
+X11App::~X11App() {
+    if (opt_thread_.joinable()) opt_thread_.join();
+}
+
 int X11App::run() {
     if (!win_.open(900, 700, "xyzedit")) {
         std::cerr << "Cannot open X11 display\n";
@@ -55,30 +64,36 @@ int X11App::run() {
 
     XEvent ev;
     while (running_) {
-        XNextEvent(win_.dpy(), &ev);
-        switch (ev.type) {
-            case Expose:
-                if (ev.xexpose.count == 0) redraw();
-                break;
-            case ConfigureNotify:
-                win_.resize(ev.xconfigure.width, ev.xconfigure.height);
-                redraw();
-                break;
-            case KeyPress:
-                handle_key(ev.xkey);
-                break;
-            case ButtonPress:
-                handle_button(ev.xbutton);
-                break;
-            case ButtonRelease:
-                handle_release(ev.xbutton);
-                break;
-            case MotionNotify:
-                // Drain motion events
-                while (XCheckTypedEvent(win_.dpy(), MotionNotify, &ev)) {}
-                handle_motion(ev.xmotion);
-                break;
+        bool handled_event = false;
+        while (XPending(win_.dpy()) > 0) {
+            XNextEvent(win_.dpy(), &ev);
+            handled_event = true;
+            switch (ev.type) {
+                case Expose:
+                    if (ev.xexpose.count == 0) redraw();
+                    break;
+                case ConfigureNotify:
+                    win_.resize(ev.xconfigure.width, ev.xconfigure.height);
+                    redraw();
+                    break;
+                case KeyPress:
+                    handle_key(ev.xkey);
+                    break;
+                case ButtonPress:
+                    handle_button(ev.xbutton);
+                    break;
+                case ButtonRelease:
+                    handle_release(ev.xbutton);
+                    break;
+                case MotionNotify:
+                    // Drain motion events
+                    while (XCheckTypedEvent(win_.dpy(), MotionNotify, &ev)) {}
+                    handle_motion(ev.xmotion);
+                    break;
+            }
         }
+        if (tick_optimization()) redraw();
+        if (!handled_event) usleep(12000);
     }
 
     win_.close();
@@ -230,6 +245,8 @@ void X11App::redraw() {
     heading("File");
     line(":w :e :q :wq");
     line(":n :p next/prev frame");
+    line(":opt [all] [xtb|aimnet2]");
+    line(":err print full error");
     gap();
     heading("Keys");
     line("wasd pan  arrows rotate");
@@ -265,6 +282,8 @@ void X11App::open_file(const std::string& path) {
         }
         filepath_ = path;
         history_.clear();
+        last_merge_start_ = -1;
+        last_merge_end_ = -1;
         reset_view();
         char buf[128];
         if (total_frames_ > 1)
@@ -366,6 +385,8 @@ void X11App::push_undo() { history_.push(mol_); }
 
 void X11App::do_undo() {
     if (history_.undo(mol_)) {
+        last_merge_start_ = -1;
+        last_merge_end_ = -1;
         selection_.clear();
         set_status("Undo");
     } else {
@@ -375,11 +396,227 @@ void X11App::do_undo() {
 
 void X11App::do_redo() {
     if (history_.redo(mol_)) {
+        last_merge_start_ = -1;
+        last_merge_end_ = -1;
         selection_.clear();
         set_status("Redo");
     } else {
         set_warning("Nothing to redo");
     }
+}
+
+bool X11App::edits_allowed() {
+    if (!opt_running_) return true;
+    set_warning("Optimization running - please wait");
+    return false;
+}
+
+std::vector<int> X11App::current_partial_scope() const {
+    if (!selection_.empty()) return selection_;
+    if (last_merge_start_ >= 0 && last_merge_end_ >= last_merge_start_ &&
+        last_merge_end_ < mol_.size()) {
+        std::vector<int> scope;
+        for (int i = last_merge_start_; i <= last_merge_end_; ++i) scope.push_back(i);
+        return scope;
+    }
+    return {};
+}
+
+void X11App::start_optimization(bool optimize_all, OptimizeBackend backend) {
+    finish_optimization_if_ready();
+
+    if (!edits_allowed()) return;
+    if (mol_.empty()) {
+        set_warning("No molecule loaded");
+        return;
+    }
+
+    OptimizeOptions opts;
+    opts.backend = backend;
+    opts.optimize_all = optimize_all;
+    bool fallback_full = false;
+    if (!optimize_all) {
+        opts.active_atoms = current_partial_scope();
+        if (opts.active_atoms.empty()) {
+            opts.optimize_all = true;
+            fallback_full = true;
+        }
+    }
+
+    if (opt_thread_.joinable()) opt_thread_.join();
+
+    Molecule snapshot = mol_;
+    opt_backend_ = backend;
+    opt_base_mol_ = snapshot;
+    opt_live_applied_ = false;
+    opt_last_preview_iter_ = -1;
+    opt_anim_frame_ = 0;
+    opt_anim_next_ = std::chrono::steady_clock::now();
+    opt_running_ = true;
+    {
+        std::lock_guard<std::mutex> lock(opt_mutex_);
+        opt_result_ready_ = false;
+    }
+    {
+        std::lock_guard<std::mutex> lock(opt_preview_mutex_);
+        opt_preview_ready_ = false;
+        opt_preview_iter_ = -1;
+    }
+
+    opts.live_preview = true;
+    opts.preview_interval_ms = 180;
+    opts.on_preview = [this](const Molecule& preview, int iter) {
+        std::lock_guard<std::mutex> lock(opt_preview_mutex_);
+        opt_preview_mol_ = preview;
+        opt_preview_iter_ = iter;
+        opt_preview_ready_ = true;
+    };
+
+    std::string backend_name = optimize_backend_name(backend);
+    if (fallback_full) {
+        set_status(backend_name + ": no local scope found, optimizing full system...");
+    } else {
+        set_status(backend_name + ": preparing optimization...");
+    }
+
+    opt_thread_ = std::thread([this, snapshot, opts]() mutable {
+        auto result = optimize_geometry(snapshot, opts);
+        {
+            std::lock_guard<std::mutex> lock(opt_mutex_);
+            opt_result_ = std::move(result);
+            opt_result_ready_ = true;
+            opt_running_ = false;
+        }
+    });
+}
+
+bool X11App::apply_optimization_preview_if_ready() {
+    Molecule preview;
+    int iter = -1;
+    bool ready = false;
+    {
+        std::lock_guard<std::mutex> lock(opt_preview_mutex_);
+        if (opt_preview_ready_) {
+            preview = opt_preview_mol_;
+            iter = opt_preview_iter_;
+            opt_preview_ready_ = false;
+            ready = true;
+        }
+    }
+    if (!ready) return false;
+
+    mol_ = std::move(preview);
+    mol_.filename = filepath_;
+    mol_.modified = opt_base_mol_.modified;
+    opt_live_applied_ = true;
+    if (iter >= 0) opt_last_preview_iter_ = iter;
+    return true;
+}
+
+bool X11App::finish_optimization_if_ready() {
+    OptimizeResult result;
+    bool ready = false;
+    {
+        std::lock_guard<std::mutex> lock(opt_mutex_);
+        if (opt_result_ready_) {
+            result = std::move(opt_result_);
+            opt_result_ready_ = false;
+            ready = true;
+        }
+    }
+    if (!ready) return false;
+
+    if (opt_thread_.joinable()) opt_thread_.join();
+
+    if (!result.ok) {
+        if (opt_live_applied_) {
+            mol_ = opt_base_mol_;
+            mol_.filename = filepath_;
+        }
+        {
+            std::lock_guard<std::mutex> lock(opt_preview_mutex_);
+            opt_preview_ready_ = false;
+            opt_preview_iter_ = -1;
+        }
+        opt_live_applied_ = false;
+        opt_last_preview_iter_ = -1;
+
+        last_error_detail_ = result.msg;
+        std::string summary = result.msg;
+        size_t nl = summary.find('\n');
+        if (nl != std::string::npos) summary = summary.substr(0, nl);
+        if (summary.size() > 110) summary = summary.substr(0, 107) + "...";
+        summary += " (:err for details)";
+        set_warning(summary);
+        return true;
+    }
+
+    last_error_detail_.clear();
+    if (opt_live_applied_) history_.push(opt_base_mol_);
+    else push_undo();
+
+    mol_ = std::move(result.mol);
+    mol_.filename = filepath_;
+    mol_.modified = true;
+    {
+        std::lock_guard<std::mutex> lock(opt_preview_mutex_);
+        opt_preview_ready_ = false;
+        opt_preview_iter_ = -1;
+    }
+    opt_live_applied_ = false;
+    opt_last_preview_iter_ = -1;
+    update_title();
+    update_selection_info();
+    set_status(result.msg);
+    return true;
+}
+
+bool X11App::tick_optimization() {
+    bool changed = false;
+
+    if (apply_optimization_preview_if_ready()) changed = true;
+    if (finish_optimization_if_ready()) changed = true;
+
+    if (opt_running_) {
+        auto now = std::chrono::steady_clock::now();
+        if (now < opt_anim_next_) return changed;
+        opt_anim_next_ = now + std::chrono::milliseconds(180);
+
+        static const std::array<const char*, 8> xtb_frames = {
+            "xTB: Nu:-      CH3-LG",
+            "xTB: Nu:-   -> CH3-LG",
+            "xTB: Nu:-  --> CH3-LG",
+            "xTB: Nu:- ---> CH3-LG",
+            "xTB: Nu---CH3---LG",
+            "xTB: Nu----CH3--LG",
+            "xTB: Nu-----CH3-LG",
+            "xTB: Nu-CH3 + LG:-",
+        };
+        static const std::array<const char*, 6> aimnet_frames = {
+            "AIMNet2: loading model...",
+            "AIMNet2: building neighbors...",
+            "AIMNet2: relaxing geometry...",
+            "AIMNet2: updating forces...",
+            "AIMNet2: relaxing geometry...",
+            "AIMNet2: checking convergence...",
+        };
+
+        std::string status;
+        if (opt_backend_ == OptimizeBackend::AIMNET2) {
+            status = aimnet_frames[opt_anim_frame_ % aimnet_frames.size()];
+        } else {
+            status = xtb_frames[opt_anim_frame_ % xtb_frames.size()];
+        }
+        if (opt_last_preview_iter_ >= 0) {
+            status += "  iter ";
+            status += std::to_string(opt_last_preview_iter_);
+        }
+        set_status(status);
+        opt_anim_frame_++;
+        changed = true;
+    }
+
+    return changed;
 }
 
 int X11App::pick_atom(int mx, int my) {
@@ -529,6 +766,7 @@ void X11App::handle_key(XKeyEvent& ev) {
         }
         else if (c == 'h') { set_status(": cmd | +/- nudge | wasd pan | arrows rot | n b l z | Esc"); }
         else if (c == '+' || c == '-') {
+            if (!edits_allowed()) { redraw(); return; }
             double sign = (c == '+') ? 1.0 : -1.0;
             if (!nudge_active_) { push_undo(); nudge_active_ = true; }
             if (selection_.size() == 2) {
@@ -683,6 +921,7 @@ void X11App::handle_release(XButtonEvent& ev) {
 
     // Auto-merge: empty canvas - place fragment on click anywhere
     if (merge_pending_ && mol_.empty() && !fragment_.empty()) {
+        if (!edits_allowed()) { redraw(); return; }
         push_undo();
         mol_ = fragment_;
         fragment_ = Molecule{};
@@ -693,11 +932,14 @@ void X11App::handle_release(XButtonEvent& ev) {
 
     // Auto-merge: click atom to merge
     if (merge_pending_ && picked >= 0) {
+        if (!edits_allowed()) { redraw(); return; }
         merge_pending_ = false;
         if (!fragment_.empty()) {
             push_undo();
             auto result = merge_fragment(mol_, fragment_, picked, hot_atom_, expendable_h_);
             if (result.ok) {
+                last_merge_start_ = result.new_bond_start;
+                last_merge_end_ = result.new_bond_end;
                 selection_.clear();
                 set_status("Merged");
             } else {
@@ -753,8 +995,31 @@ static bool is_int(const std::string& s) {
 
 void X11App::execute_command(const std::string& cmd_str) {
     try {
+    // Local helper: print last full error details.
+    std::string local = cmd_str;
+    local.erase(0, local.find_first_not_of(" \t"));
+    while (!local.empty() && (local.back() == ' ' || local.back() == '\t')) local.pop_back();
+    if (local == "err" || local == "error") {
+        if (last_error_detail_.empty()) {
+            set_warning("No detailed error available");
+        } else {
+            std::cerr << "==== xyzedit last error ====\n"
+                      << last_error_detail_ << "\n"
+                      << "==== end ====\n";
+            set_status("Last error printed to stderr");
+        }
+        redraw();
+        return;
+    }
+
     auto cmd = parse_command(cmd_str);
     if (!cmd.error.empty()) { set_warning(cmd.error); return; }
+
+    if (opt_running_ && cmd.type != CmdType::HELP && cmd.type != CmdType::QUIT) {
+        set_warning("Optimization running - please wait");
+        redraw();
+        return;
+    }
 
     bool is_edit = (cmd.type == CmdType::DIST && cmd.args.size() >= 3) ||
                    (cmd.type == CmdType::ANGLE && cmd.args.size() >= 4) ||
@@ -895,9 +1160,14 @@ void X11App::execute_command(const std::string& cmd_str) {
             if(cmd.args.size()>=2){
                 int t=std::stoi(cmd.args[1]);
                 if(t>=0&&t<mol_.size()){
+                    if(!edits_allowed()) break;
                     push_undo();
                     auto r=merge_fragment(mol_,fragment_,t,hot_atom_,expendable_h_);
-                    if(r.ok)set_status("Added "+sym);else set_warning(r.msg);
+                    if(r.ok){
+                        last_merge_start_ = r.new_bond_start;
+                        last_merge_end_ = r.new_bond_end;
+                        set_status("Added "+sym);
+                    } else set_warning(r.msg);
                 }
             } else if(mol_.empty()) {
                 merge_pending_=true; selection_.clear();
@@ -965,6 +1235,7 @@ void X11App::execute_command(const std::string& cmd_str) {
             }
             if(mol_.empty()) {
                 // Empty canvas - place fragment directly
+                if(!edits_allowed()) break;
                 push_undo();
                 mol_ = fragment_;
                 fragment_ = Molecule{};
@@ -974,9 +1245,14 @@ void X11App::execute_command(const std::string& cmd_str) {
             }
             int t=std::stoi(cmd.args[0]);
             if(t<0||t>=mol_.size()){set_warning("Invalid index");break;}
+            if(!edits_allowed()) break;
             push_undo();
             auto r=merge_fragment(mol_,fragment_,t,hot_atom_,expendable_h_);
-            if(r.ok){merge_pending_=false;selection_.clear();set_status("Merged");}
+            if(r.ok){
+                last_merge_start_ = r.new_bond_start;
+                last_merge_end_ = r.new_bond_end;
+                merge_pending_=false;selection_.clear();set_status("Merged");
+            }
             else set_warning(r.msg);
             break;
         }
@@ -1059,20 +1335,48 @@ void X11App::execute_command(const std::string& cmd_str) {
         case CmdType::NEXT:
             if(frame_idx_<0||frames_.empty()){set_warning("Not multi-frame");break;}
             if(frame_idx_>=(int)frames_.size()-1){set_warning("Last frame");break;}
-            frame_idx_++;mol_=frames_[frame_idx_];history_.clear();reset_view();
+            frame_idx_++;mol_=frames_[frame_idx_];history_.clear();
+            last_merge_start_ = -1;
+            last_merge_end_ = -1;
+            reset_view();
             {char b[32];snprintf(b,32,"Frame %d/%d",frame_idx_+1,total_frames_);set_status(b);}
             break;
         case CmdType::PREV:
             if(frame_idx_<0||frames_.empty()){set_warning("Not multi-frame");break;}
             if(frame_idx_<=0){set_warning("First frame");break;}
-            frame_idx_--;mol_=frames_[frame_idx_];history_.clear();reset_view();
+            frame_idx_--;mol_=frames_[frame_idx_];history_.clear();
+            last_merge_start_ = -1;
+            last_merge_end_ = -1;
+            reset_view();
             {char b[32];snprintf(b,32,"Frame %d/%d",frame_idx_+1,total_frames_);set_status(b);}
             break;
-        case CmdType::OPT:
-            set_warning("Optimizer not available");
+        case CmdType::OPT: {
+            bool optimize_all = false;
+            OptimizeBackend backend = OptimizeBackend::XTB;
+            bool bad = false;
+            for (std::string tok : cmd.args) {
+                std::transform(tok.begin(), tok.end(), tok.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (tok == "all") {
+                    optimize_all = true;
+                } else if (tok == "xtb") {
+                    backend = OptimizeBackend::XTB;
+                } else if (tok == "aimnet2" || tok == "aimnet") {
+                    backend = OptimizeBackend::AIMNET2;
+                } else {
+                    bad = true;
+                    break;
+                }
+            }
+            if (bad) {
+                set_warning("Usage: :opt [all] [xtb|aimnet2]");
+                break;
+            }
+            start_optimization(optimize_all, backend);
             break;
+        }
         case CmdType::HELP:
-            set_status(":d :a :t :b :s :c :ah :dh :del :add :smi :f :h :m :inv :w :e :n :p :q");
+            set_status(":d :a :t :b :s :c :ah :dh :del :add :smi :f :h :m :inv :opt :err :w :e :n :p :q");
             break;
         default:
             set_warning("Not implemented");
