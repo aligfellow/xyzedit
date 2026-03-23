@@ -69,17 +69,36 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
     std::sort(order.begin(), order.end(),
               [&](int a, int b) { return draw_atoms[a].sz < draw_atoms[b].sz; });
 
-    // Bonds
+    // Bonds — clipped to atom surfaces
     if (show_bonds_flag) {
         for (int i = 0; i < mol.size(); ++i) {
             for (int j : mol.adj[i]) {
                 if (j <= i) continue;
                 const auto& ai = draw_atoms[i];
                 const auto& aj = draw_atoms[j];
+
+                // Clip bond at 3D sphere surfaces, then project
+                double si = (ai.Z == 1) ? 0.12 : 0.15;
+                double ri3 = vdw_radius(ai.Z) * si;
+                double sj = (aj.Z == 1) ? 0.12 : 0.15;
+                double rj3 = vdw_radius(aj.Z) * sj;
+
+                // 3D distance from screen deltas and z
+                double dx = aj.sx - ai.sx, dy = aj.sy - ai.sy;
+                double dz = aj.sz - ai.sz;
+                double len3 = std::sqrt((dx * dx + dy * dy) / (zoom * zoom) + dz * dz);
+                if (len3 < ri3 + rj3) continue;
+
+                // Screen offset = 2D delta * (3D_radius / 3D_distance)
+                double fi = ri3 / len3, fj = rj3 / len3;
+
                 double avg_z = (ai.sz + aj.sz - 2 * min_z) / (2 * z_range);
                 unsigned char r, g, b;
                 fog_color(0xC0C0C0, avg_z, bg_color, r, g, b);
-                scene.bonds.push_back({ai.sx, ai.sy, aj.sx, aj.sy, r, g, b});
+                double bond_sz = (ai.sz + aj.sz) / 2.0;
+                scene.bonds.push_back({ai.sx + dx * fi, ai.sy + dy * fi,
+                                       aj.sx - dx * fj, aj.sy - dy * fj,
+                                       r, g, b, bond_sz});
             }
         }
     }
@@ -115,9 +134,17 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
             contrast_text(r, g, b, lr, lg, lb);
             lbl = std::to_string(da.idx);
         }
-        scene.atoms.push_back({da.idx, da.sx, da.sy, radius, r, g, b, ring,
+        scene.atoms.push_back({da.idx, da.sx, da.sy, da.sz, radius, r, g, b, ring,
                                lbl, lr, lg, lb, lsz});
     }
+
+    // Build unified draw order (back to front by z-depth)
+    for (int i = 0; i < static_cast<int>(scene.bonds.size()); ++i)
+        scene.draw_order.push_back({DrawCommand::BOND, i, scene.bonds[i].sz});
+    for (int i = 0; i < static_cast<int>(scene.atoms.size()); ++i)
+        scene.draw_order.push_back({DrawCommand::ATOM, i, scene.atoms[i].sz});
+    std::sort(scene.draw_order.begin(), scene.draw_order.end(),
+              [](const DrawCommand& a, const DrawCommand& b) { return a.sz < b.sz; });
 
     // Bond length labels
     if (show_lengths && show_bonds_flag) {

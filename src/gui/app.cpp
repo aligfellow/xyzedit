@@ -16,6 +16,7 @@
 #include "core/fragments.h"
 #include "core/hydrogens.h"
 #include "core/math3d.h"
+#include "core/paths.h"
 #ifdef HAS_RDKIT
 #include "core/smiles.h"
 #endif
@@ -130,7 +131,7 @@ App::App(int argc, char** argv) {
     constexpr int HELP_H = 90;
     constexpr int GEOM_H = 100;
     int frag_h = vh - TOOLS_H - GEOM_H - HELP_H;
-    frag_panel_ = new FragPanel(vw, vy, sw, frag_h, "data/fragments");
+    frag_panel_ = new FragPanel(vw, vy, sw, frag_h, resolve_data_dir("data/fragments"));
     frag_panel_->on_interaction = [this]() {
         set_mode(Mode::NONE);  // deselect active tool
     };

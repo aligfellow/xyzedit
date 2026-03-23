@@ -21,51 +21,62 @@ void draw_scene(X11Window& win, const RenderScene& scene, const Rect& region,
                        static_cast<unsigned short>(region.h)};
     XSetClipRectangles(d, gc, 0, 0, &clip, 1, Unsorted);
 
-    // Draw bonds
-    for (auto& b : scene.bonds) {
-        XSetForeground(d, gc, win.rgb(b.r, b.g, b.b));
-        XSetLineAttributes(d, gc, 2, LineSolid, CapRound, JoinRound);
-        XDrawLine(d, buf, gc, static_cast<int>(b.x1), static_cast<int>(b.y1),
-                  static_cast<int>(b.x2), static_cast<int>(b.y2));
+    // Draw bonds and atoms interleaved by z-depth (painter's algorithm)
+    bool bond_mode = false;
+    for (auto& cmd : scene.draw_order) {
+        if (cmd.type == DrawCommand::BOND) {
+            if (!bond_mode) {
+                XSetLineAttributes(d, gc, 2, LineSolid, CapRound, JoinRound);
+                bond_mode = true;
+            }
+            auto& b = scene.bonds[cmd.index];
+            XSetForeground(d, gc, win.rgb(b.r, b.g, b.b));
+            XDrawLine(d, buf, gc, static_cast<int>(b.x1), static_cast<int>(b.y1),
+                      static_cast<int>(b.x2), static_cast<int>(b.y2));
+        } else {
+            if (bond_mode) {
+                XSetLineAttributes(d, gc, 1, LineSolid, CapButt, JoinMiter);
+                bond_mode = false;
+            }
+            auto& a = scene.atoms[cmd.index];
+            int r = static_cast<int>(a.radius);
+            int x = static_cast<int>(a.sx) - r;
+            int y = static_cast<int>(a.sy) - r;
+            int sz = r * 2;
+
+            // Filled circle
+            XSetForeground(d, gc, win.rgb(a.r, a.g, a.b));
+            XFillArc(d, buf, gc, x, y, sz, sz, 0, 360 * 64);
+
+            // Black outline
+            XSetForeground(d, gc, win.rgb(0, 0, 0));
+            XDrawArc(d, buf, gc, x, y, sz, sz, 0, 360 * 64);
+
+            // Selection ring
+            if (a.ring_type > 0) {
+                unsigned long ring_col = (a.ring_type == 2)
+                                             ? win.rgb(0xFF, 0x44, 0x44)
+                                             : win.rgb(0xFF, 0xD7, 0x00);
+                XSetForeground(d, gc, ring_col);
+                XDrawArc(d, buf, gc, x - 2, y - 2, sz + 4, sz + 4, 0, 360 * 64);
+                XDrawArc(d, buf, gc, x - 3, y - 3, sz + 6, sz + 6, 0, 360 * 64);
+            }
+
+            // Atom index label
+            if (!a.label.empty()) {
+                win.set_font(a.label_size, true);
+                XSetForeground(d, gc, win.rgb(a.lr, a.lg, a.lb));
+                int tw = win.text_width(a.label.c_str(), static_cast<int>(a.label.size()));
+                int th = win.font_ascent();
+                XDrawString(d, buf, gc,
+                            static_cast<int>(a.sx - tw / 2),
+                            static_cast<int>(a.sy + th / 3),
+                            a.label.c_str(), static_cast<int>(a.label.size()));
+            }
+        }
     }
-    XSetLineAttributes(d, gc, 1, LineSolid, CapButt, JoinMiter);
-
-    // Draw atoms (already Z-sorted in scene)
-    for (auto& a : scene.atoms) {
-        int r = static_cast<int>(a.radius);
-        int x = static_cast<int>(a.sx) - r;
-        int y = static_cast<int>(a.sy) - r;
-        int sz = r * 2;
-
-        // Filled circle
-        XSetForeground(d, gc, win.rgb(a.r, a.g, a.b));
-        XFillArc(d, buf, gc, x, y, sz, sz, 0, 360 * 64);
-
-        // Black outline
-        XSetForeground(d, gc, win.rgb(0, 0, 0));
-        XDrawArc(d, buf, gc, x, y, sz, sz, 0, 360 * 64);
-
-        // Selection ring
-        if (a.ring_type > 0) {
-            unsigned long ring_col = (a.ring_type == 2)
-                                         ? win.rgb(0xFF, 0x44, 0x44)
-                                         : win.rgb(0xFF, 0xD7, 0x00);
-            XSetForeground(d, gc, ring_col);
-            XDrawArc(d, buf, gc, x - 2, y - 2, sz + 4, sz + 4, 0, 360 * 64);
-            XDrawArc(d, buf, gc, x - 3, y - 3, sz + 6, sz + 6, 0, 360 * 64);
-        }
-
-        // Atom index label — drawn per-atom for correct Z-ordering
-        if (!a.label.empty()) {
-            win.set_font(a.label_size, true);
-            XSetForeground(d, gc, win.rgb(a.lr, a.lg, a.lb));
-            int tw = win.text_width(a.label.c_str(), static_cast<int>(a.label.size()));
-            int th = win.font_ascent();
-            XDrawString(d, buf, gc,
-                        static_cast<int>(a.sx - tw / 2),
-                        static_cast<int>(a.sy + th / 3),
-                        a.label.c_str(), static_cast<int>(a.label.size()));
-        }
+    if (bond_mode) {
+        XSetLineAttributes(d, gc, 1, LineSolid, CapButt, JoinMiter);
     }
 
     // Draw bond length labels (separate pass — between atoms, Z-order less critical)

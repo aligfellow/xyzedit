@@ -136,73 +136,122 @@ void MolViewport::draw() {
     std::sort(order.begin(), order.end(),
               [&](int a, int b) { return draw_atoms[a].sz < draw_atoms[b].sz; });
 
-    // Draw bonds
+    // Collect bonds for z-interleaving with atoms
+    struct BondDraw {
+        double sx1, sy1, sx2, sy2;
+        double sz;
+        unsigned char r, g, b;
+    };
+    std::vector<BondDraw> bond_draws;
     if (show_bonds) {
         for (int i = 0; i < mol_->size(); ++i) {
             for (int j : mol_->adj[i]) {
-                if (j <= i) continue;  // draw each bond once
+                if (j <= i) continue;
                 const auto& ai = draw_atoms[i];
                 const auto& aj = draw_atoms[j];
-                double avg_z = (ai.sz + aj.sz - 2 * min_z) / (2 * z_range);
+
+                // Clip bond at 3D sphere surfaces, then project
+                double si = (ai.Z == 1) ? 0.12 : 0.15;
+                double ri3 = vdw_radius(ai.Z) * si;
+                double sj = (aj.Z == 1) ? 0.12 : 0.15;
+                double rj3 = vdw_radius(aj.Z) * sj;
+
+                // 3D distance from screen deltas and z
+                double dx = aj.sx - ai.sx, dy = aj.sy - ai.sy;
+                double dz = aj.sz - ai.sz;
+                double len3 = std::sqrt((dx * dx + dy * dy) / (zoom_ * zoom_) + dz * dz);
+                if (len3 < ri3 + rj3) continue;
+
+                // Screen offset = 2D delta * (3D_radius / 3D_distance)
+                double fi = ri3 / len3, fj = rj3 / len3;
+
+                double avg_z_norm = (ai.sz + aj.sz - 2 * min_z) / (2 * z_range);
                 unsigned char r, g, b;
-                fog_color(theme::BOND_COLOR, avg_z, r, g, b);
-                fl_color(r, g, b);
-                fl_line_style(FL_SOLID, 2);
-                fl_line(static_cast<int>(ai.sx), static_cast<int>(ai.sy),
-                        static_cast<int>(aj.sx), static_cast<int>(aj.sy));
+                fog_color(theme::BOND_COLOR, avg_z_norm, r, g, b);
+                double bond_sz = (ai.sz + aj.sz) / 2.0;
+                bond_draws.push_back({ai.sx + dx * fi, ai.sy + dy * fi,
+                                      aj.sx - dx * fj, aj.sy - dy * fj,
+                                      bond_sz, r, g, b});
             }
         }
-        fl_line_style(0);  // reset
     }
 
-    // Draw atoms (back to front)
-    for (int oi : order) {
-        const auto& da = draw_atoms[oi];
-        // H atoms drawn slightly smaller for aesthetics
-        double scale = (da.Z == 1) ? 0.12 : 0.15;
-        double radius = vdw_radius(da.Z) * zoom_ * scale;
-        if (radius < 2) radius = 2;
+    // Build unified draw order: bonds + atoms sorted by z (back to front)
+    struct DrawItem {
+        enum Type : uint8_t { BOND, ATOM };
+        Type type;
+        int index;
+        double sz;
+    };
+    std::vector<DrawItem> draw_items;
+    draw_items.reserve(bond_draws.size() + order.size());
+    for (int i = 0; i < static_cast<int>(bond_draws.size()); ++i)
+        draw_items.push_back({DrawItem::BOND, i, bond_draws[i].sz});
+    for (int oi : order)
+        draw_items.push_back({DrawItem::ATOM, oi, draw_atoms[oi].sz});
+    std::sort(draw_items.begin(), draw_items.end(),
+              [](const DrawItem& a, const DrawItem& b) { return a.sz < b.sz; });
 
-        double z_norm = (da.sz - min_z) / z_range;
-        uint32_t base_color = cpk_color(da.Z);
-        unsigned char r, g, b;
-        fog_color(base_color, z_norm, r, g, b);
+    // Draw bonds and atoms interleaved by z-depth
+    bool in_bond_mode = false;
+    for (const auto& item : draw_items) {
+        if (item.type == DrawItem::BOND) {
+            if (!in_bond_mode) {
+                fl_line_style(FL_SOLID, 2);
+                in_bond_mode = true;
+            }
+            const auto& bd = bond_draws[item.index];
+            fl_color(bd.r, bd.g, bd.b);
+            fl_line(static_cast<int>(bd.sx1), static_cast<int>(bd.sy1),
+                    static_cast<int>(bd.sx2), static_cast<int>(bd.sy2));
+        } else {
+            if (in_bond_mode) {
+                fl_line_style(0);
+                in_bond_mode = false;
+            }
+            const auto& da = draw_atoms[item.index];
+            double scale = (da.Z == 1) ? 0.12 : 0.15;
+            double radius = vdw_radius(da.Z) * zoom_ * scale;
+            if (radius < 2) radius = 2;
 
-        // Fill atom circle with thin outline
-        fl_color(r, g, b);
-        fl_pie(static_cast<int>(da.sx - radius), static_cast<int>(da.sy - radius),
-               static_cast<int>(radius * 2), static_cast<int>(radius * 2), 0, 360);
-        fl_color(fl_rgb_color(0, 0, 0));
-        fl_arc(static_cast<int>(da.sx - radius), static_cast<int>(da.sy - radius),
-               static_cast<int>(radius * 2), static_cast<int>(radius * 2), 0, 360);
+            double z_norm = (da.sz - min_z) / z_range;
+            uint32_t base_color = cpk_color(da.Z);
+            unsigned char r, g, b;
+            fog_color(base_color, z_norm, r, g, b);
 
-        // Selection highlight ring
-        if (is_selected(da.idx)) {
-            bool is_first = (!selection.empty() && selection[0] == da.idx);
-            // Red ring only for expendable H in fragment viewer
-            uint32_t ring_color = (!is_first && highlight_expendable)
-                                      ? theme::HOT_ATOM_COLOR
-                                      : theme::SELECTION_COLOR;
-            fl_color(theme::fl_rgb(ring_color));
-            fl_arc(static_cast<int>(da.sx - radius - 2), static_cast<int>(da.sy - radius - 2),
-                   static_cast<int>(radius * 2 + 4), static_cast<int>(radius * 2 + 4), 0, 360);
-            fl_arc(static_cast<int>(da.sx - radius - 3), static_cast<int>(da.sy - radius - 3),
-                   static_cast<int>(radius * 2 + 6), static_cast<int>(radius * 2 + 6), 0, 360);
-        }
+            fl_color(r, g, b);
+            fl_pie(static_cast<int>(da.sx - radius), static_cast<int>(da.sy - radius),
+                   static_cast<int>(radius * 2), static_cast<int>(radius * 2), 0, 360);
+            fl_color(fl_rgb_color(0, 0, 0));
+            fl_arc(static_cast<int>(da.sx - radius), static_cast<int>(da.sy - radius),
+                   static_cast<int>(radius * 2), static_cast<int>(radius * 2), 0, 360);
 
-        // Atom number label — centered on atom, scales with zoom
-        if (show_numbers) {
-            int fsz = std::clamp(static_cast<int>(zoom_ * 0.25 * font_scale), 6, 28);
-            fl_color(contrast_text(r, g, b));
-            fl_font(FL_HELVETICA_BOLD, fsz);
-            std::string label = std::to_string(da.idx);
-            double tw = fl_width(label.c_str());
-            int th = fl_height();
-            fl_draw(label.c_str(),
-                    static_cast<int>(da.sx - tw / 2),
-                    static_cast<int>(da.sy + th / 4));
+            if (is_selected(da.idx)) {
+                bool is_first = (!selection.empty() && selection[0] == da.idx);
+                uint32_t ring_color = (!is_first && highlight_expendable)
+                                          ? theme::HOT_ATOM_COLOR
+                                          : theme::SELECTION_COLOR;
+                fl_color(theme::fl_rgb(ring_color));
+                fl_arc(static_cast<int>(da.sx - radius - 2), static_cast<int>(da.sy - radius - 2),
+                       static_cast<int>(radius * 2 + 4), static_cast<int>(radius * 2 + 4), 0, 360);
+                fl_arc(static_cast<int>(da.sx - radius - 3), static_cast<int>(da.sy - radius - 3),
+                       static_cast<int>(radius * 2 + 6), static_cast<int>(radius * 2 + 6), 0, 360);
+            }
+
+            if (show_numbers) {
+                int fsz = std::clamp(static_cast<int>(zoom_ * 0.25 * font_scale), 6, 28);
+                fl_color(contrast_text(r, g, b));
+                fl_font(FL_HELVETICA_BOLD, fsz);
+                std::string label = std::to_string(da.idx);
+                double tw = fl_width(label.c_str());
+                int th = fl_height();
+                fl_draw(label.c_str(),
+                        static_cast<int>(da.sx - tw / 2),
+                        static_cast<int>(da.sy + th / 4));
+            }
         }
     }
+    if (in_bond_mode) fl_line_style(0);
 
     // Bond length labels — contrast against viewport background
     if (show_lengths && show_bonds) {

@@ -14,6 +14,7 @@
 #include "core/fragments.h"
 #include "core/hydrogens.h"
 #include "core/math3d.h"
+#include "core/paths.h"
 #include "core/render.h"
 #include "core/xyz_io.h"
 #ifdef HAS_RDKIT
@@ -138,7 +139,7 @@ void X11App::redraw() {
         draw_scene(win_, frag_scene, {vw, 0, sw, fh}, colors::BG_VIEWPORT);
     } else if (show_frag_list_) {
         // Show available fragment names in the fragment viewport area
-        auto names = list_fragments("data/fragments");
+        auto names = list_fragments(resolve_data_dir("data/fragments"));
         int fsz = std::clamp(sw / 18, 10, 18);
         int flh = fsz + 4;
         int fx = vw + 8, fy = fsz + 6;
@@ -453,7 +454,7 @@ void X11App::handle_key(XKeyEvent& ev) {
                 std::string verb = cmd_buf_.substr(0, space_pos);
                 if (verb == "f" || verb == "frag") {
                     prefix = cmd_buf_.substr(space_pos + 1);
-                    auto names = list_fragments("data/fragments");
+                    auto names = list_fragments(resolve_data_dir("data/fragments"));
                     std::vector<std::string> matches;
                     for (auto& n : names)
                         if (prefix.empty() || n.substr(0, prefix.size()) == prefix)
@@ -960,7 +961,7 @@ void X11App::execute_command(const std::string& cmd_str) {
         case CmdType::FRAG: {
             if (cmd.args.empty() || cmd.args[0] == "help") {
                 // List available fragments
-                auto names = list_fragments("data/fragments");
+                auto names = list_fragments(resolve_data_dir("data/fragments"));
                 std::string list;
                 for (auto& n : names) { if (!list.empty()) list += " "; list += n; }
                 fragment_ = Molecule{};
@@ -968,7 +969,7 @@ void X11App::execute_command(const std::string& cmd_str) {
                 hot_atom_ = -1;
                 expendable_h_ = -1;
                 show_frag_list_ = true;
-                set_status(list.empty() ? "No fragments in data/fragments/" : list);
+                set_status(list.empty() ? "No fragments found" : list);
             } else if (cmd.args[0] == "clear") {
                 fragment_ = Molecule{};
                 merge_pending_ = false;
@@ -978,7 +979,7 @@ void X11App::execute_command(const std::string& cmd_str) {
                 set_status("Fragment cleared");
             } else {
                 std::string name = cmd.args[0];
-                std::string path = "data/fragments/" + name + ".xyz";
+                std::string path = resolve_data_dir("data/fragments") + "/" + name + ".xyz";
                 try {
                     fragment_ = load_fragment(path);
                     hot_atom_ = 0;
