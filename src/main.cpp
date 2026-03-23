@@ -5,7 +5,7 @@
 
 static void print_help() {
     std::puts(
-        "xyzedit — lightweight molecular editor for XYZ files\n"
+        "xyzedit - lightweight molecular editor for XYZ files\n"
         "\n"
         "Usage: xyzedit [options] [file.xyz]\n"
         "\n"

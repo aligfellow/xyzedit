@@ -97,7 +97,7 @@ void Molecule::detect_bonds() {
         }
     }
 
-    // Sort strongest bonds first — high-confidence bonds are added without
+    // Sort strongest bonds first - high-confidence bonds are added without
     // geometric checks; weaker bonds are validated against existing geometry.
     std::sort(candidates.begin(), candidates.end(),
               [](const BondCandidate& a, const BondCandidate& b) {
@@ -293,7 +293,7 @@ EditResult Molecule::set_angle(int i, int j, int k, double deg) {
     Vec3 bc = c - b;
     Vec3 axis = ba.cross(bc);
     if (axis.length_sq() < 1e-6) {
-        // Near-collinear — reuse last axis if available, else pick arbitrary
+        // Near-collinear - reuse last axis if available, else pick arbitrary
         if (last_angle_axis.length_sq() > 1e-12) {
             axis = last_angle_axis;
         } else {

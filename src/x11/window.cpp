@@ -67,7 +67,7 @@ void X11Window::swap() {
 
 void X11Window::set_font(int size, bool bold) {
     int key = (size << 1) | (bold ? 1 : 0);
-    if (key == font_key_) return;  // already active — no-op
+    if (key == font_key_) return;  // already active - no-op
     font_key_ = key;
 
     auto it = font_cache_.find(key);

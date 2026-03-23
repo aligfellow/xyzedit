@@ -29,7 +29,7 @@ public:
     int width() const { return w_; }
     int height() const { return h_; }
 
-    // Font — cached, never reloads same size
+    // Font - cached, never reloads same size
     void set_font(int size, bool bold = false);
     int text_width(const char* s, int len);
     int font_height() const;

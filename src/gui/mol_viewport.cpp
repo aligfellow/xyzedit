@@ -253,7 +253,7 @@ void MolViewport::draw() {
     }
     if (in_bond_mode) fl_line_style(0);
 
-    // Bond length labels — contrast against viewport background
+    // Bond length labels - contrast against viewport background
     if (show_lengths && show_bonds) {
         unsigned char bgr = (theme::BG_VIEWPORT >> 16) & 0xFF;
         unsigned char bgg = (theme::BG_VIEWPORT >> 8) & 0xFF;
@@ -329,7 +329,7 @@ int MolViewport::handle(int event) {
                         selection.push_back(picked);
                         redraw();
                     }
-                    // Ignore background clicks — keep selection
+                    // Ignore background clicks - keep selection
                     do_callback();
                 } else {
                     // Main viewport: normal selection behavior
@@ -433,7 +433,7 @@ int MolViewport::handle(int event) {
                 return 1;
             }
             // 'd' handled above as WASD pan
-            // No Ctrl+S — vim-style :w only
+            // No Ctrl+S - vim-style :w only
             if (ctrl && key == 'z') { if (on_key) on_key('z' | 0x1000); return 1; }
             if (ctrl && key == 'y') { if (on_key) on_key('y' | 0x1000); return 1; }
 

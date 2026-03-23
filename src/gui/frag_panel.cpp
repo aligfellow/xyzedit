@@ -32,7 +32,7 @@ FragPanel::FragPanel(int x, int y, int w, int h, const std::string& fragments_di
     title_->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
     cy += 22;
 
-    // Fragment viewport — click atoms to pick hot atom
+    // Fragment viewport - click atoms to pick hot atom
     int view_h = h - 180;  // viewport fills panel minus controls below
     if (view_h < 80) view_h = 80;
     frag_view_ = new MolViewport(cx, cy, cw, view_h);
@@ -203,14 +203,14 @@ void FragPanel::load_from_smiles() {
     } catch (...) {}
 #endif
     if (!smi_ok) {
-        // SMILES failed or no RDKit — try as element symbol
+        // SMILES failed or no RDKit - try as element symbol
         int Z = element_number(smi);
         if (Z == 0) {
             status_->copy_label(
 #ifdef HAS_RDKIT
                 "Invalid SMILES or element symbol"
 #else
-                "No RDKit — use element symbol or load XYZ fragment"
+                "No RDKit - use element symbol or load XYZ fragment"
 #endif
             );
             status_->labelcolor(theme::fl_rgb(0xFF4444));
@@ -220,7 +220,7 @@ void FragPanel::load_from_smiles() {
         // Build saturated atom geometrically (no RDKit needed)
         fragment = Molecule{};
         fragment.add_atom(Z, 0, 0, 0);
-        // Add H to fill valence — gives CH4, NH3, H2O, etc.
+        // Add H to fill valence - gives CH4, NH3, H2O, etc.
         add_hydrogens_geom(fragment, {0});  // adds 1
         // Keep adding until valence is full
         auto get_val = [](int z) -> int {

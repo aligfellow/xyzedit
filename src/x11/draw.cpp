@@ -79,7 +79,7 @@ void draw_scene(X11Window& win, const RenderScene& scene, const Rect& region,
         XSetLineAttributes(d, gc, 1, LineSolid, CapButt, JoinMiter);
     }
 
-    // Draw bond length labels (separate pass — between atoms, Z-order less critical)
+    // Draw bond length labels (separate pass - between atoms, Z-order less critical)
     for (auto& l : scene.labels) {
         bool is_index = (l.text.find('.') == std::string::npos);
         if (is_index) continue;  // atom indices already drawn above
@@ -111,7 +111,7 @@ void draw_cmdbar(X11Window& win, const Rect& region, uint32_t bg_color,
     int asc = win.font_ascent();
     int ty = region.y + asc + 4;
 
-    // Left text — contrast against bg
+    // Left text - contrast against bg
     unsigned char bgr = (bg_color >> 16) & 0xFF;
     unsigned char bgg = (bg_color >> 8) & 0xFF;
     unsigned char bgb = bg_color & 0xFF;

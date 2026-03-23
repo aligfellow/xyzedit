@@ -158,7 +158,7 @@ App::App(int argc, char** argv) {
             cmdbar_->set_warning(result.msg);
             return;
         }
-        // Fragment is rigid — preserves geometry from SMILES/XYZ.
+        // Fragment is rigid - preserves geometry from SMILES/XYZ.
         viewport_->clear_selection();
         viewport_->redraw();
         update_title();
@@ -607,7 +607,7 @@ void App::execute_command(const std::string& cmd_str) {
             }
 
             // Generate saturated fragment via SMILES (CH4, NH3, H2O, etc.)
-            // and enter merge mode — gives correct geometry from RDKit
+            // and enter merge mode - gives correct geometry from RDKit
             try {
                 // Build SMILES for saturated atom: [CH4], [NH3], [OH2], etc.
                 std::string smi = "[" + sym;
@@ -683,7 +683,7 @@ void App::execute_command(const std::string& cmd_str) {
         }
 
         case CmdType::ADD_H: {
-            // :ah [i...] — add H. Uses args as indices, or selection if none.
+            // :ah [i...] - add H. Uses args as indices, or selection if none.
             std::vector<int> targets;
             for (auto& x : cmd.args) {
                 if (is_int(x)) targets.push_back(std::stoi(x));
@@ -695,13 +695,13 @@ void App::execute_command(const std::string& cmd_str) {
             viewport_->redraw();
             update_title();
             char buf[32];
-            snprintf(buf, sizeof(buf), ":ah — added %d H", added);
+            snprintf(buf, sizeof(buf), ":ah - added %d H", added);
             cmdbar_->set_status(buf);
             break;
         }
 
         case CmdType::DEL_H: {
-            // :dh [i...] — remove 1 terminal H per atom. Uses args or selection.
+            // :dh [i...] - remove 1 terminal H per atom. Uses args or selection.
             std::vector<int> targets;
             for (auto& x : cmd.args) {
                 if (is_int(x)) targets.push_back(std::stoi(x));
@@ -731,13 +731,13 @@ void App::execute_command(const std::string& cmd_str) {
             viewport_->redraw();
             update_title();
             char buf2[32];
-            snprintf(buf2, sizeof(buf2), ":dh — removed %d H", removed);
+            snprintf(buf2, sizeof(buf2), ":dh - removed %d H", removed);
             cmdbar_->set_status(buf2);
             break;
         }
 
         case CmdType::CHANGE: {
-            // :c sym [i] — change element. If no i, use selection.
+            // :c sym [i] - change element. If no i, use selection.
             std::string sym = cmd.args[0];
             int Z = element_number(sym);
             if (Z == 0) { cmdbar_->set_warning("Unknown element: " + sym); break; }
@@ -760,7 +760,7 @@ void App::execute_command(const std::string& cmd_str) {
             mol_.modified = true;
             viewport_->redraw();
             update_title();
-            cmdbar_->set_status(":c " + sym + " — changed " + std::to_string(targets.size()) + " atom(s)");
+            cmdbar_->set_status(":c " + sym + " - changed " + std::to_string(targets.size()) + " atom(s)");
             break;
         }
 
@@ -772,7 +772,7 @@ void App::execute_command(const std::string& cmd_str) {
             auto& frag = frag_panel_->fragment;
 
             if (cmd.args.empty()) {
-                // :h — cycle expendable H on current hot atom
+                // :h - cycle expendable H on current hot atom
                 int ha = frag_panel_->hot_atom;
                 if (ha < 0 || ha >= frag.size()) { cmdbar_->set_warning("No hot atom set"); break; }
                 std::vector<int> term_h;
@@ -787,7 +787,7 @@ void App::execute_command(const std::string& cmd_str) {
                 }
                 frag_panel_->expendable_h = term_h[(cur + 1) % term_h.size()];
             } else {
-                // :h i — set hot atom
+                // :h i - set hot atom
                 int idx = std::stoi(cmd.args[0]);
                 if (idx < 0 || idx >= frag.size()) {
                     cmdbar_->set_warning("Invalid fragment atom index");
@@ -806,10 +806,10 @@ void App::execute_command(const std::string& cmd_str) {
             int ha = frag_panel_->hot_atom;
             int eh = frag_panel_->expendable_h;
             if (eh >= 0) {
-                snprintf(buf, sizeof(buf), "Hot: %s%d, removes H%d — :h to cycle, :m i to merge",
+                snprintf(buf, sizeof(buf), "Hot: %s%d, removes H%d - :h to cycle, :m i to merge",
                          frag.atoms[ha].symbol.c_str(), ha, eh);
             } else {
-                snprintf(buf, sizeof(buf), "Hot: %s%d — :m i to merge",
+                snprintf(buf, sizeof(buf), "Hot: %s%d - :m i to merge",
                          frag.atoms[ha].symbol.c_str(), ha);
             }
             cmdbar_->set_status(buf);
@@ -850,7 +850,7 @@ void App::execute_command(const std::string& cmd_str) {
 
         case CmdType::SMILES: {
 #ifndef HAS_RDKIT
-            cmdbar_->set_warning("No RDKit — :smi unavailable. Use XYZ fragments.");
+            cmdbar_->set_warning("No RDKit - :smi unavailable. Use XYZ fragments.");
             break;
 #else
             std::string smi;
@@ -866,7 +866,7 @@ void App::execute_command(const std::string& cmd_str) {
                 merge_pending_ = true;
                 viewport_->clear_selection();
                 char buf[64];
-                snprintf(buf, sizeof(buf), "%d atoms — click target to merge",
+                snprintf(buf, sizeof(buf), "%d atoms - click target to merge",
                          frag_panel_->fragment.size());
                 cmdbar_->set_status(buf);
             } catch (const std::exception& e) {
@@ -877,7 +877,7 @@ void App::execute_command(const std::string& cmd_str) {
         }
 
         case CmdType::OPT:
-            cmdbar_->set_warning("Optimizer not available — edit geometry with :d :a :t +/-");
+            cmdbar_->set_warning("Optimizer not available - edit geometry with :d :a :t +/-");
             break;
 
         case CmdType::NEXT: {
@@ -921,7 +921,7 @@ void App::execute_command(const std::string& cmd_str) {
         }
 
         case CmdType::INVERT: {
-            // :inv [i] — invert stereocenter by swapping two substituent subtrees
+            // :inv [i] - invert stereocenter by swapping two substituent subtrees
             int center = -1;
             if (!cmd.args.empty()) {
                 center = std::stoi(cmd.args[0]);
@@ -947,11 +947,11 @@ void App::execute_command(const std::string& cmd_str) {
                     candidates.push_back({n, sz});
                 }
             }
-            // Sort by subtree size — swap the two smallest
+            // Sort by subtree size - swap the two smallest
             std::sort(candidates.begin(), candidates.end(),
                       [](const Sub& a, const Sub& b) { return a.size < b.size; });
             if (candidates.size() < 2) {
-                cmdbar_->set_warning("Cannot invert — need 2 non-ring substituents");
+                cmdbar_->set_warning("Cannot invert - need 2 non-ring substituents");
                 break;
             }
 
@@ -986,7 +986,7 @@ void App::execute_command(const std::string& cmd_str) {
             viewport_->redraw();
             update_title();
             char ibuf[64];
-            snprintf(ibuf, sizeof(ibuf), ":inv %d — swapped subtrees at %s%d and %s%d",
+            snprintf(ibuf, sizeof(ibuf), ":inv %d - swapped subtrees at %s%d and %s%d",
                      center, mol_.atoms[na].symbol.c_str(), na,
                      mol_.atoms[nb].symbol.c_str(), nb);
             cmdbar_->set_status(ibuf);
@@ -1148,10 +1148,10 @@ void App::handle_mode_click(int atom_idx) {
                 int i = sel[0], j = sel[1];
                 if (mol_.has_bond(i, j)) {
                     mol_.remove_bond(i, j);
-                    cmdbar_->set_status("BOND: removed — click 2 more");
+                    cmdbar_->set_status("BOND: removed - click 2 more");
                 } else {
                     mol_.add_bond(i, j);
-                    cmdbar_->set_status("BOND: added — click 2 more");
+                    cmdbar_->set_status("BOND: added - click 2 more");
                 }
                 sel.clear();
                 viewport_->redraw();
@@ -1168,7 +1168,7 @@ void App::handle_mode_click(int atom_idx) {
             viewport_->redraw();
             update_title();
             char buf[32];
-            snprintf(buf, sizeof(buf), "+H: added %d H — click more", added);
+            snprintf(buf, sizeof(buf), "+H: added %d H - click more", added);
             cmdbar_->set_status(buf);
             break;
         }
@@ -1193,7 +1193,7 @@ void App::handle_mode_click(int atom_idx) {
             viewport_->selection.clear();
             viewport_->redraw();
             update_title();
-            if (found) cmdbar_->set_status("-H: removed — click more");
+            if (found) cmdbar_->set_status("-H: removed - click more");
             else cmdbar_->set_warning("-H: no terminal H on this atom");
             break;
         }
@@ -1232,7 +1232,7 @@ void App::handle_mode_click(int atom_idx) {
                     viewport_->redraw();
                     update_title();
                     cmdbar_->set_status("ADD " + element_symbol(mode_element_) +
-                                        ": placed — click more");
+                                        ": placed - click more");
                 } else {
                     cmdbar_->set_warning(result.msg);
                 }

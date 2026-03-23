@@ -69,7 +69,7 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
     std::sort(order.begin(), order.end(),
               [&](int a, int b) { return draw_atoms[a].sz < draw_atoms[b].sz; });
 
-    // Bonds — clipped to atom surfaces
+    // Bonds - clipped to atom surfaces
     if (show_bonds_flag) {
         for (int i = 0; i < mol.size(); ++i) {
             for (int j : mol.adj[i]) {

@@ -138,18 +138,25 @@ void X11App::redraw() {
                                        font_scale_, colors::BG_VIEWPORT);
         draw_scene(win_, frag_scene, {vw, 0, sw, fh}, colors::BG_VIEWPORT);
     } else if (show_frag_list_) {
-        // Show available fragment names in the fragment viewport area
+        // Show available fragment names in a multi-column grid
         auto names = list_fragments(resolve_data_dir("data/fragments"));
         int fsz = std::clamp(sw / 18, 10, 18);
         int flh = fsz + 4;
-        int fx = vw + 8, fy = fsz + 6;
+        int avail_h = fh - 12;
+        int max_rows = std::max(avail_h / flh, 1);
+        int ncols = (static_cast<int>(names.size()) + max_rows - 1) / max_rows;
+        if (ncols < 1) ncols = 1;
+        int col_w = (sw - 16) / ncols;
         win_.set_font(fsz, false);
         XSetForeground(win_.dpy(), win_.gc(), win_.rgb(colors::TEXT_DIM));
-        for (auto& n : names) {
-            if (fy > fh - 4) break;
+        for (int i = 0; i < static_cast<int>(names.size()); ++i) {
+            int col = i / max_rows;
+            int row = i % max_rows;
+            int fx = vw + 8 + col * col_w;
+            int fy = fsz + 6 + row * flh;
+            if (fx >= vw + sw) break;
             XDrawString(win_.dpy(), win_.buf(), win_.gc(), fx, fy,
-                        n.c_str(), static_cast<int>(n.size()));
-            fy += flh;
+                        names[i].c_str(), static_cast<int>(names[i].size()));
         }
     } else {
         int esz = std::clamp(sw / 16, 12, 20);
@@ -159,13 +166,18 @@ void X11App::redraw() {
         XDrawString(win_.dpy(), win_.buf(), win_.gc(), vw + 8, fh / 2,
                     hint, static_cast<int>(strlen(hint)));
     }
-    // Help text -font scales with sidebar width
+    // Help text - flows into a second column if needed
     int head_sz = std::clamp(sw / 16, 12, 20);
     int body_sz = std::clamp(sw / 18, 10, 18);
-    int hx = vw + 8;
-    int hy = fh + head_sz + 4;
     int line_h = head_sz + 6;
-    // Heading color: bright on dark, dark on light
+    int help_top = fh + head_sz + 4;
+    int help_max_y = H - CMDBAR_H - 4;
+    int base_hx = vw + 8;
+    int col_w = (sw - 12) / 2;
+    int hx = base_hx;
+    int hy = help_top;
+    int col = 0;
+
     double bg_lum = 0.299 * ((colors::BG_PANEL >> 16) & 0xFF) +
                     0.587 * ((colors::BG_PANEL >> 8) & 0xFF) +
                     0.114 * (colors::BG_PANEL & 0xFF);
@@ -174,7 +186,13 @@ void X11App::redraw() {
     unsigned long body_col = (bg_lum > 140) ? win_.rgb(0x55, 0x55, 0x55)
                                              : win_.rgb(0x90, 0x90, 0x90);
 
+    auto next_col = [&]() {
+        if (col == 0) { col = 1; hx = base_hx + col_w; hy = help_top; }
+    };
+
     auto heading = [&](const char* s) {
+        if (hy + line_h + (line_h - 4) > help_max_y) next_col();
+        if (hy + line_h > help_max_y) return;
         win_.set_font(head_sz, true);
         XSetForeground(win_.dpy(), win_.gc(), head_col);
         XDrawString(win_.dpy(), win_.buf(), win_.gc(), hx, hy,
@@ -182,37 +200,37 @@ void X11App::redraw() {
         hy += line_h;
     };
     auto line = [&](const char* s) {
+        if (hy + (line_h - 4) > help_max_y) next_col();
+        if (hy + (line_h - 4) > help_max_y) return;
         win_.set_font(body_sz, false);
         XSetForeground(win_.dpy(), win_.gc(), body_col);
         XDrawString(win_.dpy(), win_.buf(), win_.gc(), hx + 4, hy,
                     s, static_cast<int>(strlen(s)));
         hy += line_h - 4;
     };
+    auto gap = [&]() { hy += 4; };
 
     heading("Geometry");
-    line(":d i j [v]    distance");
+    line(":d i j [v]  distance");
     line(":a i j k [v]  angle");
-    line(":t i j k l [v] torsion");
-    line("+/-  nudge selected");
-    hy += 4;
+    line(":t i j k l [v]  torsion");
+    line("+/- nudge selected");
+    gap();
     heading("Edit");
-    line(":b i j   bond toggle");
-    line(":c sym   change element");
+    line(":b i j  bond toggle");
+    line(":c sym  change element");
     line(":ah :dh  add/remove H");
-    line(":del     delete atoms");
-    line(":inv     invert stereo");
-    hy += 4;
+    line(":del  :inv  delete/invert");
+    gap();
     heading("Fragment");
     line(":f name  load (Tab)");
     line(":smi CCO  or  :add C");
-    line(":h  cycle hot atom");
-    line(":m i  merge at atom");
-    hy += 4;
+    line(":h cycle hot  :m [i] merge");
+    gap();
     heading("File");
-    line(":w :e :q  :q! :wq");
-    line(":n :p  next/prev frame");
-    line(":s i   select atoms");
-    hy += 4;
+    line(":w :e :q :wq");
+    line(":n :p next/prev frame");
+    gap();
     heading("Keys");
     line("wasd pan  arrows rotate");
     line("n b l z  toggles/print");
@@ -941,8 +959,12 @@ void X11App::execute_command(const std::string& cmd_str) {
         }
         case CmdType::MERGE: {
             if(fragment_.empty()){set_warning("No fragment");break;}
-            if(mol_.empty() || cmd.args.empty()) {
-                // Empty canvas or no target - place fragment directly
+            if(cmd.args.empty() && !mol_.empty()) {
+                set_warning("Usage: :m i (molecule not empty)");
+                break;
+            }
+            if(mol_.empty()) {
+                // Empty canvas - place fragment directly
                 push_undo();
                 mol_ = fragment_;
                 fragment_ = Molecule{};
@@ -961,15 +983,12 @@ void X11App::execute_command(const std::string& cmd_str) {
         case CmdType::FRAG: {
             if (cmd.args.empty() || cmd.args[0] == "help") {
                 // List available fragments
-                auto names = list_fragments(resolve_data_dir("data/fragments"));
-                std::string list;
-                for (auto& n : names) { if (!list.empty()) list += " "; list += n; }
                 fragment_ = Molecule{};
                 merge_pending_ = false;
                 hot_atom_ = -1;
                 expendable_h_ = -1;
                 show_frag_list_ = true;
-                set_status(list.empty() ? "No fragments found" : list);
+                set_status(":f name to load");
             } else if (cmd.args[0] == "clear") {
                 fragment_ = Molecule{};
                 merge_pending_ = false;
@@ -993,7 +1012,7 @@ void X11App::execute_command(const std::string& cmd_str) {
                     show_frag_list_ = false;
                     selection_.clear();
                     char b[64];
-                    snprintf(b, 64, "%s — click target to merge", name.c_str());
+                    snprintf(b, 64, "%s - click target to merge", name.c_str());
                     set_status(b);
                 } catch (const std::exception& e) {
                     set_warning(std::string("Fragment not found: ") + name);

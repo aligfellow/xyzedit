@@ -53,7 +53,7 @@ static std::vector<Vec3> ideal_geometry(int n) {
         return {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
     }
 
-    // n > 6: Fibonacci sphere — gives near-optimal distribution for any n
+    // n > 6: Fibonacci sphere - gives near-optimal distribution for any n
     std::vector<Vec3> dirs(n);
     double golden = (1.0 + std::sqrt(5.0)) / 2.0;
     for (int i = 0; i < n; ++i) {
@@ -200,7 +200,7 @@ int add_hydrogens_geom(Molecule& mol, const std::vector<int>& atom_indices, int 
         // Assign fixed bonds to nearest ideal vertices
         auto assigned = assign_fixed(ideal, fixed_dirs);
 
-        // Collect unassigned ideal vertices — these are H positions
+        // Collect unassigned ideal vertices - these are H positions
         std::vector<bool> is_assigned(ideal.size(), false);
         for (int a : assigned) is_assigned[a] = true;
 

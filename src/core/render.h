@@ -51,7 +51,7 @@ struct RenderScene {
 };
 
 // Build a render scene from molecule state.
-// This is backend-agnostic — both FLTK and X11 use the same output.
+// This is backend-agnostic - both FLTK and X11 use the same output.
 RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
                         double zoom, double pan_x, double pan_y,
                         double center_x, double center_y, double center_z,

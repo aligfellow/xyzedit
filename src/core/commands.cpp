@@ -30,7 +30,7 @@ Command parse_command(const std::string& input) {
     // --- File / session ---
     if (verb == "q" || verb == "quit" || verb == "q!" || verb == "wq") {
         cmd.type = CmdType::QUIT;
-        // q! = force, wq = save+quit — pass through as args
+        // q! = force, wq = save+quit - pass through as args
         if (verb == "q!") cmd.args.push_back("!");
         else if (verb == "wq") cmd.args.push_back("wq");
 
@@ -127,8 +127,8 @@ Command parse_command(const std::string& input) {
 
     } else if (verb == "m" || verb == "merge") {
         cmd.type = CmdType::MERGE;
-        if (cmd.args.size() != 1) cmd.error = "Usage: :m i";
-        else if (!is_int(cmd.args[0])) cmd.error = "Index must be integer";
+        if (cmd.args.size() > 1) cmd.error = "Usage: :m [i]";
+        else if (cmd.args.size() == 1 && !is_int(cmd.args[0])) cmd.error = "Index must be integer";
 
     // --- Selection ---
     } else if (verb == "inv" || verb == "invert") {

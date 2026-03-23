@@ -28,7 +28,7 @@ public:
     std::function<void()> on_merge;
     std::function<void()> on_fragment_loaded;
     std::function<void()> on_hot_atom_picked;
-    std::function<void()> on_interaction;  // any fragment panel interaction — deselect main tool
+    std::function<void()> on_interaction;  // any fragment panel interaction - deselect main tool
 
     void set_fragments_dir(const std::string& dir);
     void auto_pick_expendable();

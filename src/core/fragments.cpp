@@ -72,7 +72,7 @@ MergeResult merge_fragment(Molecule& main, const Molecule& fragment,
     }
 
     if (target_neighbors.empty() && main.adj[target_idx].size() > 0) {
-        // All neighbors are being removed — use the first neighbor's neighbor instead
+        // All neighbors are being removed - use the first neighbor's neighbor instead
         // This handles edge cases but normally shouldn't happen
         result.msg = "No remaining neighbors after clobber";
         return result;
@@ -122,28 +122,45 @@ MergeResult merge_fragment(Molecule& main, const Molecule& fragment,
         }
     }
 
+    // Determine the fragment direction to align toward the parent.
+    Vec3 frag_dir{0, 0, 0};
     if (align_H >= 0) {
-        // Direction from hot atom toward this H in the fragment
-        Vec3 h_dir{frag.atoms[align_H].x - hot_pos.x,
-                   frag.atoms[align_H].y - hot_pos.y,
-                   frag.atoms[align_H].z - hot_pos.z};
-        h_dir = h_dir.normalized();
-
-        // We want this H to point toward the parent (along attach_dir)
-        // attach_dir points from parent toward target, so the H should
-        // point opposite: toward parent = -attach_dir
-        Vec3 desired = attach_dir * -1.0;
-
-        if (h_dir.length_sq() > 1e-8 && desired.length_sq() > 1e-8) {
-            Mat3 rot = align_rotation(h_dir, desired);
-            for (int i = 0; i < frag.size(); ++i) {
-                Vec3 p{frag.atoms[i].x - hot_pos.x, frag.atoms[i].y - hot_pos.y,
-                       frag.atoms[i].z - hot_pos.z};
-                Vec3 rp = rot * p;
-                frag.atoms[i].x = rp.x + hot_pos.x;
-                frag.atoms[i].y = rp.y + hot_pos.y;
-                frag.atoms[i].z = rp.z + hot_pos.z;
+        // Use the expendable H direction
+        frag_dir = {frag.atoms[align_H].x - hot_pos.x,
+                    frag.atoms[align_H].y - hot_pos.y,
+                    frag.atoms[align_H].z - hot_pos.z};
+    } else {
+        // No expendable H (e.g. N in pyridine/quinoline).
+        // Find the direction with most open space: negate the average
+        // of all neighbor bond vectors from the hot atom.
+        Vec3 avg_nb{0, 0, 0};
+        for (int nb : frag.adj[hot_idx]) {
+            Vec3 d{frag.atoms[nb].x - hot_pos.x,
+                   frag.atoms[nb].y - hot_pos.y,
+                   frag.atoms[nb].z - hot_pos.z};
+            double len = d.length();
+            if (len > 1e-8) {
+                avg_nb.x += d.x / len;
+                avg_nb.y += d.y / len;
+                avg_nb.z += d.z / len;
             }
+        }
+        // Point away from neighbors = most open space
+        frag_dir = avg_nb * -1.0;
+    }
+    frag_dir = frag_dir.normalized();
+
+    // Rotate fragment so frag_dir aligns toward the parent
+    Vec3 desired = attach_dir * -1.0;
+    if (frag_dir.length_sq() > 1e-8 && desired.length_sq() > 1e-8) {
+        Mat3 rot = align_rotation(frag_dir, desired);
+        for (int i = 0; i < frag.size(); ++i) {
+            Vec3 p{frag.atoms[i].x - hot_pos.x, frag.atoms[i].y - hot_pos.y,
+                   frag.atoms[i].z - hot_pos.z};
+            Vec3 rp = rot * p;
+            frag.atoms[i].x = rp.x + hot_pos.x;
+            frag.atoms[i].y = rp.y + hot_pos.y;
+            frag.atoms[i].z = rp.z + hot_pos.z;
         }
     }
 

@@ -66,7 +66,7 @@ private:
     bool running_ = true;
 
     // Theme colors
-    // Colors come from core/colors.h — shared with FLTK
+    // Colors come from core/colors.h - shared with FLTK
 
     static constexpr int CMDBAR_H = 24;
     static constexpr double SIDEBAR_RATIO = 0.30;

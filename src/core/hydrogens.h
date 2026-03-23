@@ -14,7 +14,7 @@ namespace xyzedit {
 int add_hydrogens_geom(Molecule& mol, const std::vector<int>& atom_indices, int count = 0);
 
 // Reposition existing terminal H on specified atoms to ideal geometry.
-// Does not add or remove — just moves existing H to fit the current coordination.
+// Does not add or remove - just moves existing H to fit the current coordination.
 void redistribute_hydrogens(Molecule& mol, const std::vector<int>& atom_indices);
 
 }  // namespace xyzedit
