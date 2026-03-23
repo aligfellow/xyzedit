@@ -1,0 +1,201 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <algorithm>
+#include <cmath>
+
+#include "core/molecule.h"
+
+using namespace xyzedit;
+using Catch::Matchers::WithinAbs;
+
+TEST_CASE("Molecule add/remove atoms") {
+    Molecule mol;
+    int idx = mol.add_atom(6, 0, 0, 0);  // carbon at origin
+    REQUIRE(idx == 0);
+    REQUIRE(mol.size() == 1);
+    REQUIRE(mol.atoms[0].Z == 6);
+    REQUIRE(mol.atoms[0].symbol == "C");
+
+    mol.add_atom(1, 1.0, 0, 0);  // hydrogen
+    REQUIRE(mol.size() == 2);
+
+    mol.remove_atom(0);
+    REQUIRE(mol.size() == 1);
+    REQUIRE(mol.atoms[0].Z == 1);  // hydrogen is now index 0
+}
+
+TEST_CASE("Molecule bonds") {
+    Molecule mol;
+    mol.add_atom(6, 0, 0, 0);
+    mol.add_atom(6, 1.54, 0, 0);
+    mol.add_atom(6, 3.08, 0, 0);
+
+    mol.add_bond(0, 1);
+    mol.add_bond(1, 2);
+
+    REQUIRE(mol.has_bond(0, 1));
+    REQUIRE(mol.has_bond(1, 0));
+    REQUIRE(mol.has_bond(1, 2));
+    REQUIRE_FALSE(mol.has_bond(0, 2));
+
+    mol.remove_bond(0, 1);
+    REQUIRE_FALSE(mol.has_bond(0, 1));
+}
+
+TEST_CASE("Molecule bond detection") {
+    Molecule mol;
+    // Two carbons at typical C-C distance
+    mol.add_atom(6, 0, 0, 0);
+    mol.add_atom(6, 1.54, 0, 0);
+    // A far-away atom (should not bond)
+    mol.add_atom(6, 10.0, 0, 0);
+
+    mol.detect_bonds();
+    REQUIRE(mol.has_bond(0, 1));
+    REQUIRE_FALSE(mol.has_bond(0, 2));
+    REQUIRE_FALSE(mol.has_bond(1, 2));
+}
+
+TEST_CASE("Molecule distance") {
+    Molecule mol;
+    mol.add_atom(6, 0, 0, 0);
+    mol.add_atom(6, 1.54, 0, 0);
+
+    REQUIRE_THAT(mol.distance(0, 1), WithinAbs(1.54, 1e-6));
+}
+
+TEST_CASE("Molecule angle") {
+    Molecule mol;
+    mol.add_atom(1, 1, 0, 0);
+    mol.add_atom(6, 0, 0, 0);
+    mol.add_atom(1, 0, 1, 0);
+
+    REQUIRE_THAT(mol.angle(0, 1, 2), WithinAbs(90.0, 1e-6));
+}
+
+TEST_CASE("Molecule torsion") {
+    Molecule mol;
+    // eclipsed conformation
+    mol.add_atom(1, 1, 0, 0);
+    mol.add_atom(6, 0, 0, 0);
+    mol.add_atom(6, 0, 0, 1.54);
+    mol.add_atom(1, 1, 0, 1.54);
+
+    double t = mol.torsion(0, 1, 2, 3);
+    REQUIRE_THAT(t, WithinAbs(0.0, 1e-6));
+}
+
+TEST_CASE("Ring detection") {
+    Molecule mol;
+    // Square: 0-1-2-3-0
+    mol.add_atom(6, 0, 0, 0);
+    mol.add_atom(6, 1.5, 0, 0);
+    mol.add_atom(6, 1.5, 1.5, 0);
+    mol.add_atom(6, 0, 1.5, 0);
+
+    mol.add_bond(0, 1);
+    mol.add_bond(1, 2);
+    mol.add_bond(2, 3);
+    mol.add_bond(3, 0);
+
+    REQUIRE(mol.in_same_ring(0, 1));
+    REQUIRE(mol.in_same_ring(1, 2));
+    REQUIRE(mol.in_same_ring(2, 3));
+    REQUIRE(mol.in_same_ring(3, 0));
+}
+
+TEST_CASE("Ring detection - no ring") {
+    Molecule mol;
+    // Linear: 0-1-2
+    mol.add_atom(6, 0, 0, 0);
+    mol.add_atom(6, 1.5, 0, 0);
+    mol.add_atom(6, 3.0, 0, 0);
+
+    mol.add_bond(0, 1);
+    mol.add_bond(1, 2);
+
+    REQUIRE_FALSE(mol.in_same_ring(0, 1));
+    REQUIRE_FALSE(mol.in_same_ring(1, 2));
+}
+
+TEST_CASE("Downstream atoms") {
+    Molecule mol;
+    // Chain: 0-1-2-3
+    mol.add_atom(6, 0, 0, 0);
+    mol.add_atom(6, 1.5, 0, 0);
+    mol.add_atom(6, 3.0, 0, 0);
+    mol.add_atom(6, 4.5, 0, 0);
+
+    mol.add_bond(0, 1);
+    mol.add_bond(1, 2);
+    mol.add_bond(2, 3);
+
+    auto ds = mol.downstream(1, 2);
+    REQUIRE(ds.size() == 2);
+    // Should contain 2 and 3
+    bool has2 = std::find(ds.begin(), ds.end(), 2) != ds.end();
+    bool has3 = std::find(ds.begin(), ds.end(), 3) != ds.end();
+    REQUIRE(has2);
+    REQUIRE(has3);
+}
+
+TEST_CASE("Set distance - linear chain") {
+    Molecule mol;
+    mol.add_atom(6, 0, 0, 0);
+    mol.add_atom(6, 1.54, 0, 0);
+    mol.add_atom(6, 3.08, 0, 0);
+
+    mol.add_bond(0, 1);
+    mol.add_bond(1, 2);
+
+    auto result = mol.set_distance(0, 1, 2.0);
+    REQUIRE(result.ok);
+    REQUIRE_THAT(mol.distance(0, 1), WithinAbs(2.0, 1e-6));
+    // Atom 2 should have moved too (downstream)
+    REQUIRE_THAT(mol.distance(1, 2), WithinAbs(1.54, 1e-6));
+}
+
+TEST_CASE("Set distance - ring refused") {
+    Molecule mol;
+    mol.add_atom(6, 0, 0, 0);
+    mol.add_atom(6, 1.5, 0, 0);
+    mol.add_atom(6, 1.5, 1.5, 0);
+    mol.add_atom(6, 0, 1.5, 0);
+
+    mol.add_bond(0, 1);
+    mol.add_bond(1, 2);
+    mol.add_bond(2, 3);
+    mol.add_bond(3, 0);
+
+    auto result = mol.set_distance(0, 1, 2.0);
+    REQUIRE_FALSE(result.ok);
+    REQUIRE(result.msg.find("ring") != std::string::npos);
+}
+
+TEST_CASE("Centroid") {
+    Molecule mol;
+    mol.add_atom(6, 0, 0, 0);
+    mol.add_atom(6, 2, 0, 0);
+    mol.add_atom(6, 0, 2, 0);
+
+    double cx, cy, cz;
+    mol.centroid(cx, cy, cz);
+    REQUIRE_THAT(cx, WithinAbs(2.0 / 3.0, 1e-6));
+    REQUIRE_THAT(cy, WithinAbs(2.0 / 3.0, 1e-6));
+    REQUIRE_THAT(cz, WithinAbs(0.0, 1e-6));
+}
+
+TEST_CASE("Remove atom updates bonds") {
+    Molecule mol;
+    mol.add_atom(6, 0, 0, 0);    // 0
+    mol.add_atom(6, 1.5, 0, 0);  // 1
+    mol.add_atom(6, 3.0, 0, 0);  // 2
+
+    mol.add_bond(0, 1);
+    mol.add_bond(1, 2);
+
+    mol.remove_atom(0);
+    // Old 1 is now 0, old 2 is now 1
+    REQUIRE(mol.size() == 2);
+    REQUIRE(mol.has_bond(0, 1));
+}

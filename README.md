@@ -1,0 +1,150 @@
+# xyzedit
+
+A lightweight, vim-style molecular editor for XYZ files. Fast, native, keyboard-driven. Works over SSH with X11 forwarding.
+
+Two binaries:
+- **`xyzedit`** — pure X11, lightweight (~275KB), vim-style, ideal for clusters and SSH
+- **`xyzedit-gui`** — FLTK GUI with fragment panel and geometry sliders (optional)
+
+## Quick start
+
+```bash
+# Clone and run (precompiled Linux x86_64 binary included)
+git clone <repo> && cd xyzedit
+./xyzedit molecule.xyz
+
+# Or the full GUI version
+./xyzedit-gui molecule.xyz
+```
+
+## Features
+
+- Load, view, and edit XYZ molecular structure files
+- Multi-frame XYZ trajectory support (`:n`/`:p` to navigate)
+- Vim-style `:` command bar with history (Up/Down arrows)
+- Distance, angle, and torsion editing with `+`/`-` nudge keys
+- Bond detection using xyzgraph-style VDW thresholds with geometric cleanup
+- Fragment library: merge pre-built XYZ or SMILES-generated fragments
+- Geometric hydrogen placement for any coordination number (tetrahedral through octahedral+)
+- Stereocenter inversion (`:inv`)
+- Element change (`:c`), atom addition (`:add`), deletion (`:del`)
+- Undo/redo (Ctrl+Z/Y), dark/light themes (`-d`/`-l`)
+- Font scaling (`[`/`]`), atom numbers (`n`), bond lengths (`l`)
+- Print XYZ to stdout (`z`)
+
+## Build
+
+### With SMILES support (recommended)
+
+```bash
+conda env create -f environment.yml
+conda activate xyzedit-build
+make
+```
+
+The conda env provides RDKit (C++ headers + libs) and Boost headers. Everything else uses system tools (g++, cmake, X11).
+
+### Without conda (no SMILES)
+
+```bash
+make
+```
+
+Requires only a C++17 compiler, cmake, and X11 dev headers. Builds everything except `:smi` — element input and XYZ fragment loading still work.
+
+### Build outputs
+
+```
+./xyzedit       — pure X11, keyboard-driven (default)
+./xyzedit-gui   — FLTK GUI version (built automatically if FLTK is found)
+```
+
+FLTK is optional. On Arch: `pacman -S fltk`. On Ubuntu: `apt install libfltk1.3-dev`.
+
+## Usage
+
+```
+xyzedit [options] [file.xyz]
+xyzedit-gui [options] [file.xyz]
+
+Options:
+  -h    Show help
+  -d    Dark theme (default)
+  -l    Light theme
+```
+
+## Keys
+
+| Key | Action |
+|-----|--------|
+| `:` | Command mode |
+| `Esc` | Clear selection / cancel |
+| `wasd` | Pan |
+| arrows | Rotate |
+| scroll | Zoom |
+| `+` `-` | Nudge distance/angle/torsion |
+| `[` `]` | Font size |
+| `n` `b` `l` | Toggle numbers/bonds/lengths |
+| `z` | Print XYZ to stdout |
+| `h` | Show help |
+| `Ctrl+Z/Y` | Undo/redo |
+
+## Commands
+
+| Command | Action |
+|---------|--------|
+| `:d i j [val]` | Distance (query or set) |
+| `:a i j k [val]` | Angle |
+| `:t i j k l [val]` | Torsion |
+| `:b i j` | Toggle bond |
+| `:s i [i...]` | Select atoms |
+| `:c sym [i]` | Change element |
+| `:ah [i...]` | Add hydrogen |
+| `:dh [i...]` | Remove hydrogen |
+| `:del [i...]` | Delete atoms |
+| `:add sym [i]` | Add saturated atom |
+| `:inv [i]` | Invert stereocenter |
+| `:smi SMILES` | Load SMILES fragment |
+| `:h [i]` | Set hot atom / cycle expendable H |
+| `:m i` | Merge fragment at atom |
+| `:w [file]` | Save |
+| `:e file` | Open |
+| `:n` / `:p` | Next/prev frame |
+| `:q` | Quit (`:q!` force, `:wq` save+quit) |
+
+## Fragment workflow
+
+1. Type SMILES (e.g. `c1ccccc1`) or element (`C`, `Mn`) in fragment input, press Enter
+2. Click hot atom in fragment viewer (gold ring) — click again to cycle expendable H (red ring)
+3. Click target atom in main viewport — fragment merges, expendable H removed
+
+Pre-built fragments in `data/fragments/`: CH3, OH, NH2, phenyl, benzene, cyclohexane, COOH, CF3, CN, CHO, SH, PH3, NO2, vinyl, ethylene, acetyl, isopropyl.
+
+## Data sources
+
+- VDW radii: Charry & Tkatchenko, JCTC 2024, 20, 7469 (via xyzgraph)
+- CPK colors: from xyzrender
+- Bond detection: element-pair VDW thresholds with geometric cleanup (from xyzgraph)
+
+## Architecture
+
+```
+src/core/    — shared logic (no UI dependency)
+  molecule, elements, math3d, xyz_io, commands, history,
+  fragments, hydrogens, render, colors, smiles (optional RDKit)
+
+src/x11/     — pure X11 frontend (xyzedit, default)
+  app, window, draw, main
+
+src/gui/     — FLTK frontend (xyzedit-gui, optional)
+  app, mol_viewport, frag_panel, geom_panel, command_bar, theme
+
+tests/       — Catch2 unit tests (core only)
+data/fragments/  — pre-built XYZ fragment files
+```
+
+Both frontends consume `core/render.h::build_scene()` for backend-agnostic rendering.
+
+## Author
+
+Dr. A. S. Goodfellow

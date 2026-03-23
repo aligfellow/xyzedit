@@ -1,0 +1,13 @@
+build/
+build-debug/
+compile_commands.json
+.claude/
+CLAUDE*
+*plan*
+*.swp
+*.swo
+*~
+*.o
+*.a
+*.so
+deps/

@@ -1,0 +1,88 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include "core/commands.h"
+
+using namespace xyzedit;
+
+TEST_CASE("Parse :q") {
+    REQUIRE(parse_command("q").type == CmdType::QUIT);
+    REQUIRE(parse_command("quit").type == CmdType::QUIT);
+}
+
+TEST_CASE("Parse :w") {
+    auto cmd = parse_command("w output.xyz");
+    REQUIRE(cmd.type == CmdType::WRITE);
+    REQUIRE(cmd.args[0] == "output.xyz");
+
+    REQUIRE(parse_command("w").type == CmdType::WRITE);  // no arg = save current
+    REQUIRE_FALSE(parse_command("w a b").error.empty());  // too many
+}
+
+TEST_CASE("Parse :e") {
+    REQUIRE(parse_command("e mol.xyz").type == CmdType::EDIT);
+    REQUIRE_FALSE(parse_command("e").error.empty());      // missing filename
+    REQUIRE_FALSE(parse_command("e a b").error.empty());   // too many
+}
+
+TEST_CASE("Parse :d - strict args") {
+    // Query: exactly 2 int args
+    auto cmd = parse_command("d 3 4");
+    REQUIRE(cmd.type == CmdType::DIST);
+    REQUIRE(cmd.error.empty());
+
+    // Set: exactly 3 args (2 int + 1 number)
+    cmd = parse_command("d 3 4 1.54");
+    REQUIRE(cmd.type == CmdType::DIST);
+    REQUIRE(cmd.error.empty());
+
+    // Short form works too
+    cmd = parse_command("dist 3 4");
+    REQUIRE(cmd.type == CmdType::DIST);
+
+    // Errors
+    REQUIRE_FALSE(parse_command("d 3").error.empty());           // too few
+    REQUIRE_FALSE(parse_command("d 3 4 1.5 extra").error.empty()); // too many
+    REQUIRE_FALSE(parse_command("d x 4").error.empty());         // non-integer index
+    REQUIRE_FALSE(parse_command("d 3 4 abc").error.empty());     // non-number value
+}
+
+TEST_CASE("Parse :a - strict args") {
+    REQUIRE(parse_command("a 1 2 3").error.empty());
+    REQUIRE(parse_command("a 1 2 3 120").error.empty());
+    REQUIRE(parse_command("ang 1 2 3 120").error.empty());
+    REQUIRE_FALSE(parse_command("a 1 2").error.empty());
+    REQUIRE_FALSE(parse_command("a 1 2 3 4 5").error.empty());
+    REQUIRE_FALSE(parse_command("a 1 2 3 abc").error.empty());
+}
+
+TEST_CASE("Parse :t - strict args") {
+    REQUIRE(parse_command("t 1 2 3 4").error.empty());
+    REQUIRE(parse_command("t 1 2 3 4 60").error.empty());
+    REQUIRE(parse_command("tor 1 2 3 4").error.empty());
+    REQUIRE_FALSE(parse_command("t 1 2 3").error.empty());
+    REQUIRE_FALSE(parse_command("t 1 2 3 4 5 6").error.empty());
+    REQUIRE_FALSE(parse_command("t 1 2 3 x").error.empty());
+}
+
+TEST_CASE("Parse :b - strict args") {
+    REQUIRE(parse_command("b 0 1").error.empty());
+    REQUIRE(parse_command("bond 0 1").error.empty());
+    REQUIRE(parse_command("bond 0 1").error.empty());
+    REQUIRE_FALSE(parse_command("b 0").error.empty());
+    REQUIRE_FALSE(parse_command("b 0 1 2").error.empty());
+    REQUIRE_FALSE(parse_command("b x 1").error.empty());
+}
+
+TEST_CASE("Parse :del") {
+    REQUIRE(parse_command("del").error.empty());       // delete selection
+    REQUIRE(parse_command("del 0 1 2").error.empty()); // delete specific
+    REQUIRE_FALSE(parse_command("del x").error.empty());
+}
+
+TEST_CASE("Parse unknown") {
+    REQUIRE(parse_command("foobar").error.find("Unknown") != std::string::npos);
+}
+
+TEST_CASE("Parse empty") {
+    REQUIRE(parse_command("").error.find("Empty") != std::string::npos);
+}

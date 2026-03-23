@@ -1,0 +1,6 @@
+name: xyzedit-build
+channels:
+  - defaults
+dependencies:
+  - defaults::rdkit
+  - defaults::libboost-headers

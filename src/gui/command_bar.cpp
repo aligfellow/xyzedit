@@ -1,0 +1,177 @@
+#include "gui/command_bar.h"
+
+#include <FL/Fl.H>
+#include <FL/Fl_Window.H>
+#include <FL/fl_draw.H>
+
+#include "gui/theme.h"
+
+namespace xyzedit {
+
+// Custom input that forwards Up/Down/Escape to parent CommandBar
+class CmdInput : public Fl_Input {
+public:
+    CommandBar* bar = nullptr;
+    CmdInput(int x, int y, int w, int h) : Fl_Input(x, y, w, h) {}
+    int handle(int event) override {
+        if (event == FL_KEYBOARD) {
+            int key = Fl::event_key();
+            if (key == FL_Up || key == FL_Down || key == FL_Escape) {
+                if (bar) return bar->handle(event);
+            }
+            if (key == FL_Enter || key == FL_KP_Enter) {
+                // Ensure callback fires even after programmatic value set
+                do_callback();
+                return 1;
+            }
+        }
+        return Fl_Input::handle(event);
+    }
+};
+
+CommandBar::CommandBar(int x, int y, int w, int h) : Fl_Group(x, y, w, h) {
+    box(FL_FLAT_BOX);
+    color(theme::fl_rgb(theme::BG_STATUSBAR));
+
+    int input_w = 300;
+    int info_w = 200;
+    int status_w = w - input_w - info_w;
+
+    status_ = new Fl_Box(x, y, status_w, h, "");
+    status_->box(FL_FLAT_BOX);
+    status_->color(theme::fl_rgb(theme::BG_STATUSBAR));
+    status_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    status_->labelfont(FL_COURIER);
+    status_->labelsize(13);
+    status_->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+
+    auto* ci = new CmdInput(x, y, input_w, h);
+    ci->bar = this;
+    input_ = ci;
+    input_->box(FL_FLAT_BOX);
+    input_->color(theme::fl_rgb(theme::BG_STATUSBAR));
+    input_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    input_->textfont(FL_COURIER);
+    input_->textsize(13);
+    input_->cursor_color(theme::fl_rgb(theme::TEXT_PRIMARY));
+    input_->when(FL_WHEN_ENTER_KEY);
+    input_->callback(input_cb, this);
+    input_->hide();
+
+    info_ = new Fl_Box(x + w - info_w, y, info_w, h, "");
+    info_->box(FL_FLAT_BOX);
+    info_->color(theme::fl_rgb(theme::BG_STATUSBAR));
+    info_->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
+    info_->labelfont(FL_COURIER);
+    info_->labelsize(13);
+    info_->align(FL_ALIGN_RIGHT | FL_ALIGN_INSIDE);
+
+    end();
+    resizable(status_);
+}
+
+void CommandBar::set_status(const std::string& text) {
+    status_->copy_label(text.c_str());
+    status_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    status_->redraw();
+}
+
+void CommandBar::set_info(const std::string& text) {
+    info_->copy_label(text.c_str());
+    info_->redraw();
+}
+
+void CommandBar::set_warning(const std::string& text) {
+    status_->copy_label(text.c_str());
+    status_->labelcolor(theme::fl_rgb(0xFF4444));
+    status_->redraw();
+}
+
+void CommandBar::activate_command() {
+    command_active_ = true;
+    hist_pos_ = -1;
+    status_->hide();
+    input_->value(":");
+    input_->position(1);
+    input_->show();
+    input_->take_focus();
+    redraw();
+}
+
+void CommandBar::submit_command() {
+    std::string cmd = input_->value();
+    cancel_command();
+    if (!cmd.empty() && cmd[0] == ':') cmd = cmd.substr(1);
+    if (!cmd.empty()) {
+        // Add to history (avoid duplicating last entry)
+        if (history_.empty() || history_.back() != cmd) {
+            history_.push_back(cmd);
+            if (static_cast<int>(history_.size()) > MAX_HISTORY) {
+                history_.erase(history_.begin());
+            }
+        }
+        if (on_command) on_command(cmd);
+    }
+}
+
+void CommandBar::cancel_command() {
+    command_active_ = false;
+    input_->hide();
+    input_->value("");
+    status_->show();
+    if (window()) window()->take_focus();
+    redraw();
+}
+
+void CommandBar::history_up() {
+    if (history_.empty()) return;
+    if (hist_pos_ < 0) {
+        hist_pos_ = static_cast<int>(history_.size()) - 1;
+    } else if (hist_pos_ > 0) {
+        --hist_pos_;
+    }
+    std::string val = ":" + history_[hist_pos_];
+    input_->value(val.c_str());
+    input_->position(static_cast<int>(val.size()));
+}
+
+void CommandBar::history_down() {
+    if (history_.empty() || hist_pos_ < 0) return;
+    if (hist_pos_ < static_cast<int>(history_.size()) - 1) {
+        ++hist_pos_;
+        std::string val = ":" + history_[hist_pos_];
+        input_->value(val.c_str());
+        input_->position(static_cast<int>(val.size()));
+    } else {
+        hist_pos_ = -1;
+        input_->value(":");
+        input_->position(1);
+    }
+}
+
+int CommandBar::handle(int event) {
+    // Intercept keys BEFORE children (Fl_Input eats arrow keys otherwise)
+    if (command_active_ && (event == FL_KEYBOARD || event == FL_SHORTCUT)) {
+        int key = Fl::event_key();
+        if (key == FL_Escape) {
+            cancel_command();
+            return 1;
+        }
+        if (key == FL_Up) {
+            history_up();
+            return 1;
+        }
+        if (key == FL_Down) {
+            history_down();
+            return 1;
+        }
+    }
+    return Fl_Group::handle(event);
+}
+
+void CommandBar::input_cb(Fl_Widget*, void* data) {
+    auto* bar = static_cast<CommandBar*>(data);
+    bar->submit_command();
+}
+
+}  // namespace xyzedit
