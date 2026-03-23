@@ -23,10 +23,10 @@ enum class CmdType {
     HOT,           // :h i - set hot atom
     MERGE,         // :m i - merge at atom
     INVERT,        // :inv [i] - invert stereocenter
-    SELECT,        // :s i [i...]
+    SELECT,        // :s i [i...], :s 1-5, :s 1,3,8
     NEXT,          // :n
     PREV,          // :p
-    OPT,           // :opt [all]
+    OPT,           // :opt [all] [xtb|aimnet2]
     FRAG,          // :f [name|help|clear]
     HELP,          // :help
 };
