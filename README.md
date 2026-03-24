@@ -39,7 +39,7 @@ git clone <repo> && cd xyzedit
 ```bash
 conda env create -f environment.yml
 conda activate xyzedit-build
-make
+make clean && make
 ```
 
 The conda env provides RDKit (C++ headers + libs) and Boost headers. Everything else uses system tools (g++, cmake, X11).
@@ -47,7 +47,7 @@ The conda env provides RDKit (C++ headers + libs) and Boost headers. Everything 
 ### Without conda (no SMILES)
 
 ```bash
-make
+make clean && make
 ```
 
 Requires only a C++17 compiler, cmake, and X11 dev headers. Builds everything except `:smi` — element input and XYZ fragment loading still work.
@@ -81,6 +81,7 @@ Options:
 | `Esc` | Clear selection / cancel |
 | `wasd` | Pan |
 | arrows | Rotate |
+| `/` `\` | Zoom in/out |
 | scroll | Zoom |
 | `+` `-` | Nudge distance/angle/torsion |
 | `[` `]` | Font size |
