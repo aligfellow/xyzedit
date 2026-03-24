@@ -68,7 +68,7 @@ private:
     // Theme colors
     // Colors come from core/colors.h - shared with FLTK
 
-    static constexpr int CMDBAR_H = 24;
+    static constexpr int CMDBAR_H = 34;
     static constexpr double SIDEBAR_RATIO = 0.30;
     static constexpr double FRAG_HEIGHT_RATIO = 0.4;
 

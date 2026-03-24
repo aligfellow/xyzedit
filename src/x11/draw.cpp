@@ -107,7 +107,7 @@ void draw_cmdbar(X11Window& win, const Rect& region, uint32_t bg_color,
     XSetForeground(d, gc, win.rgb(bg_color));
     XFillRectangle(d, buf, gc, region.x, region.y, region.w, region.h);
 
-    win.set_font(14);
+    win.set_font(18);
     int asc = win.font_ascent();
     int ty = region.y + asc + 4;
 

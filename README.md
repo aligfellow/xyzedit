@@ -29,6 +29,7 @@ git clone <repo> && cd xyzedit
 - Stereocenter inversion (`:inv`)
 - Element change (`:c`), atom addition (`:add`), deletion (`:del`)
 - Undo/redo (Ctrl+Z/Y), dark/light themes (`-d`/`-l`)
+- Keyboard zoom (`/`/`\`) and mouse scroll zoom
 - Font scaling (`[`/`]`), atom numbers (`n`), bond lengths (`l`)
 - Print XYZ to stdout (`z`)
 
