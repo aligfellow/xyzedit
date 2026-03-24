@@ -79,6 +79,30 @@ TEST_CASE("Parse :del") {
     REQUIRE_FALSE(parse_command("del x").error.empty());
 }
 
+TEST_CASE("Parse :s with ranges and lists") {
+    auto cmd = parse_command("s 1-5");
+    REQUIRE(cmd.type == CmdType::SELECT);
+    REQUIRE(cmd.error.empty());
+    REQUIRE(cmd.args == std::vector<std::string>{"1", "2", "3", "4", "5"});
+
+    cmd = parse_command("s 1,2,3");
+    REQUIRE(cmd.error.empty());
+    REQUIRE(cmd.args == std::vector<std::string>{"1", "2", "3"});
+
+    cmd = parse_command("s 1-3,6 8");
+    REQUIRE(cmd.error.empty());
+    REQUIRE(cmd.args == std::vector<std::string>{"1", "2", "3", "6", "8"});
+
+    // Deduplicate while preserving first-seen order
+    cmd = parse_command("s 1,2,2,3 1-3");
+    REQUIRE(cmd.error.empty());
+    REQUIRE(cmd.args == std::vector<std::string>{"1", "2", "3"});
+
+    REQUIRE_FALSE(parse_command("s 5-2").error.empty());
+    REQUIRE_FALSE(parse_command("s 1-a").error.empty());
+    REQUIRE_FALSE(parse_command("s").error.empty());
+}
+
 TEST_CASE("Parse unknown") {
     REQUIRE(parse_command("foobar").error.find("Unknown") != std::string::npos);
 }

@@ -112,7 +112,7 @@ App::App(int argc, char** argv) {
                 char buf[64];
                 snprintf(buf, sizeof(buf), "angle = %.1f deg", mol_.angle(sel[0], sel[1], sel[2]));
                 cmdbar_->set_status(buf);
-            } else if (sel.size() >= 4) {
+            } else if (sel.size() == 4) {
                 double t = mol_.torsion(sel[0], sel[1], sel[2], sel[3]) + sign * 5.0;
                 mol_.set_torsion(sel[0], sel[1], sel[2], sel[3], t);
                 viewport_->redraw();
@@ -380,7 +380,7 @@ void App::update_selection_info() {
                  mol_.atoms[sel[1]].symbol.c_str(), sel[1],
                  mol_.atoms[sel[2]].symbol.c_str(), sel[2], a);
         cmdbar_->set_status(buf);
-    } else if (sel.size() >= 4) {
+    } else if (sel.size() == 4) {
         double t = mol_.torsion(sel[0], sel[1], sel[2], sel[3]);
         snprintf(buf, sizeof(buf), "torsion(%s%d-%s%d-%s%d-%s%d) = %.2f deg",
                  mol_.atoms[sel[0]].symbol.c_str(), sel[0],
@@ -388,10 +388,13 @@ void App::update_selection_info() {
                  mol_.atoms[sel[2]].symbol.c_str(), sel[2],
                  mol_.atoms[sel[3]].symbol.c_str(), sel[3], t);
         cmdbar_->set_status(buf);
-    } else {
+    } else if (sel.size() == 1) {
         auto& a = mol_.atoms[sel[0]];
         snprintf(buf, sizeof(buf), "%s%d  (%.4f, %.4f, %.4f)",
                  a.symbol.c_str(), sel[0], a.x, a.y, a.z);
+        cmdbar_->set_status(buf);
+    } else {
+        snprintf(buf, sizeof(buf), "%zu atoms selected", sel.size());
         cmdbar_->set_status(buf);
     }
 }

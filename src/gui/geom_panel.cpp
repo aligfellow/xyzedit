@@ -169,7 +169,7 @@ void GeomPanel::update(const Molecule& mol, const std::vector<int>& selection) {
         ang_input_->range(0.0, 180.0);
         ang_input_->value(a);
         ang_group_->show();
-    } else if (sel_.size() >= 4) {
+    } else if (sel_.size() == 4) {
         int i = sel_[0], j = sel_[1], k = sel_[2], l = sel_[3];
         double t = mol.torsion(i, j, k, l);
 

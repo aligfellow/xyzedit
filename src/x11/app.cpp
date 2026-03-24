@@ -351,14 +351,25 @@ void X11App::update_selection_info() {
         snprintf(buf, sizeof(buf), "%s%d (%.3f,%.3f,%.3f)",
                  a.symbol.c_str(), selection_[0], a.x, a.y, a.z);
     } else if (selection_.size() == 2) {
-        snprintf(buf, sizeof(buf), "dist = %.4f A",
+        snprintf(buf, sizeof(buf), "dist(%s%d-%s%d) = %.4f A",
+                 mol_.atoms[selection_[0]].symbol.c_str(), selection_[0],
+                 mol_.atoms[selection_[1]].symbol.c_str(), selection_[1],
                  mol_.distance(selection_[0], selection_[1]));
     } else if (selection_.size() == 3) {
-        snprintf(buf, sizeof(buf), "angle = %.2f deg",
+        snprintf(buf, sizeof(buf), "angle(%s%d-%s%d-%s%d) = %.2f deg",
+                 mol_.atoms[selection_[0]].symbol.c_str(), selection_[0],
+                 mol_.atoms[selection_[1]].symbol.c_str(), selection_[1],
+                 mol_.atoms[selection_[2]].symbol.c_str(), selection_[2],
                  mol_.angle(selection_[0], selection_[1], selection_[2]));
-    } else if (selection_.size() >= 4) {
-        snprintf(buf, sizeof(buf), "torsion = %.2f deg",
+    } else if (selection_.size() == 4) {
+        snprintf(buf, sizeof(buf), "torsion(%s%d-%s%d-%s%d-%s%d) = %.2f deg",
+                 mol_.atoms[selection_[0]].symbol.c_str(), selection_[0],
+                 mol_.atoms[selection_[1]].symbol.c_str(), selection_[1],
+                 mol_.atoms[selection_[2]].symbol.c_str(), selection_[2],
+                 mol_.atoms[selection_[3]].symbol.c_str(), selection_[3],
                  mol_.torsion(selection_[0], selection_[1], selection_[2], selection_[3]));
+    } else {
+        snprintf(buf, sizeof(buf), "%zu atoms selected", selection_.size());
     }
     set_status(buf);
 }
@@ -547,7 +558,7 @@ void X11App::handle_key(XKeyEvent& ev) {
                 char buf[64];
                 snprintf(buf, sizeof(buf), "angle = %.1f deg", mol_.angle(selection_[0], selection_[1], selection_[2]));
                 set_status(buf);
-            } else if (selection_.size() >= 4) {
+            } else if (selection_.size() == 4) {
                 double v = mol_.torsion(selection_[0], selection_[1], selection_[2], selection_[3]) + sign * 5.0;
                 mol_.set_torsion(selection_[0], selection_[1], selection_[2], selection_[3], v);
                 char buf[64];
