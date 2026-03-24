@@ -818,11 +818,27 @@ void App::execute_command(const std::string& cmd_str) {
         }
 
         case CmdType::MERGE: {
-            int target = std::stoi(cmd.args[0]);
             if (frag_panel_->fragment.empty()) {
                 cmdbar_->set_warning("No fragment loaded. Use :smi or :add first");
                 break;
             }
+            if (cmd.args.empty() && !mol_.empty()) {
+                cmdbar_->set_warning("Usage: :m i (molecule not empty)");
+                break;
+            }
+            if (mol_.empty()) {
+                // Empty canvas - place fragment directly
+                push_undo();
+                mol_ = frag_panel_->fragment;
+                frag_panel_->fragment = Molecule{};
+                merge_pending_ = false;
+                viewport_->set_molecule(&mol_);
+                viewport_->clear_selection();
+                update_title();
+                cmdbar_->set_status("Placed fragment");
+                break;
+            }
+            int target = std::stoi(cmd.args[0]);
             if (frag_panel_->hot_atom < 0) {
                 cmdbar_->set_warning("No hot atom set. Use :hot i");
                 break;

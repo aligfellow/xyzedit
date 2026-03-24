@@ -42,7 +42,7 @@ CommandBar::CommandBar(int x, int y, int w, int h) : Fl_Group(x, y, w, h) {
     status_->color(theme::fl_rgb(theme::BG_STATUSBAR));
     status_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     status_->labelfont(FL_COURIER);
-    status_->labelsize(18);
+    status_->labelsize(16);
     status_->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
     auto* ci = new CmdInput(x, y, input_w, h);
@@ -52,7 +52,7 @@ CommandBar::CommandBar(int x, int y, int w, int h) : Fl_Group(x, y, w, h) {
     input_->color(theme::fl_rgb(theme::BG_STATUSBAR));
     input_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     input_->textfont(FL_COURIER);
-    input_->textsize(18);
+    input_->textsize(16);
     input_->cursor_color(theme::fl_rgb(theme::TEXT_PRIMARY));
     input_->when(FL_WHEN_ENTER_KEY);
     input_->callback(input_cb, this);
@@ -63,7 +63,7 @@ CommandBar::CommandBar(int x, int y, int w, int h) : Fl_Group(x, y, w, h) {
     info_->color(theme::fl_rgb(theme::BG_STATUSBAR));
     info_->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
     info_->labelfont(FL_COURIER);
-    info_->labelsize(18);
+    info_->labelsize(16);
     info_->align(FL_ALIGN_RIGHT | FL_ALIGN_INSIDE);
 
     end();
