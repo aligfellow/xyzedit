@@ -193,6 +193,6 @@ data/fragments/  — pre-built XYZ fragment files
 
 Both frontends consume `core/render.h::build_scene()` for backend-agnostic rendering.
 
-## Author
+## Contributors
 
-Dr. A. S. Goodfellow
+- [James O'Brien (@JamesOBrien2)](https://github.com/JamesOBrien2) — optimisation integration.
