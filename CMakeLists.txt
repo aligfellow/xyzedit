@@ -56,6 +56,15 @@ if(HAS_RDKIT)
     target_link_libraries(xyzedit_core ${RDKIT_LIBS})
 endif()
 
+# --- xTB binary (optional, for :opt command) ---
+find_program(XTB_BINARY xtb PATHS "$ENV{CONDA_PREFIX}/bin" ENV PATH)
+if(XTB_BINARY)
+    message(STATUS "xTB: found ${XTB_BINARY}")
+    target_compile_definitions(xyzedit_core PUBLIC XTB_BINARY_PATH="${XTB_BINARY}")
+else()
+    message(STATUS "xTB: not found (will check PATH at runtime)")
+endif()
+
 find_package(X11 REQUIRED)
 
 # --- xyzedit (default: pure X11, lightweight) ---

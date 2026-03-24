@@ -1,11 +1,16 @@
 #pragma once
 
+#include <atomic>
+#include <chrono>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "core/history.h"
 #include "core/math3d.h"
 #include "core/molecule.h"
+#include "core/optimizer.h"
 #include "x11/window.h"
 
 namespace xyzedit {
@@ -13,6 +18,7 @@ namespace xyzedit {
 class X11App {
 public:
     X11App(int argc, char** argv);
+    ~X11App();
     int run();
 
 private:
@@ -43,6 +49,8 @@ private:
     // Selection
     std::vector<int> selection_;
     bool nudge_active_ = false;
+    int last_merge_start_ = -1;
+    int last_merge_end_ = -1;
 
     // Command bar
     std::string cmd_buf_;
@@ -59,6 +67,25 @@ private:
     std::vector<Molecule> frames_;
     int frame_idx_ = -1;
     int total_frames_ = 0;
+
+    // Async optimization
+    std::thread opt_thread_;
+    std::mutex opt_mutex_;
+    std::atomic<bool> opt_running_{false};
+    std::atomic<bool> opt_result_ready_{false};
+    OptimizeResult opt_result_;
+    int opt_anim_frame_ = 0;
+    std::chrono::steady_clock::time_point opt_anim_next_;
+    std::atomic<bool> opt_cancel_{false};
+    std::string opt_status_prefix_;  // e.g. "GFN-FF (12/45 atoms)"
+    Molecule opt_base_mol_;
+    bool opt_live_applied_ = false;
+    int opt_last_preview_iter_ = -1;
+    std::mutex opt_preview_mutex_;
+    bool opt_preview_ready_ = false;
+    Molecule opt_preview_mol_;
+    int opt_preview_iter_ = -1;
+    std::string last_error_detail_;
 
     // Mouse state
     int drag_x_ = 0, drag_y_ = 0;
@@ -83,6 +110,13 @@ private:
     void push_undo();
     void do_undo();
     void do_redo();
+    bool edits_allowed();
+    std::vector<int> current_partial_scope() const;
+    void start_optimization(bool optimize_all, XtbMethod method, int charge, int mult,
+                             const std::string& opt_level = "loose");
+    bool apply_optimization_preview_if_ready();
+    bool finish_optimization_if_ready();
+    bool tick_optimization();
     int pick_atom(int mx, int my);
     int pick_frag_atom(int mx, int my);
     void execute_command(const std::string& cmd_str);

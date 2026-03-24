@@ -6,6 +6,8 @@
 #include <FL/fl_ask.H>
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <iostream>
@@ -16,6 +18,7 @@
 #include "core/fragments.h"
 #include "core/hydrogens.h"
 #include "core/math3d.h"
+#include "core/optimizer.h"
 #include "core/paths.h"
 #ifdef HAS_RDKIT
 #include "core/smiles.h"
@@ -65,9 +68,20 @@ App::App(int argc, char** argv) {
 
     // Key handler from viewport
     viewport_->on_key = [this](int key) {
+        if (opt_running_ && key != ':' && key != 'h' && key != FL_Escape) {
+            cmdbar_->set_warning("Optimization running - please wait");
+            return;
+        }
         if (key == FL_Escape) {
-            merge_pending_ = false;
-            set_mode(Mode::NONE);
+            if (opt_running_) {
+                opt_cancel_.store(true, std::memory_order_release);
+                cmdbar_->set_status("Cancelling optimization...");
+            } else {
+                viewport_->clear_selection();
+                update_selection_info();
+                merge_pending_ = false;
+                set_mode(Mode::NONE);
+            }
         } else if (key == ':') {
             cmdbar_->activate_command();
         } else if (key == ('z' | 0x1000)) {
@@ -141,6 +155,7 @@ App::App(int argc, char** argv) {
         cmdbar_->set_status("Click atom in main mol to replace");
     };
     frag_panel_->on_merge = [this]() {
+        if (!edits_allowed()) return;
         auto& sel = viewport_->selection;
         if (sel.empty()) {
             cmdbar_->set_warning("Select target atom in main molecule");
@@ -159,6 +174,8 @@ App::App(int argc, char** argv) {
             return;
         }
         // Fragment is rigid - preserves geometry from SMILES/XYZ.
+        last_merge_start_ = result.new_bond_start;
+        last_merge_end_ = result.new_bond_end;
         viewport_->clear_selection();
         viewport_->redraw();
         update_title();
@@ -210,11 +227,16 @@ App::App(int argc, char** argv) {
         " :d :a :t  geometry  +/- nudge\n"
         " :b bond   :c change :s select\n"
         " :ah :dh   :del       :add :smi\n"
+        " :o [all] [gfn2] [c= m= l=] :err\n"
         " :w :e :q  :n :p      Ctrl+Z/Y\n"
         " / \\ zoom  [ ] font   h help\n"
         " wasd pan  arrows rot  scroll");
-    geom_panel_->on_drag_start = [this]() { push_undo(); };
+    geom_panel_->on_drag_start = [this]() {
+        if (!edits_allowed()) return;
+        push_undo();
+    };
     geom_panel_->on_distance = [this](int i, int j, double val) {
+        if (!edits_allowed()) return;
         auto result = mol_.set_distance(i, j, val);
         if (result.ok) {
             viewport_->redraw();
@@ -224,6 +246,7 @@ App::App(int argc, char** argv) {
         }
     };
     geom_panel_->on_angle = [this](int i, int j, int k, double val) {
+        if (!edits_allowed()) return;
         auto result = mol_.set_angle(i, j, k, val);
         if (result.ok) {
             viewport_->redraw();
@@ -233,6 +256,7 @@ App::App(int argc, char** argv) {
         }
     };
     geom_panel_->on_torsion = [this](int i, int j, int k, int l, double val) {
+        if (!edits_allowed()) return;
         auto result = mol_.set_torsion(i, j, k, l, val);
         if (result.ok) {
             viewport_->redraw();
@@ -256,9 +280,277 @@ App::App(int argc, char** argv) {
     }
 }
 
+App::~App() {
+    Fl::remove_timeout(opt_anim_cb, this);
+    if (opt_thread_.joinable()) opt_thread_.join();
+    delete err_buffer_;
+    err_buffer_ = nullptr;
+}
+
 int App::run() {
     window_->show();
     return Fl::run();
+}
+
+bool App::edits_allowed() {
+    if (!opt_running_) return true;
+    cmdbar_->set_warning("Optimization running - please wait");
+    return false;
+}
+
+std::vector<int> App::current_partial_scope() const {
+    return viewport_->selection;
+}
+
+void App::apply_optimization_preview_if_ready() {
+    Molecule preview;
+    int iter = -1;
+    bool ready = false;
+    {
+        std::lock_guard<std::mutex> lock(opt_preview_mutex_);
+        if (opt_preview_ready_) {
+            preview = opt_preview_mol_;
+            iter = opt_preview_iter_;
+            opt_preview_ready_ = false;
+            ready = true;
+        }
+    }
+    if (!ready) return;
+
+    mol_ = std::move(preview);
+    mol_.filename = filepath_;
+    mol_.modified = opt_base_mol_.modified;
+    opt_live_applied_ = true;
+    if (iter >= 0) opt_last_preview_iter_ = iter;
+    geom_panel_->update(mol_, viewport_->selection);
+    viewport_->redraw();
+}
+
+void App::finish_optimization_if_ready() {
+    OptimizeResult result;
+    bool ready = false;
+    {
+        std::lock_guard<std::mutex> lock(opt_mutex_);
+        if (opt_result_ready_) {
+            result = std::move(opt_result_);
+            opt_result_ready_ = false;
+            ready = true;
+        }
+    }
+    if (!ready) return;
+
+    if (opt_thread_.joinable()) opt_thread_.join();
+
+    if (!result.ok) {
+        if (opt_live_applied_) {
+            mol_ = opt_base_mol_;
+            mol_.filename = filepath_;
+            geom_panel_->update(mol_, viewport_->selection);
+        }
+        {
+            std::lock_guard<std::mutex> lock(opt_preview_mutex_);
+            opt_preview_ready_ = false;
+            opt_preview_iter_ = -1;
+        }
+        opt_live_applied_ = false;
+        opt_last_preview_iter_ = -1;
+        if (result.cancelled) {
+            cmdbar_->set_status("Optimization cancelled");
+        } else {
+            last_error_detail_ = result.msg;
+            std::string summary = result.msg;
+            size_t nl = summary.find('\n');
+            if (nl != std::string::npos) summary = summary.substr(0, nl);
+            if (summary.size() > 110) summary = summary.substr(0, 107) + "...";
+            summary += " (:err for details)";
+            cmdbar_->set_warning(summary);
+        }
+        viewport_->redraw();
+        return;
+    }
+
+    last_error_detail_.clear();
+    if (opt_live_applied_) {
+        history_.push(opt_base_mol_);
+    } else {
+        push_undo();
+    }
+    mol_ = std::move(result.mol);
+    mol_.filename = filepath_;
+    mol_.modified = true;
+    {
+        std::lock_guard<std::mutex> lock(opt_preview_mutex_);
+        opt_preview_ready_ = false;
+        opt_preview_iter_ = -1;
+    }
+    opt_live_applied_ = false;
+    opt_last_preview_iter_ = -1;
+    update_title();
+    update_selection_info();
+    viewport_->redraw();
+    cmdbar_->set_status(opt_status_prefix_ + " complete");
+}
+
+void App::opt_anim_cb(void* data) {
+    auto* app = static_cast<App*>(data);
+
+    app->apply_optimization_preview_if_ready();
+    app->finish_optimization_if_ready();
+
+    if (!app->opt_running_) return;
+
+    static const char* spinner[] = {"|", "/", "-", "\\"};
+    std::string status = app->opt_status_prefix_ + " running ";
+    status += spinner[app->opt_anim_frame_ % 4];
+    if (app->opt_last_preview_iter_ >= 0) {
+        status += " step ";
+        status += std::to_string(app->opt_last_preview_iter_);
+    }
+    status += "  (Esc to cancel)";
+    app->cmdbar_->set_status(status);
+    app->opt_anim_frame_++;
+    Fl::repeat_timeout(0.18, opt_anim_cb, data);
+}
+
+void App::start_optimization(bool optimize_all, XtbMethod method, int charge, int mult,
+                              const std::string& opt_level) {
+    finish_optimization_if_ready();
+
+    if (!edits_allowed()) return;
+    if (mol_.empty()) {
+        cmdbar_->set_warning("No molecule loaded");
+        return;
+    }
+
+    OptimizeOptions opts;
+    opts.method = method;
+    opts.opt_level = opt_level;
+    opts.charge = charge;
+    opts.multiplicity = mult;
+    opts.optimize_all = optimize_all;
+    bool fallback_full = false;
+    if (!optimize_all) {
+        opts.active_atoms = current_partial_scope();
+        if (opts.active_atoms.empty()) {
+            opts.optimize_all = true;
+            fallback_full = true;
+        }
+    }
+
+    if (opt_thread_.joinable()) opt_thread_.join();
+
+    Molecule snapshot = mol_;
+    opt_cancel_.store(false, std::memory_order_release);
+    opt_base_mol_ = snapshot;
+    opt_live_applied_ = false;
+    opt_last_preview_iter_ = -1;
+    opt_anim_frame_ = 0;
+    opt_running_ = true;
+    {
+        std::lock_guard<std::mutex> lock(opt_mutex_);
+        opt_result_ready_ = false;
+    }
+    {
+        std::lock_guard<std::mutex> lock(opt_preview_mutex_);
+        opt_preview_ready_ = false;
+        opt_preview_iter_ = -1;
+    }
+
+    opts.live_preview = true;
+    opts.preview_interval_ms = 180;
+    opts.cancel = &opt_cancel_;
+    opts.on_preview = [this](const Molecule& preview, int iter) {
+        {
+            std::lock_guard<std::mutex> lock(opt_preview_mutex_);
+            opt_preview_mol_ = preview;
+            opt_preview_iter_ = iter;
+            opt_preview_ready_ = true;
+        }
+        Fl::awake();
+    };
+
+    const char* method_name = xtb_method_name(method);
+    int n_active = static_cast<int>(opts.active_atoms.size());
+    int n_total = mol_.size();
+    char buf[128];
+    if (fallback_full || opts.optimize_all) {
+        snprintf(buf, sizeof(buf), "%s (%d atoms)", method_name, n_total);
+    } else {
+        snprintf(buf, sizeof(buf), "%s (%d/%d atoms)", method_name, n_active, n_total);
+    }
+    opt_status_prefix_ = buf;
+    cmdbar_->set_status(opt_status_prefix_ + " starting...");
+    Fl::remove_timeout(opt_anim_cb, this);
+    Fl::add_timeout(0.05, opt_anim_cb, this);
+
+    opt_thread_ = std::thread([this, snapshot, opts]() mutable {
+        auto result = optimize_geometry(snapshot, opts);
+        {
+            std::lock_guard<std::mutex> lock(opt_mutex_);
+            opt_result_ = std::move(result);
+            opt_result_ready_ = true;
+            opt_running_ = false;
+        }
+        Fl::awake();
+    });
+}
+
+void App::ensure_error_window() {
+    if (err_win_) return;
+
+    auto* win = new Fl_Double_Window(920, 560, "xyzedit - last error");
+    win->color(theme::fl_rgb(theme::BG_PANEL));
+    win->size_range(520, 320);
+    win->callback(
+        [](Fl_Widget* w, void*) {
+            w->hide();
+        },
+        nullptr);
+
+    err_display_ = new Fl_Text_Display(10, 10, 900, 500);
+    err_display_->box(FL_FLAT_BOX);
+    err_display_->color(theme::fl_rgb(theme::BG_STATUSBAR));
+    err_display_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    err_display_->textfont(FL_COURIER);
+    err_display_->textsize(13);
+    err_display_->wrap_mode(Fl_Text_Display::WRAP_AT_BOUNDS, 0);
+    err_display_->scrollbar_size(14);
+
+    err_buffer_ = new Fl_Text_Buffer();
+    err_display_->buffer(err_buffer_);
+
+    err_copy_btn_ = new Fl_Button(10, 520, 90, 28, "Copy");
+    err_copy_btn_->callback(
+        [](Fl_Widget*, void* data) {
+            auto* app = static_cast<App*>(data);
+            if (!app->last_error_detail_.empty()) {
+                Fl::copy(app->last_error_detail_.c_str(),
+                         static_cast<int>(app->last_error_detail_.size()), 1);
+            }
+        },
+        this);
+
+    err_close_btn_ = new Fl_Button(820, 520, 90, 28, "Close");
+    err_close_btn_->callback(
+        [](Fl_Widget*, void* data) {
+            auto* app = static_cast<App*>(data);
+            if (app->err_win_) app->err_win_->hide();
+        },
+        this);
+
+    win->resizable(err_display_);
+    win->end();
+    err_win_.reset(win);
+}
+
+void App::show_error_window(const std::string& text) {
+    ensure_error_window();
+    if (!err_win_ || !err_buffer_) return;
+    err_buffer_->text(text.c_str());
+    err_display_->insert_position(0);
+    err_display_->show_insert_position();
+    err_win_->show();
+    err_win_->take_focus();
 }
 
 void App::relayout() {
@@ -309,6 +601,8 @@ void App::open_file(const std::string& path) {
         }
         filepath_ = path;
         history_.clear();
+        last_merge_start_ = -1;
+        last_merge_end_ = -1;
         viewport_->set_molecule(&mol_);
         update_title();
     } catch (const std::exception& e) {
@@ -350,6 +644,19 @@ void App::update_selection_info() {
 
     // Update geometry panel
     geom_panel_->update(mol_, sel);
+
+    if (opt_running_) {
+        if (sel.empty()) cmdbar_->set_info("");
+        else {
+            std::string info;
+            for (size_t i = 0; i < sel.size(); ++i) {
+                if (i > 0) info += ",";
+                info += mol_.atoms[sel[i]].symbol + std::to_string(sel[i]);
+            }
+            cmdbar_->set_info(info);
+        }
+        return;
+    }
 
     if (sel.empty()) {
         cmdbar_->set_info("");
@@ -405,6 +712,8 @@ void App::push_undo() {
 
 void App::do_undo() {
     if (history_.undo(mol_)) {
+        last_merge_start_ = -1;
+        last_merge_end_ = -1;
         viewport_->selection.clear();
         geom_panel_->update(mol_, {});
         viewport_->redraw();
@@ -418,6 +727,8 @@ void App::do_undo() {
 
 void App::do_redo() {
     if (history_.redo(mol_)) {
+        last_merge_start_ = -1;
+        last_merge_end_ = -1;
         viewport_->selection.clear();
         geom_panel_->update(mol_, {});
         viewport_->redraw();
@@ -435,10 +746,28 @@ static bool is_int(const std::string& s) {
 
 void App::execute_command(const std::string& cmd_str) {
     try {
+    // Local helper command: show last long error details.
+    std::string local = cmd_str;
+    local.erase(0, local.find_first_not_of(" \t"));
+    while (!local.empty() && (local.back() == ' ' || local.back() == '\t')) local.pop_back();
+    if (local == "err" || local == "error") {
+        if (last_error_detail_.empty()) {
+            cmdbar_->set_warning("No detailed error available");
+        } else {
+            show_error_window(last_error_detail_);
+        }
+        return;
+    }
+
     auto cmd = parse_command(cmd_str);
 
     if (!cmd.error.empty()) {
         cmdbar_->set_warning(cmd.error);
+        return;
+    }
+
+    if (opt_running_ && cmd.type != CmdType::HELP && cmd.type != CmdType::QUIT) {
+        cmdbar_->set_warning("Optimization running - please wait");
         return;
     }
 
@@ -656,6 +985,7 @@ void App::execute_command(const std::string& cmd_str) {
                         break;
                     }
                 }
+                frag_panel_->auto_pick_expendable();
 
                 if (cmd.args.size() >= 2) {
                     // Immediate merge to specified atom
@@ -666,10 +996,13 @@ void App::execute_command(const std::string& cmd_str) {
                     }
                     push_undo();
                     auto result = merge_fragment(mol_, frag_panel_->fragment,
-                                                 bond_to, frag_panel_->hot_atom);
+                                                 bond_to, frag_panel_->hot_atom,
+                                                 frag_panel_->expendable_h);
                     if (!result.ok) {
                         cmdbar_->set_warning(result.msg);
                     } else {
+                        last_merge_start_ = result.new_bond_start;
+                        last_merge_end_ = result.new_bond_end;
                         viewport_->redraw();
                         update_title();
                         cmdbar_->set_status("Added " + sym);
@@ -841,9 +1174,15 @@ void App::execute_command(const std::string& cmd_str) {
                 cmdbar_->set_status("Placed fragment");
                 break;
             }
-            int target = std::stoi(cmd.args[0]);
             if (frag_panel_->hot_atom < 0) {
                 cmdbar_->set_warning("No hot atom set. Use :hot i");
+                break;
+            }
+            int target = -1;
+            if (!cmd.args.empty()) target = std::stoi(cmd.args[0]);
+            else if (!viewport_->selection.empty()) target = viewport_->selection[0];
+            else {
+                cmdbar_->set_warning("Usage: :m [i] (or select target atom)");
                 break;
             }
             if (target < 0 || target >= mol_.size()) {
@@ -852,16 +1191,22 @@ void App::execute_command(const std::string& cmd_str) {
             }
             push_undo();
             auto result = merge_fragment(mol_, frag_panel_->fragment,
-                                         target, frag_panel_->hot_atom);
+                                         target, frag_panel_->hot_atom,
+                                         frag_panel_->expendable_h);
             if (!result.ok) {
                 cmdbar_->set_warning(result.msg);
             } else {
                 merge_pending_ = false;
-                viewport_->clear_selection();
+                last_merge_start_ = result.new_bond_start;
+                last_merge_end_ = result.new_bond_end;
+                viewport_->selection.clear();
+                for (int i = result.new_bond_start; i <= result.new_bond_end; ++i)
+                    viewport_->selection.push_back(i);
                 viewport_->redraw();
+                update_selection_info();
                 update_title();
                 char buf[64];
-                snprintf(buf, sizeof(buf), "Merged: %d new atoms",
+                snprintf(buf, sizeof(buf), "Merged: %d new atoms (selected)",
                          result.new_bond_end - result.new_bond_start + 1);
                 cmdbar_->set_status(buf);
             }
@@ -896,9 +1241,49 @@ void App::execute_command(const std::string& cmd_str) {
 #endif  // HAS_RDKIT
         }
 
-        case CmdType::OPT:
-            cmdbar_->set_warning("Optimizer not available - edit geometry with :d :a :t +/-");
+        case CmdType::OPT: {
+            bool optimize_all = false;
+            XtbMethod method = XtbMethod::GFNFF;
+            int opt_charge = 0;
+            int opt_mult = 1;
+            std::string opt_level = "loose";
+            bool bad = false;
+            for (std::string tok : cmd.args) {
+                std::transform(tok.begin(), tok.end(), tok.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (tok == "all") {
+                    optimize_all = true;
+                } else if (tok == "gfn2" || tok == "gfn2-xtb") {
+                    method = XtbMethod::GFN2;
+                } else if (tok == "gfnff") {
+                    method = XtbMethod::GFNFF;
+                } else if (tok.substr(0, 2) == "c=" || tok.substr(0, 5) == "chrg=") {
+                    size_t eq = tok.find('=');
+                    try { opt_charge = std::stoi(tok.substr(eq + 1)); }
+                    catch (...) { bad = true; break; }
+                } else if (tok.substr(0, 2) == "m=" || tok.substr(0, 5) == "mult=") {
+                    size_t eq = tok.find('=');
+                    try { opt_mult = std::stoi(tok.substr(eq + 1)); }
+                    catch (...) { bad = true; break; }
+                } else if (tok.substr(0, 2) == "l=" || tok.substr(0, 6) == "level=") {
+                    size_t eq = tok.find('=');
+                    std::string lv = tok.substr(eq + 1);
+                    if (lv == "crude" || lv == "sloppy" || lv == "loose" || lv == "lax" ||
+                        lv == "normal" || lv == "tight" || lv == "vtight" || lv == "extreme") {
+                        opt_level = lv;
+                    } else { bad = true; break; }
+                } else {
+                    bad = true;
+                    break;
+                }
+            }
+            if (bad) {
+                cmdbar_->set_warning("Usage: :o [all] [gfn2] [c=N] [m=N] [l=loose]");
+                break;
+            }
+            start_optimization(optimize_all, method, opt_charge, opt_mult, opt_level);
             break;
+        }
 
         case CmdType::NEXT: {
             if (frame_idx_ < 0 || frames_.empty()) {
@@ -912,6 +1297,8 @@ void App::execute_command(const std::string& cmd_str) {
             frame_idx_++;
             mol_ = frames_[frame_idx_];
             history_.clear();
+            last_merge_start_ = -1;
+            last_merge_end_ = -1;
             viewport_->set_molecule(&mol_);
             update_title();
             char nbuf[64];
@@ -932,6 +1319,8 @@ void App::execute_command(const std::string& cmd_str) {
             frame_idx_--;
             mol_ = frames_[frame_idx_];
             history_.clear();
+            last_merge_start_ = -1;
+            last_merge_end_ = -1;
             viewport_->set_molecule(&mol_);
             update_title();
             char pbuf[64];
@@ -1014,10 +1403,14 @@ void App::execute_command(const std::string& cmd_str) {
         }
 
         case CmdType::SELECT: {
-            viewport_->selection.clear();
             for (auto& a : cmd.args) {
                 int idx = std::stoi(a);
-                if (idx >= 0 && idx < mol_.size()) {
+                if (idx < 0 || idx >= mol_.size()) continue;
+                auto it = std::find(viewport_->selection.begin(),
+                                    viewport_->selection.end(), idx);
+                if (it != viewport_->selection.end()) {
+                    viewport_->selection.erase(it);
+                } else {
                     viewport_->selection.push_back(idx);
                 }
             }
@@ -1028,7 +1421,7 @@ void App::execute_command(const std::string& cmd_str) {
 
         case CmdType::HELP:
             cmdbar_->set_status(
-                ":d :a :t :b :s :c :ah :dh :del :add :smi :h :m :w :e :n :p :q");
+                ":d :a :t :b :s :c :ah :dh :del :add :smi :h :m :o :err :w :e :n :p :q");
             break;
 
         default:
@@ -1044,8 +1437,23 @@ void App::viewport_cb(Fl_Widget*, void* data) {
     auto* app = static_cast<App*>(data);
     auto& sel = app->viewport_->selection;
 
+    // Empty canvas + fragment loaded: click anywhere to place
+    if (app->mol_.empty() && !app->frag_panel_->fragment.empty()) {
+        if (!app->edits_allowed()) return;
+        app->push_undo();
+        app->mol_ = app->frag_panel_->fragment;
+        app->frag_panel_->fragment = Molecule{};
+        app->merge_pending_ = false;
+        app->viewport_->set_molecule(&app->mol_);
+        app->viewport_->clear_selection();
+        app->update_title();
+        app->cmdbar_->set_status("Placed fragment");
+        return;
+    }
+
     // Auto-merge: hot atom picked, user clicked atom in main viewport
     if (app->merge_pending_ && !sel.empty()) {
+        if (!app->edits_allowed()) return;
         app->merge_pending_ = false;
         int target = sel.back();
         if (app->frag_panel_->fragment.empty()) {
@@ -1058,6 +1466,8 @@ void App::viewport_cb(Fl_Widget*, void* data) {
             if (!result.ok) {
                 app->cmdbar_->set_warning(result.msg);
             } else {
+                app->last_merge_start_ = result.new_bond_start;
+                app->last_merge_end_ = result.new_bond_end;
                 app->viewport_->clear_selection();
                 app->viewport_->redraw();
                 app->update_title();
@@ -1090,6 +1500,11 @@ void App::window_cb(Fl_Widget*, void* data) {
 }
 
 void App::set_mode(Mode m, int Z, Fl_Button* btn) {
+    if (opt_running_ && m != Mode::NONE) {
+        cmdbar_->set_warning("Optimization running - please wait");
+        return;
+    }
+
     // Deactivate previous mode button
     if (active_mode_btn_) {
         active_mode_btn_->color(theme::fl_rgb(theme::BG_TOOLBAR));
@@ -1146,6 +1561,7 @@ void App::set_mode(Mode m, int Z, Fl_Button* btn) {
 }
 
 void App::handle_mode_click(int atom_idx) {
+    if (!edits_allowed()) return;
     if (atom_idx < 0 || atom_idx >= mol_.size()) return;
 
     switch (mode_) {
@@ -1248,6 +1664,8 @@ void App::handle_mode_click(int atom_idx) {
                     if (frag.atoms[i].Z == mode_element_) { hot = i; break; }
                 auto result = merge_fragment(mol_, frag, atom_idx, hot);
                 if (result.ok) {
+                    last_merge_start_ = result.new_bond_start;
+                    last_merge_end_ = result.new_bond_end;
                     viewport_->selection.clear();
                     viewport_->redraw();
                     update_title();
