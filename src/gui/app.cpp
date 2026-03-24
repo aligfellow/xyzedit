@@ -514,7 +514,7 @@ void App::ensure_error_window() {
     err_display_->textfont(FL_COURIER);
     err_display_->textsize(13);
     err_display_->wrap_mode(Fl_Text_Display::WRAP_AT_BOUNDS, 0);
-    err_display_->scrollbar_size(14);
+    err_display_->scrollbar_width(14);
 
     err_buffer_ = new Fl_Text_Buffer();
     err_display_->buffer(err_buffer_);

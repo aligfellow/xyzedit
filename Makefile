@@ -6,7 +6,7 @@ build:
 	@mkdir -p build && cd build && cmake .. -DCMAKE_BUILD_TYPE=Release \
 		2>&1 | grep -E "^--|RDKit|FLTK|Build files" && \
 		make -j$$(nproc) xyzedit && \
-		(make -j$$(nproc) xyzedit-gui 2>/dev/null || true)
+		(make -j$$(nproc) xyzedit-gui || echo "  Warning: xyzedit-gui build failed (missing FLTK deps?)")
 
 link: build
 	@ln -sf build/xyzedit xyzedit 2>/dev/null || true
