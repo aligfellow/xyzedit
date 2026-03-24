@@ -20,6 +20,7 @@ static void print_help() {
         "  Esc      Clear selection / cancel\n"
         "  wasd     Pan molecule\n"
         "  arrows   Rotate molecule\n"
+        "  / \\      Zoom in/out\n"
         "  scroll   Zoom\n"
         "  + -      Nudge distance/angle/torsion\n"
         "  [ ]      Decrease/increase font size\n"

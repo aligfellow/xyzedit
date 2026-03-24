@@ -90,7 +90,7 @@ App::App(int argc, char** argv) {
             cmdbar_->set_status("XYZ printed to stdout");
         } else if (key == 'h') {
             cmdbar_->set_status(
-                ": cmd | +/- nudge | wasd pan | arrows rot | n b l z | Esc clear");
+                ": cmd | +/- nudge | /\\ zoom | wasd pan | arrows rot | n b l z | Esc clear");
         } else if (key == '+' || key == '-') {
             auto& sel = viewport_->selection;
             double sign = (key == '+') ? 1.0 : -1.0;
@@ -119,7 +119,7 @@ App::App(int argc, char** argv) {
                 char buf[64];
                 snprintf(buf, sizeof(buf), "angle = %.1f deg", mol_.angle(sel[0], sel[1], sel[2]));
                 cmdbar_->set_status(buf);
-            } else if (sel.size() >= 4) {
+            } else if (sel.size() == 4) {
                 double t = mol_.torsion(sel[0], sel[1], sel[2], sel[3]) + sign * 5.0;
                 mol_.set_torsion(sel[0], sel[1], sel[2], sel[3], t);
                 viewport_->redraw();
@@ -222,7 +222,8 @@ App::App(int argc, char** argv) {
         " :ah :dh   :del       :add :smi\n"
         " :opt [all] [aimnet2] :err\n"
         " :w :e :q  :n :p      Ctrl+Z/Y\n"
-        " wasd pan  arrows rot  h help");
+        " / \\ zoom  [ ] font   h help\n"
+        " wasd pan  arrows rot  scroll");
     geom_panel_->on_drag_start = [this]() {
         if (!edits_allowed()) return;
         push_undo();
@@ -693,7 +694,7 @@ void App::update_selection_info() {
                  mol_.atoms[sel[1]].symbol.c_str(), sel[1],
                  mol_.atoms[sel[2]].symbol.c_str(), sel[2], a);
         cmdbar_->set_status(buf);
-    } else if (sel.size() >= 4) {
+    } else if (sel.size() == 4) {
         double t = mol_.torsion(sel[0], sel[1], sel[2], sel[3]);
         snprintf(buf, sizeof(buf), "torsion(%s%d-%s%d-%s%d-%s%d) = %.2f deg",
                  mol_.atoms[sel[0]].symbol.c_str(), sel[0],
@@ -701,10 +702,13 @@ void App::update_selection_info() {
                  mol_.atoms[sel[2]].symbol.c_str(), sel[2],
                  mol_.atoms[sel[3]].symbol.c_str(), sel[3], t);
         cmdbar_->set_status(buf);
-    } else {
+    } else if (sel.size() == 1) {
         auto& a = mol_.atoms[sel[0]];
         snprintf(buf, sizeof(buf), "%s%d  (%.4f, %.4f, %.4f)",
                  a.symbol.c_str(), sel[0], a.x, a.y, a.z);
+        cmdbar_->set_status(buf);
+    } else {
+        snprintf(buf, sizeof(buf), "%zu atoms selected", sel.size());
         cmdbar_->set_status(buf);
     }
 }
@@ -1161,6 +1165,23 @@ void App::execute_command(const std::string& cmd_str) {
                 cmdbar_->set_warning("No fragment loaded. Use :smi or :add first");
                 break;
             }
+            if (cmd.args.empty() && !mol_.empty()) {
+                cmdbar_->set_warning("Usage: :m i (molecule not empty)");
+                break;
+            }
+            if (mol_.empty()) {
+                // Empty canvas - place fragment directly
+                push_undo();
+                mol_ = frag_panel_->fragment;
+                frag_panel_->fragment = Molecule{};
+                merge_pending_ = false;
+                viewport_->set_molecule(&mol_);
+                viewport_->clear_selection();
+                update_title();
+                cmdbar_->set_status("Placed fragment");
+                break;
+            }
+            int target = std::stoi(cmd.args[0]);
             if (frag_panel_->hot_atom < 0) {
                 cmdbar_->set_warning("No hot atom set. Use :hot i");
                 break;

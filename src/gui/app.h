@@ -77,7 +77,7 @@ private:
     void set_mode(Mode m, int Z = 0, Fl_Button* btn = nullptr);
     void handle_mode_click(int atom_idx);
 
-    static constexpr int CMDBAR_H = 26;
+    static constexpr int CMDBAR_H = 34;
     static constexpr double SIDEBAR_RATIO = 0.27;  // sidebar = 27% of window width
 
     void open_file(const std::string& path);
