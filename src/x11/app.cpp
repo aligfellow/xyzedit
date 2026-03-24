@@ -234,7 +234,8 @@ void X11App::redraw() {
     heading("Keys");
     line("wasd pan  arrows rotate");
     line("n b l z  toggles/print");
-    line("[ ] font  Ctrl+Z/Y undo");
+    line("/ \\ zoom  [ ] font size");
+    line("Ctrl+Z/Y undo/redo");
 
     // Command bar
     std::string left;
@@ -520,6 +521,8 @@ void X11App::handle_key(XKeyEvent& ev) {
         else if (c == 'l') { show_lengths_ = !show_lengths_; }
         else if (c == '[') { font_scale_ = std::max(0.5, font_scale_ - 0.1); }
         else if (c == ']') { font_scale_ = std::min(3.0, font_scale_ + 0.1); }
+        else if (c == '/') { zoom_ *= 1.05; zoom_ = std::clamp(zoom_, 10.0, 300.0); }
+        else if (c == '\\') { zoom_ *= 0.95; zoom_ = std::clamp(zoom_, 10.0, 300.0); }
         else if (c == 'z') {
             std::cout << mol_.size() << "\n" << filepath_ << "\n";
             for (auto& a : mol_.atoms)
@@ -527,7 +530,7 @@ void X11App::handle_key(XKeyEvent& ev) {
             std::cout << std::flush;
             set_status("XYZ printed to stdout");
         }
-        else if (c == 'h') { set_status(": cmd | +/- nudge | wasd pan | arrows rot | n b l z | Esc"); }
+        else if (c == 'h') { set_status(": cmd | +/- nudge | /\\ zoom | wasd pan | arrows rot | n b l z | Esc"); }
         else if (c == '+' || c == '-') {
             double sign = (c == '+') ? 1.0 : -1.0;
             if (!nudge_active_) { push_undo(); nudge_active_ = true; }

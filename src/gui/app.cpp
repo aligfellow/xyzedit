@@ -83,7 +83,7 @@ App::App(int argc, char** argv) {
             cmdbar_->set_status("XYZ printed to stdout");
         } else if (key == 'h') {
             cmdbar_->set_status(
-                ": cmd | +/- nudge | wasd pan | arrows rot | n b l z | Esc clear");
+                ": cmd | +/- nudge | /\\ zoom | wasd pan | arrows rot | n b l z | Esc clear");
         } else if (key == '+' || key == '-') {
             auto& sel = viewport_->selection;
             double sign = (key == '+') ? 1.0 : -1.0;
@@ -211,7 +211,8 @@ App::App(int argc, char** argv) {
         " :b bond   :c change :s select\n"
         " :ah :dh   :del       :add :smi\n"
         " :w :e :q  :n :p      Ctrl+Z/Y\n"
-        " wasd pan  arrows rot  h help");
+        " / \\ zoom  [ ] font   h help\n"
+        " wasd pan  arrows rot  scroll");
     geom_panel_->on_drag_start = [this]() { push_undo(); };
     geom_panel_->on_distance = [this](int i, int j, double val) {
         auto result = mol_.set_distance(i, j, val);
@@ -817,11 +818,27 @@ void App::execute_command(const std::string& cmd_str) {
         }
 
         case CmdType::MERGE: {
-            int target = std::stoi(cmd.args[0]);
             if (frag_panel_->fragment.empty()) {
                 cmdbar_->set_warning("No fragment loaded. Use :smi or :add first");
                 break;
             }
+            if (cmd.args.empty() && !mol_.empty()) {
+                cmdbar_->set_warning("Usage: :m i (molecule not empty)");
+                break;
+            }
+            if (mol_.empty()) {
+                // Empty canvas - place fragment directly
+                push_undo();
+                mol_ = frag_panel_->fragment;
+                frag_panel_->fragment = Molecule{};
+                merge_pending_ = false;
+                viewport_->set_molecule(&mol_);
+                viewport_->clear_selection();
+                update_title();
+                cmdbar_->set_status("Placed fragment");
+                break;
+            }
+            int target = std::stoi(cmd.args[0]);
             if (frag_panel_->hot_atom < 0) {
                 cmdbar_->set_warning("No hot atom set. Use :hot i");
                 break;

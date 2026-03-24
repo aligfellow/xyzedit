@@ -423,6 +423,10 @@ int MolViewport::handle(int event) {
                 if (key == 'd') { pan_x_ += pan_step; redraw(); return 1; }
             }
 
+            // / \ zoom
+            if (key == '/') { zoom_ *= 1.05; zoom_ = std::clamp(zoom_, 10.0, 300.0); redraw(); return 1; }
+            if (key == '\\') { zoom_ *= 0.95; zoom_ = std::clamp(zoom_, 10.0, 300.0); redraw(); return 1; }
+
             // [ ] font scaling
             if (key == '[') { font_scale = std::max(0.5, font_scale - 0.1); redraw(); return 1; }
             if (key == ']') { font_scale = std::min(3.0, font_scale + 0.1); redraw(); return 1; }
