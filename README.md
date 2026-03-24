@@ -36,7 +36,7 @@ git clone <repo> && cd xyzedit
 
 ## Build
 
-### With SMILES support (recommended)
+### With SMILES and optimiser support (recommended)
 
 ```bash
 conda env create -f environment.yml
@@ -44,7 +44,7 @@ conda activate xyzedit-build
 make clean && make
 ```
 
-The conda env provides RDKit (C++ headers + libs) and Boost headers. Everything else uses system tools (g++, cmake, X11).
+The conda env provides xTB, RDKit (C++ headers + libs) and Boost headers. Everything else uses system tools (g++, cmake, X11).
 
 ### Without conda (no SMILES)
 
