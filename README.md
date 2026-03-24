@@ -26,7 +26,7 @@ git clone <repo> && cd xyzedit
 - Bond detection using xyzgraph-style VDW thresholds with geometric cleanup
 - Fragment library: merge pre-built XYZ or SMILES-generated fragments
 - Geometric hydrogen placement for any coordination number (tetrahedral through octahedral+)
-- Rough optimization via xTB or AIMNet2 (`:opt`, `:opt all`, optional backend)
+- Rough optimization via xTB (`:o` for GFN-FF, `:o gfn2` for GFN2-xTB, with charge/mult support)
 - Stereocenter inversion (`:inv`)
 - Element change (`:c`), atom addition (`:add`), deletion (`:del`)
 - Undo/redo (Ctrl+Z/Y), dark/light themes (`-d`/`-l`)
@@ -63,19 +63,16 @@ Requires only a C++17 compiler, cmake, and X11 dev headers. Builds everything ex
 
 FLTK is optional. On Arch: `pacman -S fltk`. On Ubuntu: `apt install libfltk1.3-dev`.
 
-### AIMNet2 backend requirements (optional)
+### xTB for geometry optimization
 
-`aimnet2` optimization backend is available in the GUI and requires Python + packages:
-
-```bash
-python3 -m pip install "aimnet[ase]"
-```
-
-If your default `python3` is not the right environment, point xyzedit at another interpreter:
+The `:o` command uses the [xTB](https://github.com/grimme-lab/xtb) binary for rough geometry optimization. Install via conda (included in `environment.yml`) or system package manager:
 
 ```bash
-export XYZEDIT_PYTHON=/path/to/python3.11
+# Already in the conda build env, or:
+conda install -c conda-forge xtb
 ```
+
+xTB is detected at build time from the conda env and the path is compiled in. If not found at build time, it falls back to PATH lookup at runtime.
 
 ## Usage
 
@@ -114,7 +111,7 @@ Options:
 | `:a i j k [val]` | Angle |
 | `:t i j k l [val]` | Torsion |
 | `:b i j` | Toggle bond |
-| `:s i [i...]` | Select atoms (also `:s 1-5`, `:s 1,3,8`) |
+| `:s i [i...]` | Toggle selection (`:s 1-5`, `:s 1,3,8`, Esc to clear) |
 | `:c sym [i]` | Change element |
 | `:ah [i...]` | Add hydrogen |
 | `:dh [i...]` | Remove hydrogen |
@@ -124,7 +121,7 @@ Options:
 | `:smi SMILES` | Load SMILES fragment |
 | `:h [i]` | Set hot atom / cycle expendable H |
 | `:m i` | Merge fragment at atom |
-| `:opt [all] [xtb\|aimnet2]` | Rough optimization (default backend: xTB) |
+| `:o [all] [gfn2] [c=N] [m=N] [l=loose]` | Geometry optimization (see below) |
 | `:err` | Show last full error message (GUI) |
 | `:w [file]` | Save |
 | `:e file` | Open |
@@ -138,6 +135,38 @@ Options:
 3. Click target atom in main viewport — fragment merges, expendable H removed
 
 Pre-built fragments in `data/fragments/`: CH3, OH, NH2, phenyl, benzene, cyclohexane, COOH, CF3, CN, CHO, SH, PH3, NO2, vinyl, ethylene, acetyl, isopropyl.
+
+## Geometry optimization (`:o`)
+
+Runs [xTB](https://github.com/grimme-lab/xtb) geometry optimization using the FIRE engine. Requires xTB >= 6.6 (included in the conda build env).
+
+**Syntax:** `:o [all] [gfn2|gfnff] [c=N] [m=N] [l=LEVEL]`
+
+| Argument | Description | Default |
+|----------|-------------|---------|
+| `all` | Optimize all atoms (full optimization) | partial (selection only) |
+| `gfn2` | Use GFN2-xTB method (slower, more accurate) | `gfnff` |
+| `c=N` | Charge | 0 |
+| `m=N` | Spin multiplicity | 1 |
+| `l=LEVEL` | Convergence level | `loose` |
+
+**Convergence levels:** `crude`, `sloppy`, `loose`, `lax`, `normal`, `tight`, `vtight`, `extreme` (xTB flags)
+
+**Partial vs full optimization:**
+- With atoms selected (`:s` or click): the selected atoms are optimized. All other atoms are softly constrained (`$constrain` with force constant 5.0), so neighboring atoms may shift slightly. The status bar shows e.g. `GFN-FF (8/45 atoms)`.
+- Without selection: full optimization of all atoms.
+- After a fragment merge (`:m`), the new atoms are auto-selected — run `:o` to relax the join region.
+
+**Examples:**
+```
+:o                   GFN-FF, loose, partial (selection)
+:o all               GFN-FF, loose, full molecule
+:o gfn2              GFN2-xTB, loose, partial
+:o gfn2 l=tight      GFN2-xTB, tight convergence
+:o all c=1 m=2       GFN-FF, charge +1, doublet, full
+```
+
+Press **Esc** to cancel a running optimization (geometry is restored).
 
 ## Data sources
 

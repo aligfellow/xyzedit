@@ -42,7 +42,7 @@ static void print_help() {
         "  :smi SMILES       Load SMILES fragment\n"
         "  :h [i]            Set hot atom / cycle expendable H\n"
         "  :m i              Merge fragment at atom\n"
-        "  :opt [all] [backend]  Optimize (backend: xtb|aimnet2, default xtb)\n"
+        "  :o [all] [gfn2] [c= m= l=]  Optimize (GFN-FF, loose, Esc cancel)\n"
         "  :err              Show last full error (GUI)\n"
         "  :chg i sym        Change atom element\n"
         "  :w [file]         Write XYZ\n"

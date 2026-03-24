@@ -12,9 +12,12 @@
 #include <fstream>
 #include <queue>
 #include <set>
+#include <signal.h>
 #include <sstream>
 #include <string>
+#include <sys/wait.h>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 
 #include "core/elements.h"
@@ -211,152 +214,34 @@ static bool parse_latest_preview_from_log(const fs::path& log_path,
     return false;
 }
 
-static bool parse_preview_xyz(const fs::path& path, const Molecule& mol_template,
-                              Molecule& out_mol, int& out_iter) {
-    std::ifstream in(path);
-    if (!in.is_open()) return false;
+// Run a shell command with cancellation support.
+// Returns exit code, or -2 if cancelled via the cancel flag.
+static int run_with_cancel(const std::string& cmd, std::atomic<bool>* cancel) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        // Child: run command via shell
+        execl("/bin/sh", "sh", "-c", cmd.c_str(), nullptr);
+        _exit(127);
+    }
+    if (pid < 0) return -1;  // fork failed
 
-    std::string line;
-    if (!std::getline(in, line)) return false;
-    int natoms = 0;
-    if (!parse_int_strict(trim_copy(line), natoms)) return false;
-    if (natoms != mol_template.size()) return false;
-
-    std::string comment;
-    if (!std::getline(in, comment)) return false;
-
-    Molecule candidate = mol_template;
-    for (int i = 0; i < natoms; ++i) {
-        if (!std::getline(in, line)) return false;
-        std::istringstream iss(line);
-        std::string sym;
-        double x = 0.0, y = 0.0, z = 0.0;
-        if (!(iss >> sym >> x >> y >> z)) return false;
-        int Z = element_number(sym);
-        if (Z > 0) {
-            candidate.atoms[i].Z = Z;
-            candidate.atoms[i].symbol = element_symbol(Z);
+    // Parent: poll for completion + cancel
+    while (true) {
+        int status = 0;
+        pid_t w = waitpid(pid, &status, WNOHANG);
+        if (w > 0) {
+            return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
         }
-        candidate.atoms[i].x = x;
-        candidate.atoms[i].y = y;
-        candidate.atoms[i].z = z;
+        if (cancel && cancel->load(std::memory_order_acquire)) {
+            kill(pid, SIGTERM);
+            usleep(100000);  // 100ms grace
+            waitpid(pid, &status, WNOHANG);
+            kill(pid, SIGKILL);
+            waitpid(pid, nullptr, 0);
+            return -2;  // cancelled
+        }
+        usleep(50000);  // 50ms poll
     }
-
-    out_mol = std::move(candidate);
-    out_iter = parse_iter_from_comment(comment);
-    return true;
-}
-
-static std::string compact_index_csv_0based(const std::vector<int>& idx0) {
-    if (idx0.empty()) return "";
-    std::vector<int> idx = idx0;
-    std::sort(idx.begin(), idx.end());
-    idx.erase(std::unique(idx.begin(), idx.end()), idx.end());
-    std::ostringstream oss;
-    for (size_t i = 0; i < idx.size(); ++i) {
-        if (i) oss << ",";
-        oss << idx[i];
-    }
-    return oss.str();
-}
-
-static bool write_aimnet2_driver(const fs::path& script_path) {
-    std::ofstream py(script_path);
-    if (!py.is_open()) return false;
-    py << R"PY(#!/usr/bin/env python3
-import argparse
-import os
-import sys
-import traceback
-
-from ase.constraints import FixAtoms
-from ase.optimize import BFGS
-
-from ase.io import read, write
-from aimnet.calculators import AIMNet2ASE
-
-# Torch compile/inductor can fail on some macOS environments due linker issues.
-# Keep AIMNet2 inference on eager mode unless user explicitly overrides.
-os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
-os.environ.setdefault("TORCH_COMPILE_DISABLE", "1")
-
-
-def write_live(path, atoms, step):
-    energy = atoms.get_potential_energy()
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(f"{len(atoms)}\n")
-        f.write(f"iter: {step} energy: {energy:.12f} eV\n")
-        for sym, pos in zip(atoms.get_chemical_symbols(), atoms.get_positions()):
-            f.write(f"{sym} {pos[0]:.10f} {pos[1]:.10f} {pos[2]:.10f}\n")
-
-
-def parse_fixed(s):
-    out = []
-    if not s:
-        return out
-    for tok in s.split(","):
-        tok = tok.strip()
-        if not tok:
-            continue
-        out.append(int(tok))
-    return out
-
-
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--input", required=True)
-    ap.add_argument("--output", required=True)
-    ap.add_argument("--live", default="")
-    ap.add_argument("--optlog", default="")
-    ap.add_argument("--model", default="aimnet2")
-    ap.add_argument("--charge", type=int, default=0)
-    ap.add_argument("--mult", type=int, default=1)
-    ap.add_argument("--fmax", type=float, default=0.01)
-    ap.add_argument("--steps", type=int, default=300)
-    ap.add_argument("--fixed", default="")
-    args = ap.parse_args()
-
-    try:
-        atoms = read(args.input)
-        atoms.calc = AIMNet2ASE(args.model, charge=args.charge, mult=args.mult)
-
-        fixed_idx = parse_fixed(args.fixed)
-        if fixed_idx:
-            atoms.set_constraint(FixAtoms(indices=fixed_idx))
-
-        optimizer = BFGS(atoms, logfile=(args.optlog if args.optlog else "-"))
-
-        step = {"i": 0}
-
-        if args.live:
-            def cb():
-                write_live(args.live, atoms, step["i"])
-                step["i"] += 1
-
-            cb()
-            optimizer.attach(cb, interval=1)
-
-        converged = optimizer.run(fmax=args.fmax, steps=args.steps)
-        write(args.output, atoms, format="xyz")
-
-        if args.live:
-            write_live(args.live, atoms, step["i"])
-
-        if converged:
-            print("AIMNet2 optimization complete")
-            return 0
-
-        print("AIMNet2 optimization reached max steps without convergence")
-        return 3
-    except Exception:
-        traceback.print_exc()
-        return 2
-
-
-if __name__ == "__main__":
-    sys.exit(main())
-)PY";
-    return true;
 }
 
 std::vector<int> expand_scope(const Molecule& mol, const std::vector<int>& seeds, int shells) {
@@ -421,22 +306,28 @@ static std::string compact_index_list_1based(const std::vector<int>& zero_based)
     return oss.str();
 }
 
-const char* optimize_backend_name(OptimizeBackend backend) {
-    switch (backend) {
-        case OptimizeBackend::AIMNET2: return "AIMNet2";
-        case OptimizeBackend::XTB:
-        default: return "xTB";
+const char* xtb_method_name(XtbMethod method) {
+    switch (method) {
+        case XtbMethod::GFN2: return "GFN2-xTB";
+        case XtbMethod::GFNFF:
+        default: return "GFN-FF";
     }
 }
 
 OptimizeResult optimize_geometry(const Molecule& input, const OptimizeOptions& options) {
-    switch (options.backend) {
-        case OptimizeBackend::AIMNET2:
-            return optimize_with_aimnet2(input, options);
-        case OptimizeBackend::XTB:
-        default:
-            return optimize_with_xtb(input, options);
-    }
+    return optimize_with_xtb(input, options);
+}
+
+// Resolve xtb binary: compile-time path first, then PATH lookup.
+static std::string resolve_xtb_binary() {
+#ifdef XTB_BINARY_PATH
+    // Compile-time detected path
+    std::string compiled_path = XTB_BINARY_PATH;
+    if (fs::exists(compiled_path)) return compiled_path;
+#endif
+    // Fall back to PATH
+    if (std::system("command -v xtb >/dev/null 2>&1") == 0) return "xtb";
+    return "";
 }
 
 OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& options) {
@@ -448,9 +339,10 @@ OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& o
         return out;
     }
 
-    // xTB availability
-    if (std::system("command -v xtb >/dev/null 2>&1") != 0) {
-        out.msg = "xTB not found in PATH";
+    // Resolve xTB binary
+    std::string xtb_bin = resolve_xtb_binary();
+    if (xtb_bin.empty()) {
+        out.msg = "xTB not found (install via conda or add to PATH)";
         return out;
     }
 
@@ -460,7 +352,7 @@ OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& o
         active.resize(input.size());
         for (int i = 0; i < input.size(); ++i) active[i] = i;
     } else {
-        active = expand_scope(input, options.active_atoms, std::max(0, options.neighbor_shells));
+        active = options.active_atoms;
         if (active.empty()) {
             out.msg = "No active atoms for partial optimization";
             return out;
@@ -485,10 +377,10 @@ OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& o
         return out;
     }
 
-    fs::path in_xyz = work / "input.xyz";
+    fs::path in_xyz = work / "coord.xyz";
     fs::path out_xyz = work / "xtbopt.xyz";
     fs::path log_path = work / "xtb.log";
-    fs::path xcontrol = work / "xcontrol.inp";
+    fs::path inp_path = work / "xtb.inp";
 
     try {
         write_xyz(input, in_xyz.string());
@@ -498,31 +390,58 @@ OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& o
         return out;
     }
 
-    bool has_constraints = !options.optimize_all && !fixed.empty();
-    if (has_constraints) {
-        std::ofstream xc(xcontrol);
-        if (!xc.is_open()) {
+    // Write xTB input file (always: $opt engine; optionally: $fix constraints)
+    {
+        std::ofstream inp(inp_path);
+        if (!inp.is_open()) {
             fs::remove_all(work, ec);
-            out.msg = "Failed to write xTB constraints";
+            out.msg = "Failed to write xTB input file";
             return out;
         }
-        xc << "$fix\n";
-        xc << "  atoms: " << compact_index_list_1based(fixed) << "\n";
-        xc << "$end\n";
+        inp << "$opt\n";
+        inp << "  engine=fire\n";
+        inp << "$end\n";
+
+        bool has_constraints = !options.optimize_all && !fixed.empty();
+        if (has_constraints) {
+            inp << "$constrain\n";
+            inp << "  atoms: " << compact_index_list_1based(fixed) << "\n";
+            inp << "  force constant=5.0\n";
+            inp << "$end\n";
+        }
     }
 
-    std::string cmd = "cd " + shell_quote(work.string()) + " && xtb " +
-                      shell_quote(in_xyz.filename().string()) + " --opt";
-    if (has_constraints) {
-        cmd += " --input " + shell_quote(xcontrol.filename().string());
+    // Build xTB command: xtb --input xtb.inp coord.xyz --opt <level> ...
+    std::string cmd = "cd " + shell_quote(work.string()) + " && " +
+                      shell_quote(xtb_bin) +
+                      " --input " + shell_quote(inp_path.filename().string()) +
+                      " " + shell_quote(in_xyz.filename().string()) +
+                      " --opt " + options.opt_level;
+
+    // Method flag
+    switch (options.method) {
+        case XtbMethod::GFN2:  cmd += " --gfn 2"; break;
+        case XtbMethod::GFNFF:
+        default:               cmd += " --gfnff"; break;
     }
+
+    // Charge
+    if (options.charge != 0) {
+        cmd += " --chrg " + std::to_string(options.charge);
+    }
+
+    // Multiplicity: xtb uses --uhf = (mult - 1)
+    if (options.multiplicity > 1) {
+        cmd += " --uhf " + std::to_string(options.multiplicity - 1);
+    }
+
     cmd += " > " + shell_quote(log_path.filename().string()) + " 2>&1";
 
     int rc = 0;
     if (options.live_preview && options.on_preview) {
         std::atomic<bool> done{false};
         std::thread runner([&]() {
-            rc = std::system(cmd.c_str());
+            rc = run_with_cancel(cmd, options.cancel);
             done.store(true, std::memory_order_release);
         });
 
@@ -568,7 +487,15 @@ OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& o
             }
         }
     } else {
-        rc = std::system(cmd.c_str());
+        rc = run_with_cancel(cmd, options.cancel);
+    }
+
+    // Cancelled
+    if (rc == -2) {
+        fs::remove_all(work, ec);
+        out.msg = "Optimization cancelled";
+        out.cancelled = true;
+        return out;
     }
 
     if (rc != 0) {
@@ -595,192 +522,11 @@ OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& o
         return out;
     }
 
+    std::string method_str = xtb_method_name(options.method);
     out.mol.modified = true;
     out.ok = true;
-    out.msg = options.optimize_all ? "xTB full optimization complete"
-                                   : "xTB partial optimization complete";
-
-    fs::remove_all(work, ec);
-    return out;
-}
-
-OptimizeResult optimize_with_aimnet2(const Molecule& input, const OptimizeOptions& options) {
-    OptimizeResult out;
-    out.mol = input;
-
-    if (input.empty()) {
-        out.msg = "No atoms to optimize";
-        return out;
-    }
-
-    std::string python = "python3";
-    if (const char* env_py = std::getenv("XYZEDIT_PYTHON")) {
-        if (*env_py) python = env_py;
-    }
-
-    std::string python_probe = shell_quote(python) + " --version >/dev/null 2>&1";
-    if (std::system(python_probe.c_str()) != 0) {
-        out.msg = "Python interpreter not usable for AIMNet2 (" + python +
-                  "). Set XYZEDIT_PYTHON if needed.";
-        return out;
-    }
-
-    std::vector<int> active;
-    if (options.optimize_all) {
-        active.resize(input.size());
-        for (int i = 0; i < input.size(); ++i) active[i] = i;
-    } else {
-        active = expand_scope(input, options.active_atoms, std::max(0, options.neighbor_shells));
-        if (active.empty()) {
-            out.msg = "No active atoms for partial optimization";
-            return out;
-        }
-    }
-
-    std::set<int> active_set(active.begin(), active.end());
-    std::vector<int> fixed;
-    fixed.reserve(input.size());
-    for (int i = 0; i < input.size(); ++i) {
-        if (!active_set.count(i)) fixed.push_back(i);
-    }
-
-    fs::path work = fs::temp_directory_path() /
-                    ("xyzedit_aimnet2_" + std::to_string(std::rand()) +
-                     "_" + std::to_string(std::time(nullptr)));
-    std::error_code ec;
-    fs::create_directories(work, ec);
-    if (ec) {
-        out.msg = "Failed to create temp directory";
-        return out;
-    }
-
-    fs::path in_xyz = work / "input.xyz";
-    fs::path out_xyz = work / "aimnet2_opt.xyz";
-    fs::path live_xyz = work / "aimnet2_live.xyz";
-    fs::path log_path = work / "aimnet2.log";
-    fs::path opt_log_path = work / "aimnet2_opt.log";
-    fs::path script_path = work / "aimnet2_driver.py";
-
-    try {
-        write_xyz(input, in_xyz.string());
-    } catch (const std::exception& e) {
-        fs::remove_all(work, ec);
-        out.msg = e.what();
-        return out;
-    }
-
-    if (!write_aimnet2_driver(script_path)) {
-        fs::remove_all(work, ec);
-        out.msg = "Failed to write AIMNet2 helper script";
-        return out;
-    }
-
-    std::string cmd = "cd " + shell_quote(work.string()) + " && " +
-                      "TORCHDYNAMO_DISABLE=1 TORCH_COMPILE_DISABLE=1 " +
-                      shell_quote(python) + " " + shell_quote(script_path.filename().string()) +
-                      " --input " + shell_quote(in_xyz.filename().string()) +
-                      " --output " + shell_quote(out_xyz.filename().string()) +
-                      " --model aimnet2 --charge 0 --mult 1 --fmax 0.01 --steps 300 " +
-                      " --optlog " + shell_quote(opt_log_path.filename().string());
-
-    if (!options.optimize_all && !fixed.empty()) {
-        cmd += " --fixed " + shell_quote(compact_index_csv_0based(fixed));
-    }
-    if (options.live_preview && options.on_preview) {
-        cmd += " --live " + shell_quote(live_xyz.filename().string());
-    }
-    cmd += " > " + shell_quote(log_path.filename().string()) + " 2>&1";
-
-    int rc = 0;
-    if (options.live_preview && options.on_preview) {
-        std::atomic<bool> done{false};
-        std::thread runner([&]() {
-            rc = std::system(cmd.c_str());
-            done.store(true, std::memory_order_release);
-        });
-
-        int last_iter = -1;
-        while (!done.load(std::memory_order_acquire)) {
-            std::error_code sec;
-            if (fs::exists(live_xyz, sec) && !sec) {
-                Molecule preview;
-                int iter = -1;
-                if (parse_preview_xyz(live_xyz, input, preview, iter)) {
-                    bool emit = (iter >= 0 && iter > last_iter);
-                    if (emit) {
-                        last_iter = iter;
-                        try {
-                            options.on_preview(preview, iter);
-                        } catch (...) {
-                            // Keep optimizer robust if callback throws.
-                        }
-                    }
-                }
-            }
-            std::this_thread::sleep_for(
-                std::chrono::milliseconds(std::max(60, options.preview_interval_ms)));
-        }
-        runner.join();
-
-        Molecule preview;
-        int iter = -1;
-        if (parse_preview_xyz(live_xyz, input, preview, iter) && iter > last_iter) {
-            try {
-                options.on_preview(preview, iter);
-            } catch (...) {
-                // Ignore callback failures.
-            }
-        }
-    } else {
-        rc = std::system(cmd.c_str());
-    }
-
-    if (rc != 0) {
-        std::string full = read_file(log_path);
-        std::string tail = tail_file(log_path, 40);
-        std::string persisted = persist_error_log(log_path, "aimnet2_last_error.log");
-        fs::remove_all(work, ec);
-
-        out.msg = "AIMNet2 optimization failed";
-        out.detail_path = persisted;
-        if (!persisted.empty()) out.msg += " (log: " + persisted + ")";
-
-        out.detail = full.empty() ? tail : full;
-        if (out.detail.find("No module named 'aimnet'") != std::string::npos ||
-            out.detail.find("No module named \"aimnet\"") != std::string::npos) {
-            out.detail += "\nHint: install AIMNet2 with `python3 -m pip install \"aimnet[ase]\"`";
-        } else if (out.detail.find("No module named 'ase'") != std::string::npos ||
-                   out.detail.find("No module named \"ase\"") != std::string::npos) {
-            out.detail += "\nHint: install ASE with `python3 -m pip install ase`";
-        } else if (out.detail.find("nvalchemiops.interactions.dispersion.dftd3") != std::string::npos) {
-            out.detail += "\nHint: pin ops package to API-compatible version:"
-                          "\n  `python3 -m pip install --upgrade --force-reinstall "
-                          "\"nvalchemi-toolkit-ops==0.2.0\"`";
-        } else if (out.detail.find("Numba needs NumPy 2.0 or less") != std::string::npos) {
-            out.detail += "\nHint: use a fresh Python 3.11/3.12 env with compatible pins, then install "
-                          "`python3 -m pip install \"aimnet[ase]\"`";
-        }
-        out.detail += "\nTip: AIMNet2 supports Python 3.11/3.12.";
-        out.detail += "\nTip: set XYZEDIT_PYTHON to a dedicated env interpreter if needed.";
-        if (!persisted.empty()) {
-            if (!out.detail.empty()) out.detail += "\n\n";
-            out.detail += "Saved log: " + persisted;
-        }
-        if (!out.detail.empty()) out.msg += "\n" + out.detail;
-        return out;
-    }
-
-    std::string parse_err;
-    if (!apply_xyz_coords(out_xyz, out.mol, parse_err)) {
-        fs::remove_all(work, ec);
-        out.msg = parse_err;
-        return out;
-    }
-
-    out.mol.modified = true;
-    out.ok = true;
-    out.msg = options.optimize_all ? "AIMNet2 full optimization complete"
-                                   : "AIMNet2 partial optimization complete";
+    out.msg = options.optimize_all ? method_str + " full optimization complete"
+                                   : method_str + " partial optimization complete";
 
     fs::remove_all(work, ec);
     return out;

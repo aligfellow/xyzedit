@@ -1,6 +1,8 @@
 name: xyzedit-build
 channels:
+  - conda-forge
   - defaults
 dependencies:
   - defaults::rdkit
   - defaults::libboost-headers
+  - conda-forge::xtb>=6.7

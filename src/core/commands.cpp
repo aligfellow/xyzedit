@@ -237,7 +237,7 @@ Command parse_command(const std::string& input) {
         }
 
     // --- Other ---
-    } else if (verb == "opt") {
+    } else if (verb == "opt" || verb == "o") {
         cmd.type = CmdType::OPT;
 
     } else if (verb == "f" || verb == "frag") {

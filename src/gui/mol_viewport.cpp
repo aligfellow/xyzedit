@@ -336,10 +336,6 @@ int MolViewport::handle(int event) {
                     if (picked >= 0) {
                         if (is_selected(picked)) {
                             toggle_select(picked);
-                        } else if (selection.size() >= 4) {
-                            selection.clear();
-                            selection.push_back(picked);
-                            redraw();
                         } else {
                             selection.push_back(picked);
                             redraw();

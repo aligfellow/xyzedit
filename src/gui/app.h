@@ -55,7 +55,8 @@ private:
     std::atomic<bool> opt_result_ready_{false};
     OptimizeResult opt_result_;
     int opt_anim_frame_ = 0;
-    OptimizeBackend opt_backend_ = OptimizeBackend::XTB;
+    std::atomic<bool> opt_cancel_{false};
+    std::string opt_status_prefix_;  // e.g. "GFN-FF (12/45 atoms)"
     Molecule opt_base_mol_;
     bool opt_live_applied_ = false;
     int opt_last_preview_iter_ = -1;
@@ -87,7 +88,8 @@ private:
     void execute_command(const std::string& cmd_str);
     bool edits_allowed();
     std::vector<int> current_partial_scope() const;
-    void start_optimization(bool optimize_all, OptimizeBackend backend);
+    void start_optimization(bool optimize_all, XtbMethod method, int charge, int mult,
+                             const std::string& opt_level = "loose");
     void apply_optimization_preview_if_ready();
     void finish_optimization_if_ready();
     void ensure_error_window();
