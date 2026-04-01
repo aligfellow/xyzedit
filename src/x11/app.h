@@ -89,7 +89,11 @@ private:
 
     // Mouse state
     int drag_x_ = 0, drag_y_ = 0;
+    int drag_button_ = 0;
     bool dragging_ = false;
+    bool box_selecting_ = false;
+    int box_start_x_ = 0, box_start_y_ = 0;
+    int box_end_x_ = 0, box_end_y_ = 0;
     bool running_ = true;
 
     // Theme colors
@@ -118,6 +122,7 @@ private:
     bool finish_optimization_if_ready();
     bool tick_optimization();
     int pick_atom(int mx, int my);
+    std::vector<int> pick_atoms_in_rect(int x0, int y0, int x1, int y1) const;
     int pick_frag_atom(int mx, int my);
     void execute_command(const std::string& cmd_str);
 

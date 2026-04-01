@@ -21,6 +21,7 @@
 #include "core/optimizer.h"
 #include "core/paths.h"
 #include "core/render.h"
+#include "core/selection.h"
 #include "core/xyz_io.h"
 #ifdef HAS_RDKIT
 #include "core/smiles.h"
@@ -115,6 +116,20 @@ void X11App::redraw() {
                                    show_numbers_, show_bonds_, show_lengths_,
                                    font_scale_, colors::BG_VIEWPORT);
     draw_scene(win_, main_scene, {0, 0, vw, vh}, colors::BG_VIEWPORT);
+
+    if (box_selecting_) {
+        const int min_x = std::clamp(std::min(box_start_x_, box_end_x_), 0, vw - 1);
+        const int max_x = std::clamp(std::max(box_start_x_, box_end_x_), 0, vw - 1);
+        const int min_y = std::clamp(std::min(box_start_y_, box_end_y_), 0, vh - 1);
+        const int max_y = std::clamp(std::max(box_start_y_, box_end_y_), 0, vh - 1);
+        if (max_x >= min_x && max_y >= min_y) {
+            XSetForeground(win_.dpy(), win_.gc(), win_.rgb(colors::SELECTION_COLOR));
+            XSetLineAttributes(win_.dpy(), win_.gc(), 1, LineOnOffDash, CapButt, JoinMiter);
+            XDrawRectangle(win_.dpy(), win_.buf(), win_.gc(),
+                           min_x, min_y, max_x - min_x, max_y - min_y);
+            XSetLineAttributes(win_.dpy(), win_.gc(), 1, LineSolid, CapButt, JoinMiter);
+        }
+    }
 
     // Thin panel-colored separator between main and fragment
     int sep = 6;
@@ -249,7 +264,8 @@ void X11App::redraw() {
     line(":err print full error");
     gap();
     heading("Keys");
-    line("wasd pan  arrows rotate");
+    line("L-drag box-select");
+    line("R/M-drag or arrows rotate");
     line("n b l z  toggles/print");
     line("/ \\ zoom  [ ] font size");
     line("Ctrl+Z/Y undo/redo");
@@ -357,12 +373,7 @@ void X11App::update_selection_info() {
         info_text_.clear();
         return;
     }
-    std::string info;
-    for (size_t i = 0; i < selection_.size(); ++i) {
-        if (i > 0) info += ",";
-        info += mol_.atoms[selection_[i]].symbol + std::to_string(selection_[i]);
-    }
-    info_text_ = info;
+    info_text_ = format_selection_compact(mol_, selection_);
 
     char buf[128];
     if (selection_.size() == 1) {
@@ -642,6 +653,16 @@ int X11App::pick_atom(int mx, int my) {
     return best;
 }
 
+std::vector<int> X11App::pick_atoms_in_rect(int x0, int y0, int x1, int y1) const {
+    if (mol_.empty()) return {};
+    const int vw = win_.width() - static_cast<int>(win_.width() * SIDEBAR_RATIO);
+    const int vh = win_.height() - CMDBAR_H;
+    return pick_atoms_in_screen_rect(mol_, rotation_, zoom_,
+                                     center_x_, center_y_, center_z_,
+                                     vw / 2.0 + pan_x_, vh / 2.0 + pan_y_,
+                                     x0, y0, x1, y1);
+}
+
 // ---- Key handling ----
 
 void X11App::handle_key(XKeyEvent& ev) {
@@ -769,7 +790,7 @@ void X11App::handle_key(XKeyEvent& ev) {
             std::cout << std::flush;
             set_status("XYZ printed to stdout");
         }
-        else if (c == 'h') { set_status(": cmd | +/- nudge | /\\ zoom | wasd pan | arrows rot | n b l z | Esc"); }
+        else if (c == 'h') { set_status(": cmd | L-drag box | R/M-drag rotate | /\\ zoom | wasd pan | n b l z | Esc"); }
         else if (c == '+' || c == '-') {
             if (!edits_allowed()) { redraw(); return; }
             double sign = (c == '+') ? 1.0 : -1.0;
@@ -830,10 +851,16 @@ void X11App::handle_button(XButtonEvent& ev) {
         frag_zoom_ = std::clamp(frag_zoom_, 10.0, 300.0);
         redraw(); return;
     }
-    if (ev.button == Button1) {
+    if (ev.button == Button1 || ev.button == Button2 || ev.button == Button3) {
+        drag_button_ = ev.button;
         drag_x_ = ev.x;
         drag_y_ = ev.y;
         dragging_ = false;
+        box_selecting_ = false;
+        box_start_x_ = ev.x;
+        box_start_y_ = ev.y;
+        box_end_x_ = ev.x;
+        box_end_y_ = ev.y;
     }
 }
 
@@ -876,8 +903,27 @@ int X11App::pick_frag_atom(int mx, int my) {
 }
 
 void X11App::handle_release(XButtonEvent& ev) {
-    if (ev.button != Button1) return;
-    if (dragging_) return;
+    if (ev.button != drag_button_) return;
+
+    const bool is_left = (drag_button_ == Button1);
+    const bool was_dragging = dragging_;
+    const bool main_view_drag = !in_frag_region(box_start_x_, box_start_y_);
+
+    if (is_left && was_dragging && box_selecting_ && main_view_drag) {
+        selection_ = pick_atoms_in_rect(box_start_x_, box_start_y_, ev.x, ev.y);
+        update_selection_info();
+        box_selecting_ = false;
+        dragging_ = false;
+        drag_button_ = 0;
+        redraw();
+        return;
+    }
+
+    box_selecting_ = false;
+    dragging_ = false;
+    drag_button_ = 0;
+
+    if (!is_left || was_dragging) return;
 
     // Click in fragment region -select hot atom / cycle H
     if (in_frag_region(ev.x, ev.y) && !fragment_.empty()) {
@@ -971,22 +1017,37 @@ void X11App::handle_release(XButtonEvent& ev) {
 }
 
 void X11App::handle_motion(XMotionEvent& ev) {
-    if (!(ev.state & Button1Mask)) return;
+    if (drag_button_ == 0) return;
+    const bool button_down =
+        (drag_button_ == Button1 && (ev.state & Button1Mask)) ||
+        (drag_button_ == Button2 && (ev.state & Button2Mask)) ||
+        (drag_button_ == Button3 && (ev.state & Button3Mask));
+    if (!button_down) return;
+
     int dx = ev.x - drag_x_;
     int dy = ev.y - drag_y_;
     if (std::abs(dx) > 2 || std::abs(dy) > 2) dragging_ = true;
-    if (dragging_) {
-        Mat3 rx = Mat3::rotation_x(dy * 0.01);
-        Mat3 ry = Mat3::rotation_y(dx * 0.01);
-        if (in_frag_region(drag_x_, drag_y_)) {
-            frag_rotation_ = rx * ry * frag_rotation_;
-        } else {
-            rotation_ = rx * ry * rotation_;
-        }
-        drag_x_ = ev.x;
-        drag_y_ = ev.y;
+
+    if (!dragging_) return;
+
+    if (drag_button_ == Button1 && !in_frag_region(box_start_x_, box_start_y_)) {
+        box_selecting_ = true;
+        box_end_x_ = ev.x;
+        box_end_y_ = ev.y;
         redraw();
+        return;
     }
+
+    Mat3 rx = Mat3::rotation_x(dy * 0.01);
+    Mat3 ry = Mat3::rotation_y(dx * 0.01);
+    if (in_frag_region(drag_x_, drag_y_)) {
+        frag_rotation_ = rx * ry * frag_rotation_;
+    } else {
+        rotation_ = rx * ry * rotation_;
+    }
+    drag_x_ = ev.x;
+    drag_y_ = ev.y;
+    redraw();
 }
 
 // ---- Command execution (ported from app.cpp) ----

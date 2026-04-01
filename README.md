@@ -94,6 +94,8 @@ Options:
 | `Esc` | Clear selection / cancel |
 | `wasd` | Pan |
 | arrows | Rotate |
+| left-drag | Box-select atoms (replace selection) |
+| right/middle-drag | Rotate |
 | `/` `\` | Zoom in/out |
 | scroll | Zoom |
 | `+` `-` | Nudge distance/angle/torsion |

@@ -20,6 +20,7 @@
 #include "core/math3d.h"
 #include "core/optimizer.h"
 #include "core/paths.h"
+#include "core/selection.h"
 #ifdef HAS_RDKIT
 #include "core/smiles.h"
 #endif
@@ -97,7 +98,7 @@ App::App(int argc, char** argv) {
             cmdbar_->set_status("XYZ printed to stdout");
         } else if (key == 'h') {
             cmdbar_->set_status(
-                ": cmd | +/- nudge | /\\ zoom | wasd pan | arrows rot | n b l z | Esc clear");
+                ": cmd | L-drag box | R/M-drag rotate | /\\ zoom | wasd pan | n b l z | Esc");
         } else if (key == '+' || key == '-') {
             auto& sel = viewport_->selection;
             double sign = (key == '+') ? 1.0 : -1.0;
@@ -230,7 +231,7 @@ App::App(int argc, char** argv) {
         " :o [all] [gfn2] [c= m= l=] :err\n"
         " :w :e :q  :n :p      Ctrl+Z/Y\n"
         " / \\ zoom  [ ] font   h help\n"
-        " wasd pan  arrows rot  scroll");
+        " L-drag box R/M-drag rot scroll");
     geom_panel_->on_drag_start = [this]() {
         if (!edits_allowed()) return;
         push_undo();
@@ -648,12 +649,7 @@ void App::update_selection_info() {
     if (opt_running_) {
         if (sel.empty()) cmdbar_->set_info("");
         else {
-            std::string info;
-            for (size_t i = 0; i < sel.size(); ++i) {
-                if (i > 0) info += ",";
-                info += mol_.atoms[sel[i]].symbol + std::to_string(sel[i]);
-            }
-            cmdbar_->set_info(info);
+            cmdbar_->set_info(format_selection_compact(mol_, sel));
         }
         return;
     }
@@ -665,12 +661,7 @@ void App::update_selection_info() {
     }
 
     // Build selection label
-    std::string info;
-    for (size_t i = 0; i < sel.size(); ++i) {
-        if (i > 0) info += ",";
-        info += mol_.atoms[sel[i]].symbol + std::to_string(sel[i]);
-    }
-    cmdbar_->set_info(info);
+    cmdbar_->set_info(format_selection_compact(mol_, sel));
 
     // Geometry info in status
     char buf[128];

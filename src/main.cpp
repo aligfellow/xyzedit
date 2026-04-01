@@ -20,6 +20,8 @@ static void print_help() {
         "  Esc      Clear selection / cancel\n"
         "  wasd     Pan molecule\n"
         "  arrows   Rotate molecule\n"
+        "  L-drag   Box-select atoms (replace selection)\n"
+        "  R/M-drag Rotate molecule\n"
         "  / \\      Zoom in/out\n"
         "  scroll   Zoom\n"
         "  + -      Nudge distance/angle/torsion\n"

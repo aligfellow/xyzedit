@@ -54,10 +54,17 @@ private:
 
     // Atom picking
     int pick_atom(int mx, int my) const;
+    std::vector<int> pick_atoms_in_rect(int x0, int y0, int x1, int y1) const;
 
     // Depth fog: blend color toward background based on Z depth
     void fog_color(uint32_t base_rgb, double z_norm, unsigned char& r, unsigned char& g,
                    unsigned char& b) const;
+
+    // Drag-box selection state
+    int drag_button_ = 0;
+    bool box_selecting_ = false;
+    int box_start_x_ = 0, box_start_y_ = 0;
+    int box_end_x_ = 0, box_end_y_ = 0;
 };
 
 }  // namespace xyzedit
