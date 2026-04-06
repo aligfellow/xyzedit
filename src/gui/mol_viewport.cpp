@@ -6,15 +6,14 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/constants.h"
 #include "core/elements.h"
 #include "core/selection.h"
 #include "gui/theme.h"
 
 namespace xyzedit {
 
-MolViewport::MolViewport(int x, int y, int w, int h) : Fl_Widget(x, y, w, h, "") {
-    rotation_ = Mat3::identity();
-}
+MolViewport::MolViewport(int x, int y, int w, int h) : Fl_Widget(x, y, w, h, "") {}
 
 void MolViewport::set_molecule(Molecule* mol) {
     mol_ = mol;
@@ -23,26 +22,12 @@ void MolViewport::set_molecule(Molecule* mol) {
 }
 
 void MolViewport::reset_view() {
-    rotation_ = Mat3::identity();
-    zoom_ = 40.0;
-    pan_x_ = pan_y_ = 0;
     selection.clear();
     if (mol_ && !mol_->empty()) {
-        mol_->centroid(center_x_, center_y_, center_z_);
-        double max_extent = 0;
-        for (const auto& a : mol_->atoms) {
-            double dx = a.x - center_x_, dy = a.y - center_y_, dz = a.z - center_z_;
-            double ext = std::sqrt(dx * dx + dy * dy + dz * dz);
-            if (ext > max_extent) max_extent = ext;
-        }
-        if (max_extent > 0.1) {
-            double viewport_size = std::min(w(), h()) * 0.4;
-            zoom_ = viewport_size / max_extent;
-        }
+        view.reset(*mol_, w(), h());
     } else {
-        center_x_ = center_y_ = center_z_ = 0;
+        view = ViewState{};
     }
-    proj_.zoom = zoom_;
 }
 
 void MolViewport::clear_selection() {
@@ -66,10 +51,10 @@ bool MolViewport::is_selected(int idx) const {
 
 std::vector<int> MolViewport::pick_atoms_in_rect(int x0, int y0, int x1, int y1) const {
     if (!mol_ || mol_->empty()) return {};
-    const double screen_cx = x() + w() / 2.0 + pan_x_;
-    const double screen_cy = y() + h() / 2.0 + pan_y_;
-    return pick_atoms_in_screen_rect(*mol_, rotation_, zoom_,
-                                     center_x_, center_y_, center_z_,
+    const double screen_cx = x() + w() / 2.0 + view.pan_x;
+    const double screen_cy = y() + h() / 2.0 + view.pan_y;
+    return pick_atoms_in_screen_rect(*mol_, view.rotation, view.zoom,
+                                     view.center_x, view.center_y, view.center_z,
                                      screen_cx, screen_cy,
                                      x0, y0, x1, y1);
 }
@@ -86,15 +71,15 @@ void MolViewport::draw() {
         return;
     }
 
-    double view_cx = x() + w() / 2.0 + pan_x_;
-    double view_cy = y() + h() / 2.0 + pan_y_;
+    double view_cx = x() + w() / 2.0 + view.pan_x;
+    double view_cy = y() + h() / 2.0 + view.pan_y;
 
     // Build scene using shared rendering pipeline
-    RenderScene scene = build_scene(*mol_, rotation_, zoom_, pan_x_, pan_y_,
-                                     center_x_, center_y_, center_z_,
+    RenderScene scene = build_scene(*mol_, view.rotation, view.zoom, view.pan_x, view.pan_y,
+                                     view.center_x, view.center_y, view.center_z,
                                      view_cx, view_cy, selection,
-                                     highlight_expendable, show_numbers, show_bonds,
-                                     show_lengths, font_scale, theme::BG_VIEWPORT);
+                                     highlight_expendable, view.show_numbers, view.show_bonds,
+                                     view.show_lengths, view.font_scale, theme::BG_VIEWPORT);
 
     // Draw scene: bonds and atoms interleaved by z-depth
     bool in_bond_mode = false;
@@ -199,11 +184,11 @@ int MolViewport::handle(int event) {
                         drag_button_ == FL_MIDDLE_MOUSE ||
                         (drag_button_ == FL_RIGHT_MOUSE && highlight_expendable))) {
                 // Rotate molecule
-                double ax = dy * 0.01;  // pitch
-                double ay = dx * 0.01;  // yaw
+                double ax = dy * constants::kMouseRotateScale;
+                double ay = dx * constants::kMouseRotateScale;
                 Mat3 rx = Mat3::rotation_x(ax);
                 Mat3 ry = Mat3::rotation_y(ay);
-                rotation_ = rx * ry * rotation_;
+                view.rotation = rx * ry * view.rotation;
                 drag_x_ = Fl::event_x();
                 drag_y_ = Fl::event_y();
                 redraw();
@@ -231,17 +216,13 @@ int MolViewport::handle(int event) {
             if (!dragging_ && drag_button_ == FL_LEFT_MOUSE && !shift_drag_) {
                 int picked = pick_atom(Fl::event_x(), Fl::event_y());
                 if (highlight_expendable) {
-                    // Fragment viewer: never deselect, always fire callback
-                    // Clicking any atom or same atom triggers hot/cycle logic
                     if (picked >= 0) {
                         selection.clear();
                         selection.push_back(picked);
                         redraw();
                     }
-                    // Ignore background clicks - keep selection
                     do_callback();
                 } else {
-                    // Main viewport: normal selection behavior
                     if (picked >= 0) {
                         if (is_selected(picked)) {
                             toggle_select(picked);
@@ -263,17 +244,16 @@ int MolViewport::handle(int event) {
 
         case FL_MOUSEWHEEL: {
             int dy = Fl::event_dy();
-            // Each scroll tick = 5% zoom change, scaled by scroll amount
-            double factor = std::pow(0.95, dy);
-            zoom_ *= factor;
-            zoom_ = std::clamp(zoom_, 10.0, 300.0);
+            double factor = std::pow(constants::kScrollZoomOut, dy);
+            view.zoom *= factor;
+            view.zoom = std::clamp(view.zoom, constants::kZoomMin, constants::kZoomMax);
             redraw();
             return 1;
         }
 
         case FL_FOCUS:
         case FL_UNFOCUS:
-            return 1;  // accept keyboard focus
+            return 1;
 
         case FL_ENTER:
             take_focus();
@@ -284,82 +264,26 @@ int MolViewport::handle(int event) {
         case FL_KEYBOARD: {
             int key = Fl::event_key();
             bool ctrl = (Fl::event_state() & FL_CTRL) != 0;
-            const char* text = Fl::event_text();
 
-            // Display toggles
-            if (!ctrl && key == 'n') { show_numbers = !show_numbers; redraw(); return 1; }
-            if (!ctrl && key == 'b') { show_bonds = !show_bonds; redraw(); return 1; }
-            if (!ctrl && key == 'l') { show_lengths = !show_lengths; redraw(); return 1; }
-            if (!ctrl && key == 'g') {
-                bool shift = (Fl::event_state() & FL_SHIFT) != 0;
-                if (on_key) on_key(shift ? 'G' : 'g');
-                return 1;
-            }
-            if (!ctrl && key == 'h') { if (on_key) on_key('h'); return 1; }
-            if (!ctrl && key == 'z') { if (on_key) on_key('z'); return 1; }
+            // Arrow keys -> rotate molecule
+            if (key == FL_Up) { view.rotation = Mat3::rotation_x(-constants::kRotationStep) * view.rotation; redraw(); return 1; }
+            if (key == FL_Down) { view.rotation = Mat3::rotation_x(constants::kRotationStep) * view.rotation; redraw(); return 1; }
+            if (key == FL_Left) { view.rotation = Mat3::rotation_y(-constants::kRotationStep) * view.rotation; redraw(); return 1; }
+            if (key == FL_Right) { view.rotation = Mat3::rotation_y(constants::kRotationStep) * view.rotation; redraw(); return 1; }
 
-            // Escape -> clear selection + cancel modes
-            if (key == FL_Escape) {
-                clear_selection();
-                if (on_key) on_key(FL_Escape);
-                do_callback();
-                return 1;
-            }
-
-            // Arrow keys -> rotate molecule (5 degrees per press)
-            {
-                double step = 0.087;  // ~5 degrees in radians
-                if (key == FL_Up) {
-                    rotation_ = Mat3::rotation_x(-step) * rotation_;
-                    redraw(); return 1;
-                }
-                if (key == FL_Down) {
-                    rotation_ = Mat3::rotation_x(step) * rotation_;
-                    redraw(); return 1;
-                }
-                if (key == FL_Left) {
-                    rotation_ = Mat3::rotation_y(-step) * rotation_;
-                    redraw(); return 1;
-                }
-                if (key == FL_Right) {
-                    rotation_ = Mat3::rotation_y(step) * rotation_;
-                    redraw(); return 1;
-                }
-            }
-
-            // WASD -> pan (translate molecule in viewport)
+            // WASD -> pan
             if (!ctrl) {
-                double pan_step = 15.0;
-                if (key == 'w') { pan_y_ -= pan_step; redraw(); return 1; }
-                if (key == 'a') { pan_x_ -= pan_step; redraw(); return 1; }
-                if (key == 's') { pan_y_ += pan_step; redraw(); return 1; }
-                if (key == 'd') { pan_x_ += pan_step; redraw(); return 1; }
+                if (key == 'w') { view.pan_y -= constants::kPanStep; redraw(); return 1; }
+                if (key == 'a') { view.pan_x -= constants::kPanStep; redraw(); return 1; }
+                if (key == 's') { view.pan_y += constants::kPanStep; redraw(); return 1; }
+                if (key == 'd') { view.pan_x += constants::kPanStep; redraw(); return 1; }
             }
 
             // / \ zoom
-            if (key == '/') { zoom_ *= 1.05; zoom_ = std::clamp(zoom_, 10.0, 300.0); redraw(); return 1; }
-            if (key == '\\') { zoom_ *= 0.95; zoom_ = std::clamp(zoom_, 10.0, 300.0); redraw(); return 1; }
+            if (key == '/') { view.zoom *= constants::kScrollZoomIn; view.zoom = std::clamp(view.zoom, constants::kZoomMin, constants::kZoomMax); redraw(); return 1; }
+            if (key == '\\') { view.zoom *= constants::kScrollZoomOut; view.zoom = std::clamp(view.zoom, constants::kZoomMin, constants::kZoomMax); redraw(); return 1; }
 
-            // [ ] font scaling
-            if (key == '[') { font_scale = std::max(0.5, font_scale - 0.1); redraw(); return 1; }
-            if (key == ']') { font_scale = std::min(3.0, font_scale + 0.1); redraw(); return 1; }
-
-            // ':' - use event_text since it's Shift+; on most keyboards
-            if (text && text[0] == ':') {
-                if (on_key) on_key(':');
-                return 1;
-            }
-            // 'd' handled above as WASD pan
-            // No Ctrl+S - vim-style :w only
-            if (ctrl && key == 'z') { if (on_key) on_key('z' | 0x1000); return 1; }
-            if (ctrl && key == 'y') { if (on_key) on_key('y' | 0x1000); return 1; }
-
-            // +/- for geometry nudge
-            if (text && text[0] == '+') { if (on_key) on_key('+'); return 1; }
-            if (text && text[0] == '-') { if (on_key) on_key('-'); return 1; }
-            if (key == '=' && !ctrl) { if (on_key) on_key('+'); return 1; }
-
-            return 0;
+            return 0;  // let unhandled keys bubble up to AppWindow
         }
 
         default:
@@ -369,37 +293,9 @@ int MolViewport::handle(int event) {
 
 int MolViewport::pick_atom(int mx, int my) const {
     if (!mol_) return -1;
-
-    double cx = center_x_, cy = center_y_, cz = center_z_;
-
-    Projection proj = proj_;
-    proj.zoom = zoom_;
-    proj.cx = x() + w() / 2.0 + pan_x_;
-    proj.cy = y() + h() / 2.0 + pan_y_;
-
-    int best = -1;
-    double best_z = -1e30;
-
-    for (int i = 0; i < mol_->size(); ++i) {
-        const auto& a = mol_->atoms[i];
-        Vec3 p{a.x - cx, a.y - cy, a.z - cz};
-        Vec3 rp = rotation_ * p;
-        double sx, sy;
-        proj.screen_pos(rp, sx, sy);
-
-        double radius = vdw_radius(a.Z) * zoom_ * 0.2;
-        if (radius < 5) radius = 5;
-
-        double dx = mx - sx, dy = my - sy;
-        if (dx * dx + dy * dy <= radius * radius) {
-            // Pick frontmost (highest z after rotation)
-            if (rp.z > best_z) {
-                best_z = rp.z;
-                best = i;
-            }
-        }
-    }
-    return best;
+    double screen_cx = x() + w() / 2.0 + view.pan_x;
+    double screen_cy = y() + h() / 2.0 + view.pan_y;
+    return view.pick_atom(*mol_, screen_cx, screen_cy, mx, my);
 }
 
 }  // namespace xyzedit

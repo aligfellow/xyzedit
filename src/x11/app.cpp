@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include "core/colors.h"
+#include "core/constants.h"
 #include "core/help_text.h"
 #include "core/commands.h"
 #include "core/elements.h"
@@ -108,42 +109,51 @@ void X11App::draw() {
     int fh = static_cast<int>(vh * FRAG_HEIGHT_RATIO);
 
     // Main viewport
-    auto main_scene = build_scene(mol, rotation_, zoom_, pan_x_, pan_y_,
-                                   center_x_, center_y_, center_z_,
+    auto main_scene = build_scene(mol, view_.rotation, view_.zoom, view_.pan_x, view_.pan_y,
+                                   view_.center_x, view_.center_y, view_.center_z,
                                    vw / 2.0, vh / 2.0,
                                    selection_, false,
-                                   show_numbers_, show_bonds_, show_lengths_,
-                                   font_scale_, colors::BG_VIEWPORT);
+                                   view_.show_numbers, view_.show_bonds, view_.show_lengths,
+                                   view_.font_scale, colors::BG_VIEWPORT);
     draw_scene(win_, main_scene, {0, 0, vw, vh}, colors::BG_VIEWPORT);
+    draw_box_selection(vw, vh);
 
-    if (box_selecting_) {
-        const int min_x = std::clamp(std::min(box_start_x_, box_end_x_), 0, vw - 1);
-        const int max_x = std::clamp(std::max(box_start_x_, box_end_x_), 0, vw - 1);
-        const int min_y = std::clamp(std::min(box_start_y_, box_end_y_), 0, vh - 1);
-        const int max_y = std::clamp(std::max(box_start_y_, box_end_y_), 0, vh - 1);
-        if (max_x >= min_x && max_y >= min_y) {
-            XSetForeground(win_.dpy(), win_.gc(), win_.rgb(colors::SELECTION_COLOR));
-            XSetLineAttributes(win_.dpy(), win_.gc(), 1, LineOnOffDash, CapButt, JoinMiter);
-            XDrawRectangle(win_.dpy(), win_.buf(), win_.gc(),
-                           min_x, min_y, max_x - min_x, max_y - min_y);
-            XSetLineAttributes(win_.dpy(), win_.gc(), 1, LineSolid, CapButt, JoinMiter);
-        }
-    }
+    // Sidebar
+    draw_sidebar_backgrounds(vw, sw, fh, vh);
+    draw_fragment_panel(vw, sw, fh);
+    draw_help_panel(vw, sw, fh, vh);
 
-    // Thin panel-colored separator between main and fragment
-    int sep = 6;
+    draw_command_bar();
+    win_.swap();
+}
+
+void X11App::draw_box_selection(int vw, int vh) {
+    if (!box_selecting_) return;
+    const int min_x = std::clamp(std::min(box_start_x_, box_end_x_), 0, vw - 1);
+    const int max_x = std::clamp(std::max(box_start_x_, box_end_x_), 0, vw - 1);
+    const int min_y = std::clamp(std::min(box_start_y_, box_end_y_), 0, vh - 1);
+    const int max_y = std::clamp(std::max(box_start_y_, box_end_y_), 0, vh - 1);
+    if (max_x < min_x || max_y < min_y) return;
+    XSetForeground(win_.dpy(), win_.gc(), win_.rgb(colors::SELECTION_COLOR));
+    XSetLineAttributes(win_.dpy(), win_.gc(), 1, LineOnOffDash, CapButt, JoinMiter);
+    XDrawRectangle(win_.dpy(), win_.buf(), win_.gc(),
+                   min_x, min_y, max_x - min_x, max_y - min_y);
+    XSetLineAttributes(win_.dpy(), win_.gc(), 1, LineSolid, CapButt, JoinMiter);
+}
+
+void X11App::draw_sidebar_backgrounds(int vw, int sw, int fh, int vh) {
+    constexpr int sep = 6;
     XSetForeground(win_.dpy(), win_.gc(), win_.rgb(colors::BG_PANEL));
     XFillRectangle(win_.dpy(), win_.buf(), win_.gc(), vw, 0, sep, fh);
 
-    // Fragment area -same background as main viewport
     XSetForeground(win_.dpy(), win_.gc(), win_.rgb(colors::BG_VIEWPORT));
     XFillRectangle(win_.dpy(), win_.buf(), win_.gc(), vw + sep, 0, sw - sep, fh);
 
-    // Help area -panel background (acts as visual separator)
     XSetForeground(win_.dpy(), win_.gc(), win_.rgb(colors::BG_PANEL));
     XFillRectangle(win_.dpy(), win_.buf(), win_.gc(), vw, fh, sw, vh - fh);
+}
 
-    // Fragment viewport
+void X11App::draw_fragment_panel(int vw, int sw, int fh) {
     if (!fragment.empty()) {
         double fcx, fcy, fcz;
         fragment.centroid(fcx, fcy, fcz);
@@ -153,34 +163,32 @@ void X11App::draw() {
             double ext = std::sqrt(dx*dx + dy*dy + dz*dz);
             if (ext > max_ext) max_ext = ext;
         }
-        double auto_zoom = (max_ext > 0.1) ? std::min(sw, fh) * 0.35 / max_ext : 40.0;
-        double effective_frag_zoom = frag_zoom_ * auto_zoom / 40.0;
+        double auto_zoom = (max_ext > 0.1)
+            ? std::min(sw, fh) * constants::kFragAutoZoomMargin / max_ext
+            : constants::kDefaultZoom;
+        double effective_frag_zoom = frag_view_.zoom * auto_zoom / constants::kDefaultZoom;
 
         std::vector<int> fsel;
-        if (hot_atom >= 0) fsel.push_back(hot_atom);
-        if (expendable_h >= 0) fsel.push_back(expendable_h);
-        auto frag_scene = build_scene(fragment, frag_rotation_, effective_frag_zoom,
+        if (hot_atom) fsel.push_back(*hot_atom);
+        if (expendable_h) fsel.push_back(*expendable_h);
+        auto frag_scene = build_scene(fragment, frag_view_.rotation, effective_frag_zoom,
                                        0, 0, fcx, fcy, fcz,
                                        vw + sw / 2.0, fh / 2.0,
                                        fsel, true,
                                        true, true, false,
-                                       font_scale_, colors::BG_VIEWPORT);
+                                       view_.font_scale, colors::BG_VIEWPORT);
         draw_scene(win_, frag_scene, {vw, 0, sw, fh}, colors::BG_VIEWPORT);
     } else if (show_frag_list) {
-        // Show available fragment names in a multi-column grid
         auto names = list_fragments(resolve_data_dir("data/fragments"));
         int fsz = std::clamp(sw / 18, 10, 18);
         int flh = fsz + 4;
-        int avail_h = fh - 12;
-        int max_rows = std::max(avail_h / flh, 1);
-        int ncols = (static_cast<int>(names.size()) + max_rows - 1) / max_rows;
-        if (ncols < 1) ncols = 1;
+        int max_rows = std::max((fh - 12) / flh, 1);
+        int ncols = std::max((static_cast<int>(names.size()) + max_rows - 1) / max_rows, 1);
         int col_w = (sw - 16) / ncols;
         win_.set_font(fsz, false);
         XSetForeground(win_.dpy(), win_.gc(), win_.rgb(colors::TEXT_DIM));
         for (int i = 0; i < static_cast<int>(names.size()); ++i) {
-            int col = i / max_rows;
-            int row = i % max_rows;
+            int col = i / max_rows, row = i % max_rows;
             int fx = vw + 8 + col * col_w;
             int fy = fsz + 6 + row * flh;
             if (fx >= vw + sw) break;
@@ -195,7 +203,10 @@ void X11App::draw() {
         XDrawString(win_.dpy(), win_.buf(), win_.gc(), vw + 8, fh / 2,
                     hint, static_cast<int>(strlen(hint)));
     }
-    // Help text - uses shared layout calculation
+}
+
+void X11App::draw_help_panel(int vw, int sw, int fh, int vh) {
+    int H = win_.height();
     int help_avail_h = (H - CMDBAR_H - 4) - (fh + 4);
     auto L = compute_help_layout(sw, help_avail_h);
     int help_top = fh + L.head_sz + 4;
@@ -240,19 +251,19 @@ void X11App::draw() {
             hy += L.line_h;
         }
     }
+}
 
-    // Command bar
+void X11App::draw_command_bar() {
+    int W = win_.width(), H = win_.height();
     std::string left;
     if (cmd_active_) {
         left = ":" + cmd_buf_;
-        left.insert(cmd_cursor_ + 1, "|");  // +1 for ':' prefix
+        left.insert(cmd_cursor_ + 1, "|");
     } else {
         left = status_text_;
     }
     draw_cmdbar(win_, {0, H - CMDBAR_H, W, CMDBAR_H}, colors::BG_STATUSBAR,
                 left, info_text_, is_warning_ && !cmd_active_);
-
-    win_.swap();
 }
 
 
@@ -267,22 +278,10 @@ void X11App::update_title() {
 }
 
 void X11App::reset_view() {
-    rotation_ = Mat3::identity();
-    zoom_ = 40.0;
-    pan_x_ = pan_y_ = 0;
     selection_.clear();
-    if (!mol.empty()) {
-        mol.centroid(center_x_, center_y_, center_z_);
-        double max_ext = 0;
-        for (auto& a : mol.atoms) {
-            double dx = a.x - center_x_, dy = a.y - center_y_, dz = a.z - center_z_;
-            double ext = std::sqrt(dx * dx + dy * dy + dz * dz);
-            if (ext > max_ext) max_ext = ext;
-        }
-        int vw = win_.width() - static_cast<int>(win_.width() * SIDEBAR_RATIO);
-        int vh = win_.height() - CMDBAR_H;
-        if (max_ext > 0.1) zoom_ = std::min(vw, vh) * 0.4 / max_ext;
-    }
+    int vw = win_.width() - static_cast<int>(win_.width() * SIDEBAR_RATIO);
+    int vh = win_.height() - CMDBAR_H;
+    view_.reset(mol, vw, vh);
 }
 
 void X11App::update_selection_info() {
@@ -360,36 +359,18 @@ bool X11App::tick_optimization() {
 
 int X11App::pick_atom(int mx, int my) {
     int vw = win_.width() - static_cast<int>(win_.width() * SIDEBAR_RATIO);
-    double vcx = vw / 2.0 + pan_x_;
-    double vcy = (win_.height() - CMDBAR_H) / 2.0 + pan_y_;
-
-    int best = -1;
-    double best_z = -1e30;
-    for (int i = 0; i < mol.size(); ++i) {
-        auto& a = mol.atoms[i];
-        Vec3 p{a.x - center_x_, a.y - center_y_, a.z - center_z_};
-        Vec3 rp = rotation_ * p;
-        double sx = vcx + rp.x * zoom_;
-        double sy = vcy - rp.y * zoom_;
-        double scale = (a.Z == 1) ? 0.12 : 0.15;
-        double radius = vdw_radius(a.Z) * zoom_ * scale;
-        if (radius < 5) radius = 5;
-        double dx = mx - sx, dy = my - sy;
-        if (dx * dx + dy * dy <= radius * radius && rp.z > best_z) {
-            best_z = rp.z;
-            best = i;
-        }
-    }
-    return best;
+    double vcx = vw / 2.0 + view_.pan_x;
+    double vcy = (win_.height() - CMDBAR_H) / 2.0 + view_.pan_y;
+    return view_.pick_atom(mol, vcx, vcy, mx, my);
 }
 
 std::vector<int> X11App::pick_atoms_in_rect(int x0, int y0, int x1, int y1) const {
     if (mol.empty()) return {};
     const int vw = win_.width() - static_cast<int>(win_.width() * SIDEBAR_RATIO);
     const int vh = win_.height() - CMDBAR_H;
-    return pick_atoms_in_screen_rect(mol, rotation_, zoom_,
-                                     center_x_, center_y_, center_z_,
-                                     vw / 2.0 + pan_x_, vh / 2.0 + pan_y_,
+    return pick_atoms_in_screen_rect(mol, view_.rotation, view_.zoom,
+                                     view_.center_x, view_.center_y, view_.center_z,
+                                     vw / 2.0 + view_.pan_x, vh / 2.0 + view_.pan_y,
                                      x0, y0, x1, y1);
 }
 
@@ -481,9 +462,6 @@ void X11App::handle_key(XKeyEvent& ev) {
     }
 
     // Normal mode
-    double step = 0.087;  // ~5 degrees
-    double pan_step = 15.0;
-
     if (ks == XK_Escape) {
         if (opt.running) {
             opt.cancel.store(true, std::memory_order_release);
@@ -497,23 +475,23 @@ void X11App::handle_key(XKeyEvent& ev) {
         cmd_active_ = true;
         cmd_cursor_ = 0;
         hist_pos_ = -1;
-    } else if (ks == XK_Up)    { rotation_ = Mat3::rotation_x(-step) * rotation_; }
-    else if (ks == XK_Down)  { rotation_ = Mat3::rotation_x(step) * rotation_; }
-    else if (ks == XK_Left)  { rotation_ = Mat3::rotation_y(-step) * rotation_; }
-    else if (ks == XK_Right) { rotation_ = Mat3::rotation_y(step) * rotation_; }
+    } else if (ks == XK_Up)    { view_.rotation = Mat3::rotation_x(-constants::kRotationStep) * view_.rotation; }
+    else if (ks == XK_Down)  { view_.rotation = Mat3::rotation_x(constants::kRotationStep) * view_.rotation; }
+    else if (ks == XK_Left)  { view_.rotation = Mat3::rotation_y(-constants::kRotationStep) * view_.rotation; }
+    else if (ks == XK_Right) { view_.rotation = Mat3::rotation_y(constants::kRotationStep) * view_.rotation; }
     else if (!ctrl && len == 1 && text[0] >= 32 && text[0] < 127) {
         char c = text[0];
-        if (c == 'w') pan_y_ -= pan_step;
-        else if (c == 'a') pan_x_ -= pan_step;
-        else if (c == 's') pan_y_ += pan_step;
-        else if (c == 'd') pan_x_ += pan_step;
-        else if (c == 'n') { show_numbers_ = !show_numbers_; }
-        else if (c == 'b') { show_bonds_ = !show_bonds_; }
-        else if (c == 'l') { show_lengths_ = !show_lengths_; }
-        else if (c == '[') { font_scale_ = std::max(0.5, font_scale_ - 0.1); }
-        else if (c == ']') { font_scale_ = std::min(3.0, font_scale_ + 0.1); }
-        else if (c == '/') { zoom_ *= 1.05; zoom_ = std::clamp(zoom_, 10.0, 300.0); }
-        else if (c == '\\') { zoom_ *= 0.95; zoom_ = std::clamp(zoom_, 10.0, 300.0); }
+        if (c == 'w') view_.pan_y -= constants::kPanStep;
+        else if (c == 'a') view_.pan_x -= constants::kPanStep;
+        else if (c == 's') view_.pan_y += constants::kPanStep;
+        else if (c == 'd') view_.pan_x += constants::kPanStep;
+        else if (c == 'n') { view_.show_numbers = !view_.show_numbers; }
+        else if (c == 'b') { view_.show_bonds = !view_.show_bonds; }
+        else if (c == 'l') { view_.show_lengths = !view_.show_lengths; }
+        else if (c == '[') { view_.font_scale = std::max(constants::kFontScaleMin, view_.font_scale - constants::kFontScaleStep); }
+        else if (c == ']') { view_.font_scale = std::min(constants::kFontScaleMax, view_.font_scale + constants::kFontScaleStep); }
+        else if (c == '/') { view_.zoom *= constants::kScrollZoomIn; view_.zoom = std::clamp(view_.zoom, constants::kZoomMin, constants::kZoomMax); }
+        else if (c == '\\') { view_.zoom *= constants::kScrollZoomOut; view_.zoom = std::clamp(view_.zoom, constants::kZoomMin, constants::kZoomMax); }
         else if (c == 'z') {
             std::cout << mol.size() << "\n" << filepath << "\n";
             for (auto& a : mol.atoms)
@@ -531,28 +509,8 @@ void X11App::handle_key(XKeyEvent& ev) {
         }
         else if (c == 'h') { set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | /\\ zoom | wasd pan | n b l z"); }
         else if (c == '+' || c == '-') {
-            if (!edits_allowed()) { draw(); return; }
             double sign = (c == '+') ? 1.0 : -1.0;
-            if (!nudge_active_) { push_undo(); nudge_active_ = true; }
-            if (selection_.size() == 2) {
-                double v = mol.distance(selection_[0], selection_[1]) + sign * 0.05;
-                if (v > 0.3) {
-                    auto r = mol.set_distance(selection_[0], selection_[1], v);
-                    if (r.ok) { update_title(); set_status(format_geometry(selection_)); }
-                    else set_warning(r.msg);
-                }
-            } else if (selection_.size() == 3) {
-                double v = mol.angle(selection_[0], selection_[1], selection_[2]) + sign * 5.0;
-                v = std::clamp(v, 0.5, 179.5);
-                auto r = mol.set_angle(selection_[0], selection_[1], selection_[2], v);
-                if (r.ok) { update_title(); set_status(format_geometry(selection_)); }
-                else set_warning(r.msg);
-            } else if (selection_.size() == 4) {
-                double v = mol.torsion(selection_[0], selection_[1], selection_[2], selection_[3]) + sign * 5.0;
-                auto r = mol.set_torsion(selection_[0], selection_[1], selection_[2], selection_[3], v);
-                if (r.ok) { update_title(); set_status(format_geometry(selection_)); }
-                else set_warning(r.msg);
-            }
+            nudge_geometry(selection_, sign);
         }
     }
     if (ctrl) {
@@ -575,17 +533,17 @@ bool X11App::in_frag_region(int mx, int my) const {
 void X11App::handle_button(XButtonEvent& ev) {
     bool in_frag = in_frag_region(ev.x, ev.y);
     if (ev.button == Button4) {
-        if (in_frag) frag_zoom_ *= 1.1;
-        else zoom_ *= 1.05;
-        zoom_ = std::clamp(zoom_, 10.0, 300.0);
-        frag_zoom_ = std::clamp(frag_zoom_, 10.0, 300.0);
+        if (in_frag) frag_view_.zoom *= constants::kScrollZoomIn;
+        else view_.zoom *= constants::kScrollZoomIn;
+        view_.zoom = std::clamp(view_.zoom, constants::kZoomMin, constants::kZoomMax);
+        frag_view_.zoom = std::clamp(frag_view_.zoom, constants::kZoomMin, constants::kZoomMax);
         draw(); return;
     }
     if (ev.button == Button5) {
-        if (in_frag) frag_zoom_ *= 0.9;
-        else zoom_ *= 0.95;
-        zoom_ = std::clamp(zoom_, 10.0, 300.0);
-        frag_zoom_ = std::clamp(frag_zoom_, 10.0, 300.0);
+        if (in_frag) frag_view_.zoom *= constants::kScrollZoomOut;
+        else view_.zoom *= constants::kScrollZoomOut;
+        view_.zoom = std::clamp(view_.zoom, constants::kZoomMin, constants::kZoomMax);
+        frag_view_.zoom = std::clamp(frag_view_.zoom, constants::kZoomMin, constants::kZoomMax);
         draw(); return;
     }
     if (ev.button == Button1 || ev.button == Button2 || ev.button == Button3) {
@@ -617,8 +575,8 @@ int X11App::pick_frag_atom(int mx, int my) {
         double ext = std::sqrt(dx*dx+dy*dy+dz*dz);
         if (ext > max_ext) max_ext = ext;
     }
-    double az = (max_ext > 0.1) ? std::min(sw, fh) * 0.35 / max_ext : 40.0;
-    double efz = frag_zoom_ * az / 40.0;
+    double az = (max_ext > 0.1) ? std::min(sw, fh) * constants::kFragAutoZoomMargin / max_ext : constants::kDefaultZoom;
+    double efz = frag_view_.zoom * az / constants::kDefaultZoom;
     double vcx = vw + sw / 2.0, vcy = fh / 2.0;
 
     int best = -1;
@@ -626,11 +584,11 @@ int X11App::pick_frag_atom(int mx, int my) {
     for (int i = 0; i < fragment.size(); ++i) {
         auto& a = fragment.atoms[i];
         Vec3 p{a.x-fcx, a.y-fcy, a.z-fcz};
-        Vec3 rp = frag_rotation_ * p;
+        Vec3 rp = frag_view_.rotation * p;
         double sx = vcx + rp.x * efz, sy = vcy - rp.y * efz;
-        double scale = (a.Z == 1) ? 0.12 : 0.15;
+        double scale = (a.Z == 1) ? constants::kAtomScaleH : constants::kAtomScaleHeavy;
         double radius = vdw_radius(a.Z) * efz * scale;
-        if (radius < 5) radius = 5;
+        if (radius < constants::kMinPickRadius) radius = constants::kMinPickRadius;
         double dx = mx - sx, dy = my - sy;
         if (dx*dx + dy*dy <= radius*radius && rp.z > best_z) {
             best_z = rp.z;
@@ -677,12 +635,12 @@ void X11App::handle_release(XButtonEvent& ev) {
             merge_pending = true;
             selection_.clear();
             char buf[64];
-            if (expendable_h >= 0)
+            if (expendable_h)
                 snprintf(buf, sizeof(buf), "Hot:%s%d -H%d click target to merge",
-                         fragment.atoms[hot_atom].symbol.c_str(), hot_atom, expendable_h);
+                         fragment.atoms[*hot_atom].symbol.c_str(), *hot_atom, *expendable_h);
             else
                 snprintf(buf, sizeof(buf), "Hot:%s%d click target to merge",
-                         fragment.atoms[hot_atom].symbol.c_str(), hot_atom);
+                         fragment.atoms[*hot_atom].symbol.c_str(), *hot_atom);
             set_status(buf);
         }
         draw();
@@ -691,35 +649,16 @@ void X11App::handle_release(XButtonEvent& ev) {
 
     int picked = pick_atom(ev.x, ev.y);
 
-    // Empty canvas + fragment loaded: click anywhere to place
-    if (mol.empty() && !fragment.empty()) {
-        if (!edits_allowed()) { draw(); return; }
-        push_undo();
-        mol = fragment;
-        fragment = Molecule{};
-        merge_pending = false;
-        set_status("Placed fragment");
-        return;
-    }
-
-    // Auto-merge: click atom to merge
-    if (merge_pending && picked >= 0) {
-        if (!edits_allowed()) { draw(); return; }
-        merge_pending = false;
-        if (!fragment.empty()) {
-            push_undo();
-            auto result = merge_fragment(mol, fragment, picked, hot_atom, expendable_h);
-            if (result.ok) {
-                last_merge_start = result.new_bond_start;
-                last_merge_end = result.new_bond_end;
-                selection_.clear();
-                set_status("Merged");
-            } else {
-                set_warning(result.msg);
-            }
-        }
-        draw();
-        return;
+    auto result = handle_atom_click(picked);
+    switch (result.action) {
+        case ClickAction::PLACED:
+        case ClickAction::MERGED:
+            set_status(result.message);
+            draw();
+            return;
+        case ClickAction::NONE:
+        case ClickAction::SELECTION_CHANGED:
+            break;
     }
 
     // Normal selection
@@ -757,12 +696,12 @@ void X11App::handle_motion(XMotionEvent& ev) {
         return;
     }
 
-    Mat3 rx = Mat3::rotation_x(dy * 0.01);
-    Mat3 ry = Mat3::rotation_y(dx * 0.01);
+    Mat3 rx = Mat3::rotation_x(dy * constants::kMouseRotateScale);
+    Mat3 ry = Mat3::rotation_y(dx * constants::kMouseRotateScale);
     if (in_frag_region(drag_x_, drag_y_)) {
-        frag_rotation_ = rx * ry * frag_rotation_;
+        frag_view_.rotation = rx * ry * frag_view_.rotation;
     } else {
-        rotation_ = rx * ry * rotation_;
+        view_.rotation = rx * ry * view_.rotation;
     }
     drag_x_ = ev.x;
     drag_y_ = ev.y;

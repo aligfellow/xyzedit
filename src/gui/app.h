@@ -36,6 +36,12 @@ public:
     void on_fragment_changed() override;
     void on_frame_changed() override;
 
+    // Window-level key handling
+    bool is_command_active() const;
+    void activate_command();
+    void handle_escape();
+    bool handle_app_key(int key, const char* text, bool shift);
+
 private:
     std::unique_ptr<Fl_Double_Window> window_;
     MolViewport* viewport_ = nullptr;
@@ -43,7 +49,6 @@ private:
     Fl_Group* tools_ = nullptr;
     Fl_Widget* help_box_ = nullptr;
     CommandBar* cmdbar_ = nullptr;
-    bool nudge_active_ = false;
 
     void update_selection_info();
     std::vector<int> current_partial_scope() const;

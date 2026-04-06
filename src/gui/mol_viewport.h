@@ -3,12 +3,12 @@
 #include <FL/Fl_Widget.H>
 
 #include <cstdint>
-#include <functional>
 #include <vector>
 
 #include "core/math3d.h"
 #include "core/molecule.h"
 #include "core/render.h"
+#include "core/view_state.h"
 
 namespace xyzedit {
 
@@ -26,15 +26,9 @@ public:
     void toggle_select(int idx);
     bool is_selected(int idx) const;
 
-    // Display toggles
-    bool show_numbers = false;
-    bool show_bonds = true;
-    bool show_lengths = false;
+    // View state (shared struct)
+    ViewState view;
     bool show_empty_text = true;  // show "No molecule loaded" when empty
-    double font_scale = 1.0;
-
-    // Key event forwarded to app
-    std::function<void(int key)> on_key;
 
     // If true, second selected atom gets red ring instead of gold (fragment viewer)
     bool highlight_expendable = false;
@@ -45,11 +39,6 @@ protected:
 
 private:
     Molecule* mol_ = nullptr;
-    Mat3 rotation_;
-    Projection proj_;
-    double zoom_ = 40.0;
-    double pan_x_ = 0, pan_y_ = 0;
-    double center_x_ = 0, center_y_ = 0, center_z_ = 0;  // pinned centroid
 
     // Mouse interaction state
     int drag_x_ = 0, drag_y_ = 0;

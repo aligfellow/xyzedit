@@ -1,8 +1,10 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "core/commands.h"
 #include "core/history.h"
 #include "core/molecule.h"
 #include "core/opt_state.h"
@@ -22,17 +24,17 @@ public:
     OptState opt;
 
     Molecule fragment;
-    int hot_atom = -1;
-    int expendable_h = -1;
+    std::optional<int> hot_atom;
+    std::optional<int> expendable_h;
     bool show_frag_list = false;
 
     std::vector<Molecule> frames;
-    int frame_idx = -1;
+    std::optional<int> frame_idx;
     int total_frames = 0;
 
     bool merge_pending = false;
-    int last_merge_start = -1;
-    int last_merge_end = -1;
+    std::optional<int> last_merge_start;
+    std::optional<int> last_merge_end;
 
     // --- UI methods (override per frontend) ---
     virtual void set_status(const std::string& s) = 0;
@@ -70,6 +72,45 @@ public:
 
     // Format geometry info string for a selection (consistent everywhere)
     std::string format_geometry(const std::vector<int>& sel) const;
+
+    // Geometry nudge: adjust distance/angle/torsion by +/- step. Returns true if applied.
+    bool nudge_geometry(const std::vector<int>& sel, double sign);
+    bool nudge_active_ = false;
+
+    // Handle atom click in main viewport. Returns action taken.
+    enum class ClickAction { NONE, PLACED, MERGED, SELECTION_CHANGED };
+    struct ClickResult {
+        ClickAction action = ClickAction::NONE;
+        std::string message;
+    };
+    ClickResult handle_atom_click(int picked_idx);
+
+private:
+    // Per-command handlers (called from execute_command)
+    void cmd_quit(const Command& cmd);
+    void cmd_write(const Command& cmd);
+    void cmd_edit(const Command& cmd);
+    void cmd_dist(const Command& cmd);
+    void cmd_angle(const Command& cmd);
+    void cmd_torsion(const Command& cmd);
+    void cmd_delete(const Command& cmd);
+    void cmd_bond(const Command& cmd);
+    void cmd_add_atom(const Command& cmd);
+    void cmd_add_h(const Command& cmd);
+    void cmd_del_h(const Command& cmd);
+    void cmd_change(const Command& cmd);
+    void cmd_hot(const Command& cmd);
+    void cmd_merge(const Command& cmd);
+    void cmd_smiles(const Command& cmd);
+    void cmd_frag(const Command& cmd);
+    void cmd_invert(const Command& cmd);
+    void cmd_select(const Command& cmd);
+    void cmd_next(const Command& cmd);
+    void cmd_prev(const Command& cmd);
+    void cmd_opt(const Command& cmd);
+
+    // Resolve atom targets: from command args (skipping first skip_args), or fall back to selection
+    std::vector<int> resolve_targets(const Command& cmd, int skip_args = 0);
 };
 
 }  // namespace xyzedit

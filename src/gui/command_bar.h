@@ -23,6 +23,9 @@ public:
     // Warning (temporary, red text)
     void set_warning(const std::string& text);
 
+    // Query if command input is active
+    bool is_command_active() const { return command_active_; }
+
     // Show command input (triggered by ':')
     void activate_command();
 
@@ -34,6 +37,9 @@ public:
 
     // Last executed command (for repeat with '.')
     std::string last_command() const { return history_.empty() ? "" : history_.back(); }
+
+    // Set fragment directory for tab completion
+    void set_fragments_dir(const std::string& dir) { fragments_dir_ = dir; }
 
     int handle(int event) override;
 
@@ -47,6 +53,10 @@ private:
     std::vector<std::string> history_;
     int hist_pos_ = -1;
     static constexpr int MAX_HISTORY = 50;
+
+    // Tab completion
+    int tab_idx_ = -1;
+    std::string fragments_dir_;
 
     void submit_command();
     void cancel_command();
