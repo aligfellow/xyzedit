@@ -81,7 +81,7 @@ void X11Window::set_font(int size, bool bold) {
     const char* weight = bold ? "bold" : "medium";
     char pattern[80];
     snprintf(pattern, sizeof(pattern),
-             "-*-helvetica-%s-r-*-*-%d-*-*-*-*-*-*-*", weight, size);
+             "-*-courier-%s-r-*-*-%d-*-*-*-*-*-*-*", weight, size);
     XFontStruct* f = XLoadQueryFont(dpy_, pattern);
     if (!f) {
         snprintf(pattern, sizeof(pattern),

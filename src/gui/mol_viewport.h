@@ -8,6 +8,7 @@
 
 #include "core/math3d.h"
 #include "core/molecule.h"
+#include "core/render.h"
 
 namespace xyzedit {
 
@@ -17,6 +18,7 @@ public:
 
     void set_molecule(Molecule* mol);
     void reset_view();
+    Molecule* mol_ptr() const { return mol_; }
 
     // Selection
     std::vector<int> selection;
@@ -28,7 +30,8 @@ public:
     bool show_numbers = false;
     bool show_bonds = true;
     bool show_lengths = false;
-    double font_scale = 1.0;  // user-adjustable font scaling
+    bool show_empty_text = true;  // show "No molecule loaded" when empty
+    double font_scale = 1.0;
 
     // Key event forwarded to app
     std::function<void(int key)> on_key;
@@ -55,10 +58,6 @@ private:
     // Atom picking
     int pick_atom(int mx, int my) const;
     std::vector<int> pick_atoms_in_rect(int x0, int y0, int x1, int y1) const;
-
-    // Depth fog: blend color toward background based on Z depth
-    void fog_color(uint32_t base_rgb, double z_norm, unsigned char& r, unsigned char& g,
-                   unsigned char& b) const;
 
     // Drag-box selection state
     int drag_button_ = 0;

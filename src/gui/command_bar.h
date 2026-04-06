@@ -26,6 +26,9 @@ public:
     // Show command input (triggered by ':')
     void activate_command();
 
+    // Show command input pre-filled with text (for Edit button)
+    void activate_command_with(const std::string& text);
+
     // Callback when command is submitted
     std::function<void(const std::string&)> on_command;
 

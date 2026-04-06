@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "core/elements.h"
+#include "core/string_utils.h"
 #include "core/xyz_io.h"
 
 namespace fs = std::filesystem;
@@ -127,27 +128,6 @@ static bool apply_xyz_coords(const fs::path& path, Molecule& mol, std::string& e
     return true;
 }
 
-static std::string trim_copy(const std::string& s) {
-    size_t b = 0;
-    while (b < s.size() && std::isspace(static_cast<unsigned char>(s[b]))) b++;
-    size_t e = s.size();
-    while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1]))) e--;
-    return s.substr(b, e - b);
-}
-
-static bool parse_int_strict(const std::string& s, int& out) {
-    try {
-        size_t pos = 0;
-        long long v = std::stoll(s, &pos);
-        if (pos != s.size()) return false;
-        if (v < static_cast<long long>(INT_MIN) || v > static_cast<long long>(INT_MAX))
-            return false;
-        out = static_cast<int>(v);
-        return true;
-    } catch (...) {
-        return false;
-    }
-}
 
 static int parse_iter_from_comment(const std::string& comment) {
     size_t p = comment.find("iter:");
