@@ -6,6 +6,7 @@
 
 #include "core/app_host.h"
 #include "core/math3d.h"
+#include "core/view_state.h"
 #include "x11/window.h"
 
 namespace xyzedit {
@@ -33,22 +34,11 @@ private:
     X11Window win_;
 
     // View state
-    Mat3 rotation_;
-    double zoom_ = 40.0;
-    double pan_x_ = 0, pan_y_ = 0;
-    double center_x_ = 0, center_y_ = 0, center_z_ = 0;
-    bool show_numbers_ = false;
-    bool show_bonds_ = true;
-    bool show_lengths_ = false;
-    double font_scale_ = 1.0;
-
-    // Fragment view
-    Mat3 frag_rotation_;
-    double frag_zoom_ = 40.0;
+    ViewState view_;
+    ViewState frag_view_;  // fragment viewport
 
     // Selection
     std::vector<int> selection_;
-    bool nudge_active_ = false;
 
     // Command bar
     std::string cmd_buf_;
@@ -76,6 +66,11 @@ private:
 
 
     void draw();
+    void draw_box_selection(int vw, int vh);
+    void draw_sidebar_backgrounds(int vw, int sw, int fh, int vh);
+    void draw_fragment_panel(int vw, int sw, int fh);
+    void draw_help_panel(int vw, int sw, int fh, int vh);
+    void draw_command_bar();
     void reset_view();
     void update_selection_info();
     std::vector<int> current_partial_scope() const;

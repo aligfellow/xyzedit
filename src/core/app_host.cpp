@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "core/commands.h"
+#include "core/constants.h"
 #include "core/elements.h"
 #include "core/xyz_io.h"
 #include "core/fragments.h"
@@ -24,8 +25,8 @@ void AppHost::push_undo() { history.push(mol); }
 
 void AppHost::do_undo() {
     if (history.undo(mol)) {
-        last_merge_start = -1;
-        last_merge_end = -1;
+        last_merge_start.reset();
+        last_merge_end.reset();
         clear_selection();
         redraw();
         update_title();
@@ -37,8 +38,8 @@ void AppHost::do_undo() {
 
 void AppHost::do_redo() {
     if (history.redo(mol)) {
-        last_merge_start = -1;
-        last_merge_end = -1;
+        last_merge_start.reset();
+        last_merge_end.reset();
         clear_selection();
         redraw();
         update_title();
@@ -55,9 +56,9 @@ bool AppHost::edits_allowed() {
 }
 
 void AppHost::auto_pick_expendable_h() {
-    expendable_h = -1;
-    if (hot_atom >= 0 && hot_atom < fragment.size() && fragment.atoms[hot_atom].Z != 1) {
-        for (int nb : fragment.adj[hot_atom]) {
+    expendable_h.reset();
+    if (hot_atom && *hot_atom < fragment.size() && fragment.atoms[*hot_atom].Z != 1) {
+        for (int nb : fragment.adj[*hot_atom]) {
             if (fragment.atoms[nb].Z == 1 && fragment.adj[nb].size() == 1) {
                 expendable_h = nb;
                 break;
@@ -106,17 +107,17 @@ void AppHost::open_file(const std::string& path) {
         } else {
             mol = read_xyz(path);
             frames.clear();
-            frame_idx = -1;
+            frame_idx.reset();
             total_frames = 1;
         }
         filepath = path;
         history.clear();
-        last_merge_start = -1;
-        last_merge_end = -1;
+        last_merge_start.reset();
+        last_merge_end.reset();
         on_frame_changed();
         update_title();
         char buf[128];
-        if (total_frames > 1)
+        if (frame_idx)
             snprintf(buf, sizeof(buf), "%d atoms, frame 1/%d, %s", mol.size(), total_frames, path.c_str());
         else
             snprintf(buf, sizeof(buf), "%d atoms, %s", mol.size(), path.c_str());
@@ -151,7 +152,7 @@ void AppHost::pick_frag_hot_atom(int clicked) {
         // Clicked terminal H: set parent as hot, this H as expendable
         hot_atom = fragment.adj[clicked][0];
         expendable_h = clicked;
-    } else if (clicked == hot_atom) {
+    } else if (hot_atom && clicked == *hot_atom) {
         // Same hot atom: cycle expendable H
         cycle_expendable_h();
     } else {
@@ -162,15 +163,15 @@ void AppHost::pick_frag_hot_atom(int clicked) {
 }
 
 void AppHost::cycle_expendable_h() {
-    if (hot_atom < 0 || hot_atom >= fragment.size()) return;
+    if (!hot_atom || *hot_atom >= fragment.size()) return;
     std::vector<int> term_h;
-    for (int nb : fragment.adj[hot_atom])
+    for (int nb : fragment.adj[*hot_atom])
         if (fragment.atoms[nb].Z == 1 && fragment.adj[nb].size() == 1)
             term_h.push_back(nb);
     if (term_h.empty()) return;
     int cur = -1;
     for (int i = 0; i < static_cast<int>(term_h.size()); ++i)
-        if (term_h[i] == expendable_h) { cur = i; break; }
+        if (expendable_h && term_h[i] == *expendable_h) { cur = i; break; }
     expendable_h = term_h[(cur + 1) % term_h.size()];
 }
 
@@ -200,6 +201,68 @@ void AppHost::handle_opt_tick() {
         case OptState::FinishResult::NOT_READY:
             break;
     }
+}
+
+bool AppHost::nudge_geometry(const std::vector<int>& sel, double sign) {
+    if (!edits_allowed()) return false;
+    if (!nudge_active_) { push_undo(); nudge_active_ = true; }
+    if (sel.size() == 2) {
+        double v = mol.distance(sel[0], sel[1]) + sign * constants::kDistNudge;
+        if (v > constants::kMinDist) {
+            auto r = mol.set_distance(sel[0], sel[1], v);
+            if (r.ok) { update_title(); set_status(format_geometry(sel)); return true; }
+            else { set_warning(r.msg); }
+        }
+    } else if (sel.size() == 3) {
+        double v = mol.angle(sel[0], sel[1], sel[2]) + sign * constants::kAngleNudge;
+        v = std::clamp(v, constants::kAngleClampMin, constants::kAngleClampMax);
+        auto r = mol.set_angle(sel[0], sel[1], sel[2], v);
+        if (r.ok) { update_title(); set_status(format_geometry(sel)); return true; }
+        else { set_warning(r.msg); }
+    } else if (sel.size() == 4) {
+        double v = mol.torsion(sel[0], sel[1], sel[2], sel[3]) + sign * constants::kAngleNudge;
+        auto r = mol.set_torsion(sel[0], sel[1], sel[2], sel[3], v);
+        if (r.ok) { update_title(); set_status(format_geometry(sel)); return true; }
+        else { set_warning(r.msg); }
+    }
+    return false;
+}
+
+AppHost::ClickResult AppHost::handle_atom_click(int picked_idx) {
+    // Empty canvas + fragment loaded: place fragment as starting molecule
+    if (mol.empty() && !fragment.empty()) {
+        if (!edits_allowed()) return {};
+        push_undo();
+        mol = fragment;
+        merge_pending = false;
+        on_frame_changed();
+        redraw(); update_title();
+        return {ClickAction::PLACED, "Placed fragment"};
+    }
+
+    // Auto-merge: click atom to merge
+    if (merge_pending && picked_idx >= 0) {
+        if (!edits_allowed()) return {};
+        merge_pending = false;
+        if (fragment.empty()) return {ClickAction::NONE, "No fragment loaded"};
+        push_undo();
+        auto result = merge_fragment(mol, fragment, picked_idx,
+                                      hot_atom.value_or(0), expendable_h.value_or(-1));
+        if (!result.ok) {
+            set_warning(result.msg);
+            return {};
+        }
+        last_merge_start = result.new_bond_start;
+        last_merge_end = result.new_bond_end;
+        clear_selection();
+        redraw(); update_title();
+        char buf[64];
+        snprintf(buf, sizeof(buf), "Merged: %d new atoms",
+                 result.new_bond_end - result.new_bond_start + 1);
+        return {ClickAction::MERGED, buf};
+    }
+
+    return {ClickAction::SELECTION_CHANGED, ""};
 }
 
 // --- OPT argument parsing ---
@@ -249,10 +312,16 @@ static OptArgs parse_opt_args(const std::vector<std::string>& args) {
 
 // --- Command execution ---
 
+std::vector<int> AppHost::resolve_targets(const Command& cmd, int skip_args) {
+    std::vector<int> from_args;
+    for (int i = skip_args; i < static_cast<int>(cmd.args.size()); ++i)
+        if (is_int(cmd.args[i])) from_args.push_back(std::stoi(cmd.args[i]));
+    return from_args.empty() ? get_selection() : from_args;
+}
+
 void AppHost::execute_command(const std::string& cmd_str) {
     try {
 
-    // Strip leading ':' if present (command bar strips it, buttons may not)
     std::string input = cmd_str;
     input.erase(0, input.find_first_not_of(" \t"));
     if (!input.empty() && input[0] == ':') input = input.substr(1);
@@ -278,450 +347,459 @@ void AppHost::execute_command(const std::string& cmd_str) {
     if (is_edit_command(cmd)) push_undo();
 
     switch (cmd.type) {
-        case CmdType::QUIT: {
-            bool force = (!cmd.args.empty() && cmd.args[0] == "!");
-            bool save_quit = (!cmd.args.empty() && cmd.args[0] == "wq");
-            if (save_quit && !filepath.empty()) save_file(filepath);
-            if (!force && !save_quit && mol.modified) {
-                set_warning("Unsaved changes. Use :q! or :wq");
-                break;
-            }
-            quit();
-            break;
-        }
-
-        case CmdType::WRITE:
-            if (!cmd.args.empty()) save_file(cmd.args[0]);
-            else if (!filepath.empty()) save_file(filepath);
-            else set_warning("No filename. Use :w <filename>");
-            break;
-
-        case CmdType::EDIT:
-            open_file(cmd.args[0]);
-            break;
-
-        case CmdType::DIST: {
-            int i = std::stoi(cmd.args[0]), j = std::stoi(cmd.args[1]);
-            if (cmd.args.size() == 3) {
-                auto r = mol.set_distance(i, j, std::stod(cmd.args[2]));
-                if (!r.ok) { set_warning(r.msg); }
-                else { update_title(); }
-            }
-            set_selection({i, j});
-            set_status(format_geometry({i, j}));
-            redraw();
-            break;
-        }
-
-        case CmdType::ANGLE: {
-            int i = std::stoi(cmd.args[0]), j = std::stoi(cmd.args[1]),
-                k = std::stoi(cmd.args[2]);
-            if (cmd.args.size() == 4) {
-                auto r = mol.set_angle(i, j, k, std::stod(cmd.args[3]));
-                if (!r.ok) { set_warning(r.msg); }
-                else { update_title(); }
-            }
-            set_selection({i, j, k});
-            set_status(format_geometry({i, j, k}));
-            redraw();
-            break;
-        }
-
-        case CmdType::TORSION: {
-            int i = std::stoi(cmd.args[0]), j = std::stoi(cmd.args[1]),
-                k = std::stoi(cmd.args[2]), l = std::stoi(cmd.args[3]);
-            if (cmd.args.size() == 5) {
-                auto r = mol.set_torsion(i, j, k, l, std::stod(cmd.args[4]));
-                if (!r.ok) { set_warning(r.msg); }
-                else { update_title(); }
-            }
-            set_selection({i, j, k, l});
-            set_status(format_geometry({i, j, k, l}));
-            redraw();
-            break;
-        }
-
-        case CmdType::DELETE: {
-            std::vector<int> to_delete;
-            if (!cmd.args.empty() && cmd.args[0] == "*") {
-                for (int i = 0; i < mol.size(); ++i) to_delete.push_back(i);
-            } else if (!cmd.args.empty()) {
-                for (auto& a : cmd.args) to_delete.push_back(std::stoi(a));
-            } else {
-                to_delete = get_selection();
-            }
-            if (to_delete.empty()) { set_warning("No atoms selected"); break; }
-            std::sort(to_delete.rbegin(), to_delete.rend());
-            for (int idx : to_delete) mol.remove_atom(idx);
-            clear_selection();
-            redraw();
-            update_title();
-            char buf[64];
-            snprintf(buf, sizeof(buf), "Deleted %zu atom(s)", to_delete.size());
-            set_status(buf);
-            break;
-        }
-
-        case CmdType::BOND: {
-            int i, j;
-            if (cmd.args.size() == 2) {
-                i = std::stoi(cmd.args[0]); j = std::stoi(cmd.args[1]);
-            } else {
-                auto sel = get_selection();
-                if (sel.size() != 2) { set_warning("Select exactly 2 atoms, or :b i j"); break; }
-                i = sel[0]; j = sel[1];
-            }
-            if (mol.has_bond(i, j)) { mol.remove_bond(i, j); set_status("Bond removed"); }
-            else { mol.add_bond(i, j); set_status("Bond added"); }
-            redraw();
-            update_title();
-            break;
-        }
-
-        case CmdType::ADD_ATOM: {
-            std::string sym = cmd.args[0];
-            int Z = element_number(sym);
-            if (Z == 0) { set_warning("Unknown element: " + sym); break; }
-            try {
-                std::string smi = "[" + sym;
-                int val = standard_valence(Z);
-                if (val > 0) smi += "H" + std::to_string(val);
-                smi += "]";
-#ifdef HAS_RDKIT
-                fragment = smiles_to_mol(smi);
-#else
-                fragment = Molecule{};
-                fragment.add_atom(Z, 0, 0, 0);
-                for (int hh = 0; hh < standard_valence(Z); ++hh)
-                    add_hydrogens_geom(fragment, {0});
-#endif
-                hot_atom = 0;
-                for (int i = 0; i < fragment.size(); ++i)
-                    if (fragment.atoms[i].Z == Z) { hot_atom = i; break; }
-                auto_pick_expendable_h();
-
-                if (cmd.args.size() >= 2) {
-                    int bond_to = std::stoi(cmd.args[1]);
-                    if (bond_to < 0 || bond_to >= mol.size()) { set_warning("Invalid atom index"); break; }
-                    push_undo();
-                    auto r = merge_fragment(mol, fragment, bond_to, hot_atom, expendable_h);
-                    if (!r.ok) { set_warning(r.msg); }
-                    else {
-                        last_merge_start = r.new_bond_start;
-                        last_merge_end = r.new_bond_end;
-                        redraw(); update_title();
-                        set_status("Added " + sym);
-                    }
-                } else if (mol.empty()) {
-                    merge_pending = true;
-                    clear_selection();
-                    set_status("Fragment loaded - :m to place");
-                } else {
-                    merge_pending = true;
-                    clear_selection();
-                    set_status("Click atom to replace with " + sym + " (Esc to cancel)");
-                }
-                on_fragment_loaded();
-            } catch (const std::exception& e) { set_warning(e.what()); }
-            break;
-        }
-
-        case CmdType::ADD_H: {
-            auto targets = get_selection();
-            std::vector<int> args_targets;
-            for (auto& x : cmd.args) if (is_int(x)) args_targets.push_back(std::stoi(x));
-            if (!args_targets.empty()) targets = args_targets;
-            if (targets.empty()) { set_warning("Select atom(s) or give indices"); break; }
-            int added = add_hydrogens_geom(mol, targets);
-            redraw(); update_title();
-            char buf[32]; snprintf(buf, sizeof(buf), ":ah - added %d H", added);
-            set_status(buf);
-            break;
-        }
-
-        case CmdType::DEL_H: {
-            auto targets = get_selection();
-            std::vector<int> args_targets;
-            for (auto& x : cmd.args) if (is_int(x)) args_targets.push_back(std::stoi(x));
-            if (!args_targets.empty()) targets = args_targets;
-            if (targets.empty()) { set_warning("Select atom(s) or give indices"); break; }
-            int removed = 0;
-            std::vector<int> parents;
-            for (int idx : targets) {
-                if (idx < 0 || idx >= mol.size()) continue;
-                int target = idx;
-                if (mol.atoms[idx].Z == 1 && !mol.adj[idx].empty()) target = mol.adj[idx][0];
-                for (int nb : mol.adj[target]) {
-                    if (mol.atoms[nb].Z == 1 && mol.adj[nb].size() == 1) {
-                        mol.remove_atom(nb);
-                        if (target > nb) target--;
-                        parents.push_back(target);
-                        removed++;
-                        break;
-                    }
-                }
-            }
-            redistribute_hydrogens(mol, parents);
-            clear_selection(); redraw(); update_title();
-            char buf[32]; snprintf(buf, sizeof(buf), ":dh - removed %d H", removed);
-            set_status(buf);
-            break;
-        }
-
-        case CmdType::CHANGE: {
-            std::string sym = cmd.args[0];
-            int Z = element_number(sym);
-            if (Z == 0) { set_warning("Unknown element: " + sym); break; }
-            std::vector<int> targets;
-            if (cmd.args.size() >= 2) targets.push_back(std::stoi(cmd.args[1]));
-            else targets = get_selection();
-            if (targets.empty()) { set_warning("Select atom(s) or give index"); break; }
-            for (int idx : targets) {
-                if (idx >= 0 && idx < mol.size()) {
-                    mol.atoms[idx].Z = Z;
-                    mol.atoms[idx].symbol = element_symbol(Z);
-                }
-            }
-            mol.modified = true;
-            redraw(); update_title();
-            set_status(":swap " + sym);
-            break;
-        }
-
-        case CmdType::HOT: {
-            if (fragment.empty()) { set_warning("No fragment loaded"); break; }
-            if (cmd.args.empty()) {
-                if (hot_atom < 0 || hot_atom >= fragment.size()) { set_warning("No hot atom set"); break; }
-                cycle_expendable_h();
-            } else {
-                int idx = std::stoi(cmd.args[0]);
-                if (idx < 0 || idx >= fragment.size()) { set_warning("Invalid fragment atom index"); break; }
-                hot_atom = idx;
-                auto_pick_expendable_h();
-            }
-            merge_pending = true;
-            clear_selection();
-            on_fragment_changed();
-            char buf[80];
-            if (expendable_h >= 0)
-                snprintf(buf, sizeof(buf), "Hot: %s%d, removes H%d - :h to cycle, :m to merge",
-                         fragment.atoms[hot_atom].symbol.c_str(), hot_atom, expendable_h);
-            else
-                snprintf(buf, sizeof(buf), "Hot: %s%d - :m to merge",
-                         fragment.atoms[hot_atom].symbol.c_str(), hot_atom);
-            set_status(buf);
-            break;
-        }
-
-        case CmdType::MERGE: {
-            if (fragment.empty()) { set_warning("No fragment loaded. Use :smi or :atom first"); break; }
-            if (cmd.args.empty() && !mol.empty()) { set_warning("Usage: :m i"); break; }
-            if (mol.empty()) {
-                push_undo();
-                mol = fragment;
-                fragment = Molecule{};
-                merge_pending = false;
-                on_frame_changed();
-                redraw(); update_title();
-                set_status("Placed fragment");
-                break;
-            }
-            int target = -1;
-            if (!cmd.args.empty()) target = std::stoi(cmd.args[0]);
-            else { auto sel = get_selection(); if (!sel.empty()) target = sel[0]; }
-            if (target < 0 || target >= mol.size()) { set_warning("Invalid target atom index"); break; }
-            push_undo();
-            auto r = merge_fragment(mol, fragment, target, hot_atom, expendable_h);
-            if (!r.ok) { set_warning(r.msg); break; }
-            merge_pending = false;
-            last_merge_start = r.new_bond_start;
-            last_merge_end = r.new_bond_end;
-            std::vector<int> new_sel;
-            for (int i = r.new_bond_start; i <= r.new_bond_end; ++i) new_sel.push_back(i);
-            set_selection(new_sel);
-            redraw(); update_title();
-            char buf[64];
-            snprintf(buf, sizeof(buf), "Merged: %d new atoms", r.new_bond_end - r.new_bond_start + 1);
-            set_status(buf);
-            break;
-        }
-
-        case CmdType::SMILES: {
-#ifndef HAS_RDKIT
-            set_warning("No RDKit - :smi unavailable. Use XYZ fragments.");
-            break;
-#else
-            std::string smi;
-            for (auto& a : cmd.args) smi += a;
-            try {
-                fragment = smiles_to_mol(smi);
-                hot_atom = 0;
-                for (int i = 0; i < fragment.size(); ++i)
-                    if (fragment.atoms[i].Z != 1) { hot_atom = i; break; }
-                auto_pick_expendable_h();
-                on_fragment_loaded();
-                merge_pending = true;
-                clear_selection();
-                char buf[64];
-                snprintf(buf, sizeof(buf), "%d atoms - click target to merge", fragment.size());
-                set_status(buf);
-            } catch (const std::exception& e) { set_warning(e.what()); }
-            break;
-#endif
-        }
-
-        case CmdType::FRAG: {
-            if (cmd.args.empty() || cmd.args[0] == "help") {
-                fragment = Molecule{};
-                merge_pending = false;
-                hot_atom = -1; expendable_h = -1;
-                show_frag_list = true;
-                on_fragment_loaded();
-                set_status(":f name to load");
-            } else if (cmd.args[0] == "clear") {
-                fragment = Molecule{};
-                merge_pending = false;
-                hot_atom = -1; expendable_h = -1;
-                show_frag_list = false;
-                on_fragment_loaded();
-                set_status("Fragment cleared");
-            } else {
-                std::string name = cmd.args[0];
-                std::string path = resolve_data_dir("data/fragments") + "/" + name + ".xyz";
-                try {
-                    fragment = load_fragment(path);
-                    hot_atom = 0;
-                    for (int i = 0; i < fragment.size(); ++i)
-                        if (fragment.atoms[i].Z != 1) { hot_atom = i; break; }
-                    expendable_h = -1;
-                    for (int nb : fragment.adj[hot_atom])
-                        if (fragment.atoms[nb].Z == 1 && fragment.adj[nb].size() == 1)
-                            { expendable_h = nb; break; }
-                    merge_pending = true;
-                    show_frag_list = false;
-                    clear_selection();
-                    on_fragment_loaded();
-                    char buf[64];
-                    snprintf(buf, 64, "%s - click target to merge", name.c_str());
-                    set_status(buf);
-                } catch (const std::exception&) {
-                    set_warning("Fragment not found: " + name);
-                }
-            }
-            break;
-        }
-
-        case CmdType::INVERT: {
-            int center = -1;
-            if (!cmd.args.empty()) center = std::stoi(cmd.args[0]);
-            else { auto sel = get_selection(); if (!sel.empty()) center = sel[0]; }
-            if (center < 0 || center >= mol.size()) { set_warning("Select or specify a stereocenter"); break; }
-            auto& nbrs = mol.adj[center];
-            if (nbrs.size() < 3) { set_warning("Not a stereocenter (< 3 bonds)"); break; }
-            struct Sub { int idx; int sz; };
-            std::vector<Sub> cands;
-            for (int n : nbrs)
-                if (!mol.in_same_ring(center, n))
-                    cands.push_back({n, static_cast<int>(mol.downstream(center, n).size())});
-            std::sort(cands.begin(), cands.end(), [](const Sub& a, const Sub& b) { return a.sz < b.sz; });
-            if (cands.size() < 2) { set_warning("Cannot invert - need 2 non-ring substituents"); break; }
-            int na = cands[0].idx, nb_idx = cands[1].idx;
-            auto tree_a = mol.downstream(center, na), tree_b = mol.downstream(center, nb_idx);
-            Vec3 pc{mol.atoms[center].x, mol.atoms[center].y, mol.atoms[center].z};
-            Vec3 pa{mol.atoms[na].x, mol.atoms[na].y, mol.atoms[na].z};
-            Vec3 pb{mol.atoms[nb_idx].x, mol.atoms[nb_idx].y, mol.atoms[nb_idx].z};
-            Vec3 normal = (pa - pb).normalized();
-            auto reflect = [&](int idx) {
-                Vec3 p{mol.atoms[idx].x, mol.atoms[idx].y, mol.atoms[idx].z};
-                double proj = (p - pc).dot(normal);
-                mol.atoms[idx].x -= 2 * proj * normal.x;
-                mol.atoms[idx].y -= 2 * proj * normal.y;
-                mol.atoms[idx].z -= 2 * proj * normal.z;
-            };
-            for (int idx : tree_a) reflect(idx);
-            for (int idx : tree_b) reflect(idx);
-            mol.modified = true;
-            redraw(); update_title();
-            char ibuf[64];
-            snprintf(ibuf, sizeof(ibuf), ":inv %d - swapped at %s%d and %s%d",
-                     center, mol.atoms[na].symbol.c_str(), na,
-                     mol.atoms[nb_idx].symbol.c_str(), nb_idx);
-            set_status(ibuf);
-            break;
-        }
-
-        case CmdType::SELECT: {
-            if (!cmd.args.empty() && cmd.args[0] == "*") {
-                std::vector<int> all;
-                for (int i = 0; i < mol.size(); ++i) all.push_back(i);
-                set_selection(all);
-            } else if (!cmd.args.empty() && cmd.args[0] == "none") {
-                set_selection({});
-            } else {
-                auto sel = get_selection();
-                for (auto& a : cmd.args) {
-                    int idx = std::stoi(a);
-                    if (idx < 0 || idx >= mol.size()) continue;
-                    auto it = std::find(sel.begin(), sel.end(), idx);
-                    if (it != sel.end()) sel.erase(it);
-                    else sel.push_back(idx);
-                }
-                set_selection(sel);
-            }
-            redraw();
-            {
-                auto sel = get_selection();
-                if (sel.empty()) set_status("Selection cleared");
-                else set_status(format_geometry(sel));
-            }
-            break;
-        }
-
-        case CmdType::NEXT: {
-            if (frame_idx < 0 || frames.empty()) { set_warning("Not a multi-frame file"); break; }
-            if (frame_idx >= static_cast<int>(frames.size()) - 1) { set_warning("Last frame"); break; }
-            frame_idx++;
-            mol = frames[frame_idx];
-            history.clear();
-            last_merge_start = -1; last_merge_end = -1;
-            on_frame_changed();
-            update_title();
-            char buf[64]; snprintf(buf, sizeof(buf), "Frame %d/%d", frame_idx + 1, total_frames);
-            set_status(buf);
-            break;
-        }
-
-        case CmdType::PREV: {
-            if (frame_idx < 0 || frames.empty()) { set_warning("Not a multi-frame file"); break; }
-            if (frame_idx <= 0) { set_warning("First frame"); break; }
-            frame_idx--;
-            mol = frames[frame_idx];
-            history.clear();
-            last_merge_start = -1; last_merge_end = -1;
-            on_frame_changed();
-            update_title();
-            char buf[64]; snprintf(buf, sizeof(buf), "Frame %d/%d", frame_idx + 1, total_frames);
-            set_status(buf);
-            break;
-        }
-
-        case CmdType::OPT: {
-            auto o = parse_opt_args(cmd.args);
-            if (o.error) { set_warning("Usage: :o [all] [gfn2] [c=N] [m=N] [l=loose]"); break; }
-            start_optimization(o.all, o.method, o.charge, o.mult, o.level);
-            break;
-        }
-
+        case CmdType::QUIT:    cmd_quit(cmd); break;
+        case CmdType::WRITE:   cmd_write(cmd); break;
+        case CmdType::EDIT:    cmd_edit(cmd); break;
+        case CmdType::DIST:    cmd_dist(cmd); break;
+        case CmdType::ANGLE:   cmd_angle(cmd); break;
+        case CmdType::TORSION: cmd_torsion(cmd); break;
+        case CmdType::DELETE:  cmd_delete(cmd); break;
+        case CmdType::BOND:    cmd_bond(cmd); break;
+        case CmdType::ADD_ATOM: cmd_add_atom(cmd); break;
+        case CmdType::ADD_H:   cmd_add_h(cmd); break;
+        case CmdType::DEL_H:   cmd_del_h(cmd); break;
+        case CmdType::CHANGE:  cmd_change(cmd); break;
+        case CmdType::HOT:     cmd_hot(cmd); break;
+        case CmdType::MERGE:   cmd_merge(cmd); break;
+        case CmdType::SMILES:  cmd_smiles(cmd); break;
+        case CmdType::FRAG:    cmd_frag(cmd); break;
+        case CmdType::INVERT:  cmd_invert(cmd); break;
+        case CmdType::SELECT:  cmd_select(cmd); break;
+        case CmdType::NEXT:    cmd_next(cmd); break;
+        case CmdType::PREV:    cmd_prev(cmd); break;
+        case CmdType::OPT:     cmd_opt(cmd); break;
         case CmdType::HELP:
             set_status(":d :a :t :b :s :swap :ah :dh :del :atom :smi :f :h :m :inv :o :err :w :e :n :p :q");
             break;
-
         default:
             set_warning("Not implemented");
             break;
     }
 
     } catch (const std::exception& e) { set_warning(e.what()); }
+}
+
+// --- Per-command handlers ---
+
+void AppHost::cmd_quit(const Command& cmd) {
+    bool force = (!cmd.args.empty() && cmd.args[0] == "!");
+    bool save_quit = (!cmd.args.empty() && cmd.args[0] == "wq");
+    if (save_quit && !filepath.empty()) save_file(filepath);
+    if (!force && !save_quit && mol.modified) {
+        set_warning("Unsaved changes. Use :q! or :wq");
+        return;
+    }
+    quit();
+}
+
+void AppHost::cmd_write(const Command& cmd) {
+    if (!cmd.args.empty()) save_file(cmd.args[0]);
+    else if (!filepath.empty()) save_file(filepath);
+    else set_warning("No filename. Use :w <filename>");
+}
+
+void AppHost::cmd_edit(const Command& cmd) {
+    open_file(cmd.args[0]);
+}
+
+void AppHost::cmd_dist(const Command& cmd) {
+    int i, j;
+    if (!parse_int_strict(cmd.args[0], i) || !parse_int_strict(cmd.args[1], j)) {
+        set_warning("Invalid atom index"); return;
+    }
+    if (cmd.args.size() == 3) {
+        auto r = mol.set_distance(i, j, std::stod(cmd.args[2]));
+        if (!r.ok) { set_warning(r.msg); }
+        else { update_title(); }
+    }
+    set_selection({i, j});
+    set_status(format_geometry({i, j}));
+    redraw();
+}
+
+void AppHost::cmd_angle(const Command& cmd) {
+    int i, j, k;
+    if (!parse_int_strict(cmd.args[0], i) || !parse_int_strict(cmd.args[1], j) ||
+        !parse_int_strict(cmd.args[2], k)) {
+        set_warning("Invalid atom index"); return;
+    }
+    if (cmd.args.size() == 4) {
+        auto r = mol.set_angle(i, j, k, std::stod(cmd.args[3]));
+        if (!r.ok) { set_warning(r.msg); }
+        else { update_title(); }
+    }
+    set_selection({i, j, k});
+    set_status(format_geometry({i, j, k}));
+    redraw();
+}
+
+void AppHost::cmd_torsion(const Command& cmd) {
+    int i, j, k, l;
+    if (!parse_int_strict(cmd.args[0], i) || !parse_int_strict(cmd.args[1], j) ||
+        !parse_int_strict(cmd.args[2], k) || !parse_int_strict(cmd.args[3], l)) {
+        set_warning("Invalid atom index"); return;
+    }
+    if (cmd.args.size() == 5) {
+        auto r = mol.set_torsion(i, j, k, l, std::stod(cmd.args[4]));
+        if (!r.ok) { set_warning(r.msg); }
+        else { update_title(); }
+    }
+    set_selection({i, j, k, l});
+    set_status(format_geometry({i, j, k, l}));
+    redraw();
+}
+
+void AppHost::cmd_delete(const Command& cmd) {
+    std::vector<int> to_delete;
+    if (!cmd.args.empty() && cmd.args[0] == "*") {
+        for (int i = 0; i < mol.size(); ++i) to_delete.push_back(i);
+    } else {
+        to_delete = resolve_targets(cmd);
+    }
+    if (to_delete.empty()) { set_warning("No atoms selected"); return; }
+    std::sort(to_delete.rbegin(), to_delete.rend());
+    for (int idx : to_delete) mol.remove_atom(idx);
+    clear_selection();
+    redraw();
+    update_title();
+    char buf[64];
+    snprintf(buf, sizeof(buf), "Deleted %zu atom(s)", to_delete.size());
+    set_status(buf);
+}
+
+void AppHost::cmd_bond(const Command& cmd) {
+    int i, j;
+    if (cmd.args.size() == 2) {
+        if (!parse_int_strict(cmd.args[0], i) || !parse_int_strict(cmd.args[1], j)) {
+            set_warning("Invalid atom index"); return;
+        }
+    } else {
+        auto sel = get_selection();
+        if (sel.size() != 2) { set_warning("Select exactly 2 atoms, or :b i j"); return; }
+        i = sel[0]; j = sel[1];
+    }
+    if (mol.has_bond(i, j)) { mol.remove_bond(i, j); set_status("Bond removed"); }
+    else { mol.add_bond(i, j); set_status("Bond added"); }
+    redraw();
+    update_title();
+}
+
+void AppHost::cmd_add_atom(const Command& cmd) {
+    std::string sym = cmd.args[0];
+    int Z = element_number(sym);
+    if (Z == 0) { set_warning("Unknown element: " + sym); return; }
+    try {
+        std::string smi = "[" + sym;
+        int val = standard_valence(Z);
+        if (val > 0) smi += "H" + std::to_string(val);
+        smi += "]";
+#ifdef HAS_RDKIT
+        fragment = smiles_to_mol(smi);
+#else
+        fragment = Molecule{};
+        fragment.add_atom(Z, 0, 0, 0);
+        for (int hh = 0; hh < standard_valence(Z); ++hh)
+            add_hydrogens_geom(fragment, {0});
+#endif
+        hot_atom = 0;
+        for (int i = 0; i < fragment.size(); ++i)
+            if (fragment.atoms[i].Z == Z) { hot_atom = i; break; }
+        auto_pick_expendable_h();
+
+        if (cmd.args.size() >= 2) {
+            int bond_to;
+            if (!parse_int_strict(cmd.args[1], bond_to) || bond_to < 0 || bond_to >= mol.size()) {
+                set_warning("Invalid atom index"); return;
+            }
+            push_undo();
+            auto r = merge_fragment(mol, fragment, bond_to, hot_atom.value_or(0), expendable_h.value_or(-1));
+            if (!r.ok) { set_warning(r.msg); }
+            else {
+                last_merge_start = r.new_bond_start;
+                last_merge_end = r.new_bond_end;
+                redraw(); update_title();
+                set_status("Added " + sym);
+            }
+        } else if (mol.empty()) {
+            merge_pending = true;
+            clear_selection();
+            set_status("Fragment loaded - :m to place");
+        } else {
+            merge_pending = true;
+            clear_selection();
+            set_status("Click atom to replace with " + sym + " (Esc to cancel)");
+        }
+        on_fragment_loaded();
+    } catch (const std::exception& e) { set_warning(e.what()); }
+}
+
+void AppHost::cmd_add_h(const Command& cmd) {
+    auto targets = resolve_targets(cmd);
+    if (targets.empty()) { set_warning("Select atom(s) or give indices"); return; }
+    int added = add_hydrogens_geom(mol, targets);
+    redraw(); update_title();
+    char buf[32]; snprintf(buf, sizeof(buf), ":ah - added %d H", added);
+    set_status(buf);
+}
+
+void AppHost::cmd_del_h(const Command& cmd) {
+    auto targets = resolve_targets(cmd);
+    if (targets.empty()) { set_warning("Select atom(s) or give indices"); return; }
+    int removed = 0;
+    std::vector<int> parents;
+    for (int idx : targets) {
+        if (idx < 0 || idx >= mol.size()) continue;
+        int target = idx;
+        if (mol.atoms[idx].Z == 1 && !mol.adj[idx].empty()) target = mol.adj[idx][0];
+        for (int nb : mol.adj[target]) {
+            if (mol.atoms[nb].Z == 1 && mol.adj[nb].size() == 1) {
+                mol.remove_atom(nb);
+                if (target > nb) target--;
+                parents.push_back(target);
+                removed++;
+                break;
+            }
+        }
+    }
+    redistribute_hydrogens(mol, parents);
+    clear_selection(); redraw(); update_title();
+    char buf[32]; snprintf(buf, sizeof(buf), ":dh - removed %d H", removed);
+    set_status(buf);
+}
+
+void AppHost::cmd_change(const Command& cmd) {
+    std::string sym = cmd.args[0];
+    int Z = element_number(sym);
+    if (Z == 0) { set_warning("Unknown element: " + sym); return; }
+    auto targets = resolve_targets(cmd, 1);
+    if (targets.empty()) { set_warning("Select atom(s) or give index"); return; }
+    for (int idx : targets) {
+        if (idx >= 0 && idx < mol.size()) {
+            mol.atoms[idx].Z = Z;
+            mol.atoms[idx].symbol = element_symbol(Z);
+        }
+    }
+    mol.modified = true;
+    redraw(); update_title();
+    set_status(":swap " + sym);
+}
+
+void AppHost::cmd_hot(const Command& cmd) {
+    if (fragment.empty()) { set_warning("No fragment loaded"); return; }
+    if (cmd.args.empty()) {
+        if (!hot_atom || *hot_atom >= fragment.size()) { set_warning("No hot atom set"); return; }
+        cycle_expendable_h();
+    } else {
+        int idx;
+        if (!parse_int_strict(cmd.args[0], idx) || idx < 0 || idx >= fragment.size()) {
+            set_warning("Invalid fragment atom index"); return;
+        }
+        hot_atom = idx;
+        auto_pick_expendable_h();
+    }
+    merge_pending = true;
+    clear_selection();
+    on_fragment_changed();
+    char buf[80];
+    if (expendable_h)
+        snprintf(buf, sizeof(buf), "Hot: %s%d, removes H%d - :h to cycle, :m to merge",
+                 fragment.atoms[*hot_atom].symbol.c_str(), *hot_atom, *expendable_h);
+    else
+        snprintf(buf, sizeof(buf), "Hot: %s%d - :m to merge",
+                 fragment.atoms[*hot_atom].symbol.c_str(), *hot_atom);
+    set_status(buf);
+}
+
+void AppHost::cmd_merge(const Command& cmd) {
+    if (fragment.empty()) { set_warning("No fragment loaded. Use :smi or :atom first"); return; }
+    if (cmd.args.empty() && !mol.empty()) { set_warning("Usage: :m i"); return; }
+    if (mol.empty()) {
+        push_undo();
+        mol = fragment;
+        merge_pending = false;
+        on_frame_changed();
+        redraw(); update_title();
+        set_status("Placed fragment");
+        return;
+    }
+    int target = -1;
+    if (!cmd.args.empty()) {
+        if (!parse_int_strict(cmd.args[0], target)) { set_warning("Invalid atom index"); return; }
+    } else { auto sel = get_selection(); if (!sel.empty()) target = sel[0]; }
+    if (target < 0 || target >= mol.size()) { set_warning("Invalid target atom index"); return; }
+    push_undo();
+    auto r = merge_fragment(mol, fragment, target, hot_atom.value_or(0), expendable_h.value_or(-1));
+    if (!r.ok) { set_warning(r.msg); return; }
+    merge_pending = false;
+    last_merge_start = r.new_bond_start;
+    last_merge_end = r.new_bond_end;
+    std::vector<int> new_sel;
+    for (int i = r.new_bond_start; i <= r.new_bond_end; ++i) new_sel.push_back(i);
+    set_selection(new_sel);
+    redraw(); update_title();
+    char buf[64];
+    snprintf(buf, sizeof(buf), "Merged: %d new atoms", r.new_bond_end - r.new_bond_start + 1);
+    set_status(buf);
+}
+
+void AppHost::cmd_smiles(const Command& cmd) {
+#ifndef HAS_RDKIT
+    (void)cmd;
+    set_warning("No RDKit - :smi unavailable. Use XYZ fragments.");
+#else
+    std::string smi;
+    for (auto& a : cmd.args) smi += a;
+    try {
+        fragment = smiles_to_mol(smi);
+        hot_atom = 0;
+        for (int i = 0; i < fragment.size(); ++i)
+            if (fragment.atoms[i].Z != 1) { hot_atom = i; break; }
+        auto_pick_expendable_h();
+        on_fragment_loaded();
+        merge_pending = true;
+        clear_selection();
+        char buf[64];
+        snprintf(buf, sizeof(buf), "%d atoms - click target to merge", fragment.size());
+        set_status(buf);
+    } catch (const std::exception& e) { set_warning(e.what()); }
+#endif
+}
+
+void AppHost::cmd_frag(const Command& cmd) {
+    if (cmd.args.empty() || cmd.args[0] == "help") {
+        fragment = Molecule{};
+        merge_pending = false;
+        hot_atom.reset(); expendable_h.reset();
+        show_frag_list = true;
+        on_fragment_loaded();
+        set_status(":f name to load");
+    } else if (cmd.args[0] == "clear") {
+        fragment = Molecule{};
+        merge_pending = false;
+        hot_atom.reset(); expendable_h.reset();
+        show_frag_list = false;
+        on_fragment_loaded();
+        set_status("Fragment cleared");
+    } else {
+        std::string name = cmd.args[0];
+        std::string path = resolve_data_dir("data/fragments") + "/" + name + ".xyz";
+        try {
+            fragment = load_fragment(path);
+            hot_atom = 0;
+            for (int i = 0; i < fragment.size(); ++i)
+                if (fragment.atoms[i].Z != 1) { hot_atom = i; break; }
+            expendable_h.reset();
+            for (int nb : fragment.adj[*hot_atom])
+                if (fragment.atoms[nb].Z == 1 && fragment.adj[nb].size() == 1)
+                    { expendable_h = nb; break; }
+            merge_pending = true;
+            show_frag_list = false;
+            clear_selection();
+            on_fragment_loaded();
+            char buf[64];
+            snprintf(buf, 64, "%s - click target to merge", name.c_str());
+            set_status(buf);
+        } catch (const std::exception&) {
+            set_warning("Fragment not found: " + name);
+        }
+    }
+}
+
+void AppHost::cmd_invert(const Command& cmd) {
+    int center = -1;
+    if (!cmd.args.empty()) {
+        if (!parse_int_strict(cmd.args[0], center)) { set_warning("Invalid atom index"); return; }
+    } else { auto sel = get_selection(); if (!sel.empty()) center = sel[0]; }
+    if (center < 0 || center >= mol.size()) { set_warning("Select or specify a stereocenter"); return; }
+    auto& nbrs = mol.adj[center];
+    if (nbrs.size() < 3) { set_warning("Not a stereocenter (< 3 bonds)"); return; }
+    struct Sub { int idx; int sz; };
+    std::vector<Sub> cands;
+    for (int n : nbrs)
+        if (!mol.in_same_ring(center, n))
+            cands.push_back({n, static_cast<int>(mol.downstream(center, n).size())});
+    std::sort(cands.begin(), cands.end(), [](const Sub& a, const Sub& b) { return a.sz < b.sz; });
+    if (cands.size() < 2) { set_warning("Cannot invert - need 2 non-ring substituents"); return; }
+    int na = cands[0].idx, nb_idx = cands[1].idx;
+    auto tree_a = mol.downstream(center, na), tree_b = mol.downstream(center, nb_idx);
+    Vec3 pc{mol.atoms[center].x, mol.atoms[center].y, mol.atoms[center].z};
+    Vec3 pa{mol.atoms[na].x, mol.atoms[na].y, mol.atoms[na].z};
+    Vec3 pb{mol.atoms[nb_idx].x, mol.atoms[nb_idx].y, mol.atoms[nb_idx].z};
+    Vec3 normal = (pa - pb).normalized();
+    auto reflect = [&](int idx) {
+        Vec3 p{mol.atoms[idx].x, mol.atoms[idx].y, mol.atoms[idx].z};
+        double proj = (p - pc).dot(normal);
+        mol.atoms[idx].x -= 2 * proj * normal.x;
+        mol.atoms[idx].y -= 2 * proj * normal.y;
+        mol.atoms[idx].z -= 2 * proj * normal.z;
+    };
+    for (int idx : tree_a) reflect(idx);
+    for (int idx : tree_b) reflect(idx);
+    mol.modified = true;
+    redraw(); update_title();
+    char ibuf[64];
+    snprintf(ibuf, sizeof(ibuf), ":inv %d - swapped at %s%d and %s%d",
+             center, mol.atoms[na].symbol.c_str(), na,
+             mol.atoms[nb_idx].symbol.c_str(), nb_idx);
+    set_status(ibuf);
+}
+
+void AppHost::cmd_select(const Command& cmd) {
+    if (!cmd.args.empty() && cmd.args[0] == "*") {
+        std::vector<int> all;
+        for (int i = 0; i < mol.size(); ++i) all.push_back(i);
+        set_selection(all);
+    } else if (!cmd.args.empty() && cmd.args[0] == "none") {
+        set_selection({});
+    } else {
+        auto sel = get_selection();
+        for (auto& a : cmd.args) {
+            int idx;
+            if (!parse_int_strict(a, idx) || idx < 0 || idx >= mol.size()) continue;
+            auto it = std::find(sel.begin(), sel.end(), idx);
+            if (it != sel.end()) sel.erase(it);
+            else sel.push_back(idx);
+        }
+        set_selection(sel);
+    }
+    redraw();
+    auto sel = get_selection();
+    if (sel.empty()) set_status("Selection cleared");
+    else set_status(format_geometry(sel));
+}
+
+void AppHost::cmd_next(const Command& cmd) {
+    (void)cmd;
+    if (!frame_idx || frames.empty()) { set_warning("Not a multi-frame file"); return; }
+    if (*frame_idx >= static_cast<int>(frames.size()) - 1) { set_warning("Last frame"); return; }
+    (*frame_idx)++;
+    mol = frames[*frame_idx];
+    history.clear();
+    last_merge_start.reset(); last_merge_end.reset();
+    on_frame_changed();
+    update_title();
+    char buf[64]; snprintf(buf, sizeof(buf), "Frame %d/%d", *frame_idx + 1, total_frames);
+    set_status(buf);
+}
+
+void AppHost::cmd_prev(const Command& cmd) {
+    (void)cmd;
+    if (!frame_idx || frames.empty()) { set_warning("Not a multi-frame file"); return; }
+    if (*frame_idx <= 0) { set_warning("First frame"); return; }
+    (*frame_idx)--;
+    mol = frames[*frame_idx];
+    history.clear();
+    last_merge_start.reset(); last_merge_end.reset();
+    on_frame_changed();
+    update_title();
+    char buf[64]; snprintf(buf, sizeof(buf), "Frame %d/%d", *frame_idx + 1, total_frames);
+    set_status(buf);
+}
+
+void AppHost::cmd_opt(const Command& cmd) {
+    auto o = parse_opt_args(cmd.args);
+    if (o.error) { set_warning("Usage: :o [all] [gfn2] [c=N] [m=N] [l=loose]"); return; }
+    start_optimization(o.all, o.method, o.charge, o.mult, o.level);
 }
 
 }  // namespace xyzedit

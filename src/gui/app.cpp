@@ -10,6 +10,7 @@
 #include <cstring>
 #include <iostream>
 
+#include "core/constants.h"
 #include "core/fragments.h"
 #include "core/help_text.h"
 #include "core/paths.h"
@@ -69,6 +70,24 @@ public:
         Fl_Double_Window::resize(X, Y, W, H);
         if (app) app->relayout();
     }
+    int handle(int event) override {
+        // Global key handling - works regardless of which widget has focus.
+        // Let the command bar handle its own keys when it's active.
+        if ((event == FL_KEYBOARD || event == FL_SHORTCUT) && app &&
+            !app->is_command_active()) {
+            int key = Fl::event_key();
+            const char* text = Fl::event_text();
+            bool ctrl = (Fl::event_state() & FL_CTRL) != 0;
+            bool shift = (Fl::event_state() & FL_SHIFT) != 0;
+
+            if (text && text[0] == ':') { app->activate_command(); return 1; }
+            if (ctrl && key == 'z') { app->do_undo(); return 1; }
+            if (ctrl && key == 'y') { app->do_redo(); return 1; }
+            if (key == FL_Escape) { app->handle_escape(); return 1; }
+            if (!ctrl && app->handle_app_key(key, text, shift)) return 1;
+        }
+        return Fl_Double_Window::handle(event);
+    }
 };
 
 App::App(int argc, char** argv) {
@@ -91,68 +110,6 @@ App::App(int argc, char** argv) {
     int vw = 900 - sw;
     viewport_ = new MolViewport(0, vy, vw, vh);
     viewport_->callback(viewport_cb, this);
-
-    viewport_->on_key = [this](int key) {
-        if (opt.running && key != ':' && key != 'h' && key != FL_Escape) {
-            set_warning("Optimization running - please wait");
-            return;
-        }
-        if (key == FL_Escape) {
-            if (opt.running) {
-                opt.cancel.store(true, std::memory_order_release);
-                set_status("Cancelling optimization...");
-            } else {
-                clear_selection();
-                update_selection_info();
-                merge_pending = false;
-            }
-        } else if (key == ':') {
-            cmdbar_->activate_command();
-        } else if (key == ('z' | 0x1000)) {
-            do_undo();
-        } else if (key == ('y' | 0x1000)) {
-            do_redo();
-        } else if (key == 'z') {
-            std::cout << mol.size() << "\n" << filepath << "\n";
-            for (auto& a : mol.atoms)
-                std::cout << a.symbol << "    " << a.x << "    " << a.y << "    " << a.z << "\n";
-            std::cout << std::flush;
-            set_status("XYZ printed to stdout");
-        } else if (key == 'g') {
-            viewport_->selection = grow_selection(mol, viewport_->selection, 1);
-            viewport_->redraw();
-            update_selection_info();
-        } else if (key == 'G') {
-            viewport_->selection = grow_selection(mol, viewport_->selection, -1);
-            viewport_->redraw();
-            update_selection_info();
-        } else if (key == 'h') {
-            set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | /\\ zoom | wasd pan | n b l z");
-        } else if (key == '+' || key == '-') {
-            auto& sel = viewport_->selection;
-            double sign = (key == '+') ? 1.0 : -1.0;
-            if (!nudge_active_) { push_undo(); nudge_active_ = true; }
-            if (sel.size() == 2) {
-                double d = mol.distance(sel[0], sel[1]) + sign * 0.05;
-                if (d > 0.3) {
-                    mol.set_distance(sel[0], sel[1], d);
-                    redraw(); update_title();
-                    set_status(format_geometry(sel));
-                }
-            } else if (sel.size() == 3) {
-                double a = mol.angle(sel[0], sel[1], sel[2]) + sign * 5.0;
-                a = std::clamp(a, 0.5, 179.5);
-                mol.set_angle(sel[0], sel[1], sel[2], a);
-                redraw(); update_title();
-                set_status(format_geometry(sel));
-            } else if (sel.size() == 4) {
-                double t = mol.torsion(sel[0], sel[1], sel[2], sel[3]) + sign * 5.0;
-                mol.set_torsion(sel[0], sel[1], sel[2], sel[3], t);
-                redraw(); update_title();
-                set_status(format_geometry(sel));
-            }
-        }
-    };
 
     // Sidebar: FragPanel (40%) + toolbar (28px) + help (fills rest)
     constexpr int TOOLS_H = 28;
@@ -188,6 +145,7 @@ App::App(int argc, char** argv) {
     help_box_ = new HelpBox(vw, help_y, sw, help_h);
 
     cmdbar_ = new CommandBar(0, 700 - CMDBAR_H, 900, CMDBAR_H);
+    cmdbar_->set_fragments_dir(resolve_data_dir("data/fragments"));
     cmdbar_->on_command = [this](const std::string& cmd) { execute_command(cmd); };
 
     window_->resizable(window_.get());
@@ -234,6 +192,59 @@ std::vector<int> App::get_selection() { return viewport_->selection; }
 void App::clear_selection() { viewport_->clear_selection(); }
 void App::quit() { window_->hide(); }
 
+bool App::is_command_active() const { return cmdbar_->is_command_active(); }
+void App::activate_command() { cmdbar_->activate_command(); }
+bool App::handle_app_key(int key, const char* text, bool shift) {
+    if (opt.running) {
+        set_warning("Optimization running - please wait");
+        return true;
+    }
+    if (key == 'n') { viewport_->view.show_numbers = !viewport_->view.show_numbers; viewport_->redraw(); return true; }
+    if (key == 'b') { viewport_->view.show_bonds = !viewport_->view.show_bonds; viewport_->redraw(); return true; }
+    if (key == 'l') { viewport_->view.show_lengths = !viewport_->view.show_lengths; viewport_->redraw(); return true; }
+    if (key == '[') { viewport_->view.font_scale = std::max(constants::kFontScaleMin, viewport_->view.font_scale - constants::kFontScaleStep); viewport_->redraw(); return true; }
+    if (key == ']') { viewport_->view.font_scale = std::min(constants::kFontScaleMax, viewport_->view.font_scale + constants::kFontScaleStep); viewport_->redraw(); return true; }
+    if (key == 'g') {
+        int dir = shift ? -1 : 1;
+        viewport_->selection = grow_selection(mol, viewport_->selection, dir);
+        viewport_->redraw();
+        update_selection_info();
+        return true;
+    }
+    if (key == 'h') {
+        set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | /\\ zoom | wasd pan | n b l z");
+        return true;
+    }
+    if (key == 'z') {
+        std::cout << mol.size() << "\n" << filepath << "\n";
+        for (auto& a : mol.atoms)
+            std::cout << a.symbol << "    " << a.x << "    " << a.y << "    " << a.z << "\n";
+        std::cout << std::flush;
+        set_status("XYZ printed to stdout");
+        return true;
+    }
+    if (text && (text[0] == '+' || text[0] == '-')) {
+        double sign = (text[0] == '+') ? 1.0 : -1.0;
+        if (nudge_geometry(viewport_->selection, sign)) redraw();
+        return true;
+    }
+    if (key == '=' ) {
+        if (nudge_geometry(viewport_->selection, 1.0)) redraw();
+        return true;
+    }
+    return false;
+}
+
+void App::handle_escape() {
+    if (opt.running) {
+        opt.cancel.store(true, std::memory_order_release);
+        set_status("Cancelling optimization...");
+    } else {
+        clear_selection();
+        update_selection_info();
+        merge_pending = false;
+    }
+}
 void App::on_fragment_loaded() { frag_panel_->load_fragment_view(); }
 void App::on_fragment_changed() { frag_panel_->refresh_view(); }
 void App::on_frame_changed() { viewport_->set_molecule(&mol); }
@@ -338,47 +349,23 @@ void App::viewport_cb(Fl_Widget*, void* data) {
     auto* app = static_cast<App*>(data);
     auto& sel = app->viewport_->selection;
 
-    if (app->mol.empty() && !app->fragment.empty()) {
-        if (!app->edits_allowed()) return;
-        app->push_undo();
-        app->mol = app->fragment;
-        app->fragment = Molecule{};
-        app->merge_pending = false;
-        app->viewport_->set_molecule(&app->mol);
-        app->clear_selection();
-        app->update_title();
-        app->set_status("Placed fragment");
-        return;
-    }
+    int picked = sel.empty() ? -1 : sel.back();
+    auto result = app->handle_atom_click(picked);
 
-    if (app->merge_pending && !sel.empty()) {
-        if (!app->edits_allowed()) return;
-        app->merge_pending = false;
-        int target = sel.back();
-        if (app->fragment.empty()) {
-            app->set_warning("No fragment loaded");
-        } else {
-            app->push_undo();
-            auto result = merge_fragment(app->mol, app->fragment,
-                                         target, app->hot_atom, app->expendable_h);
-            if (!result.ok) {
-                app->set_warning(result.msg);
-            } else {
-                app->last_merge_start = result.new_bond_start;
-                app->last_merge_end = result.new_bond_end;
-                app->clear_selection();
-                app->redraw();
-                app->update_title();
-                char buf[64];
-                snprintf(buf, sizeof(buf), "Merged: %d new atoms",
-                         result.new_bond_end - result.new_bond_start + 1);
-                app->set_status(buf);
-            }
-        }
-        return;
+    switch (result.action) {
+        case ClickAction::PLACED:
+            app->viewport_->set_molecule(&app->mol);
+            app->set_status(result.message);
+            break;
+        case ClickAction::MERGED:
+            app->set_status(result.message);
+            break;
+        case ClickAction::SELECTION_CHANGED:
+            app->update_selection_info();
+            break;
+        case ClickAction::NONE:
+            break;
     }
-
-    app->update_selection_info();
 }
 
 void App::window_cb(Fl_Widget*, void* data) {

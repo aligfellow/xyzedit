@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <stdexcept>
 
+#include "core/constants.h"
 #include "core/elements.h"
 #include "core/math3d.h"
 #include "core/xyz_io.h"
@@ -175,8 +176,8 @@ MergeResult merge_fragment(Molecule& main, const Molecule& fragment,
     Vec3 hot_placed = target_pos;
     Vec3 bond_dir = (hot_placed - pp).normalized();
     double desired_bl = bond_threshold(main.atoms[target_neighbors[0]].Z,
-                                       frag.atoms[hot_idx].Z) * 0.75;
-    desired_bl = std::clamp(desired_bl, 0.9, 2.5);
+                                       frag.atoms[hot_idx].Z) * constants::kBondLengthScale;
+    desired_bl = std::clamp(desired_bl, constants::kBondLengthMin, constants::kBondLengthMax);
     Vec3 correct_pos = pp + bond_dir * desired_bl;
     translation = translation + (correct_pos - hot_placed);
 

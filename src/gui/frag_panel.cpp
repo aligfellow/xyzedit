@@ -18,26 +18,10 @@ FragPanel::FragPanel(int x, int y, int w, int h, const std::string& fragments_di
     color(theme::fl_rgb(theme::BG_PANEL));
 
     frag_view_ = new MolViewport(x, y, w, h);
-    frag_view_->show_numbers = true;
+    frag_view_->view.show_numbers = true;
     frag_view_->highlight_expendable = true;
     frag_view_->show_empty_text = false;
     frag_view_->callback(frag_view_cb, this);
-
-    frag_view_->on_key = [this](int key) {
-        if (!host_ || host_->fragment.empty()) return;
-        if (key == 'd' && !frag_view_->selection.empty()) {
-            int idx = frag_view_->selection.back();
-            if (idx >= 0 && idx < host_->fragment.size()) {
-                host_->fragment.remove_atom(idx);
-                if (host_->hot_atom == idx) host_->hot_atom = -1;
-                else if (host_->hot_atom > idx) host_->hot_atom--;
-                if (host_->expendable_h == idx) host_->expendable_h = -1;
-                else if (host_->expendable_h > idx) host_->expendable_h--;
-                frag_view_->selection.clear();
-                load_fragment_view();
-            }
-        }
-    };
 
     end();
 }
@@ -56,10 +40,10 @@ void FragPanel::refresh_view() {
     if (!host_) return;
     frag_view_->selection.clear();
     if (!host_->fragment.empty()) {
-        if (host_->hot_atom >= 0 && host_->hot_atom < host_->fragment.size())
-            frag_view_->selection.push_back(host_->hot_atom);
-        if (host_->expendable_h >= 0 && host_->expendable_h < host_->fragment.size())
-            frag_view_->selection.push_back(host_->expendable_h);
+        if (host_->hot_atom && *host_->hot_atom < host_->fragment.size())
+            frag_view_->selection.push_back(*host_->hot_atom);
+        if (host_->expendable_h && *host_->expendable_h < host_->fragment.size())
+            frag_view_->selection.push_back(*host_->expendable_h);
     }
     frag_view_->redraw();
     Fl_Group::redraw();
@@ -91,15 +75,15 @@ void FragPanel::draw() {
             fl_color(theme::fl_rgb(theme::TEXT_DIM));
             fl_draw(":smi :atom :f", x() + 8, y() + h() / 2);
         }
-    } else if (host_->hot_atom >= 0 && host_->hot_atom < host_->fragment.size()) {
+    } else if (host_->hot_atom && *host_->hot_atom < host_->fragment.size()) {
         char buf[64];
-        if (host_->expendable_h >= 0)
+        if (host_->expendable_h)
             snprintf(buf, sizeof(buf), "%s%d hot  H%d removed",
-                     host_->fragment.atoms[host_->hot_atom].symbol.c_str(),
-                     host_->hot_atom, host_->expendable_h);
+                     host_->fragment.atoms[*host_->hot_atom].symbol.c_str(),
+                     *host_->hot_atom, *host_->expendable_h);
         else
             snprintf(buf, sizeof(buf), "%s%d hot",
-                     host_->fragment.atoms[host_->hot_atom].symbol.c_str(), host_->hot_atom);
+                     host_->fragment.atoms[*host_->hot_atom].symbol.c_str(), *host_->hot_atom);
         fl_font(FL_COURIER, 11);
         fl_color(theme::fl_rgb(theme::TEXT_DIM));
         fl_draw(buf, x() + 6, y() + h() - 6);

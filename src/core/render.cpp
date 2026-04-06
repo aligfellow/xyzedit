@@ -4,13 +4,14 @@
 #include <cmath>
 #include <cstdio>
 
+#include "core/constants.h"
 #include "core/elements.h"
 
 namespace xyzedit {
 
 static void fog_color(uint32_t base_rgb, double z_norm, uint32_t bg,
                       unsigned char& r, unsigned char& g, unsigned char& b) {
-    double fog = std::clamp(1.0 - z_norm, 0.0, 1.0) * 0.65;
+    double fog = std::clamp(1.0 - z_norm, 0.0, 1.0) * constants::kFogOpacity;
     unsigned char br = (base_rgb >> 16) & 0xFF;
     unsigned char bg_c = (base_rgb >> 8) & 0xFF;
     unsigned char bb = base_rgb & 0xFF;
@@ -63,12 +64,6 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
     double z_range = max_z - min_z;
     if (z_range < 0.01) z_range = 1.0;
 
-    // Z-sort back to front
-    std::vector<int> order(mol.size());
-    for (int i = 0; i < mol.size(); ++i) order[i] = i;
-    std::sort(order.begin(), order.end(),
-              [&](int a, int b) { return draw_atoms[a].sz < draw_atoms[b].sz; });
-
     // Bonds - clipped to atom surfaces
     if (show_bonds_flag) {
         for (int i = 0; i < mol.size(); ++i) {
@@ -78,9 +73,9 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
                 const auto& aj = draw_atoms[j];
 
                 // Clip bond at 3D sphere surfaces, then project
-                double si = (ai.Z == 1) ? 0.12 : 0.15;
+                double si = (ai.Z == 1) ? constants::kAtomScaleH : constants::kAtomScaleHeavy;
                 double ri3 = vdw_radius(ai.Z) * si;
-                double sj = (aj.Z == 1) ? 0.12 : 0.15;
+                double sj = (aj.Z == 1) ? constants::kAtomScaleH : constants::kAtomScaleHeavy;
                 double rj3 = vdw_radius(aj.Z) * sj;
 
                 // 3D distance from screen deltas and z
@@ -108,11 +103,11 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
         return std::find(selection.begin(), selection.end(), idx) != selection.end();
     };
 
-    for (int oi : order) {
+    for (int oi = 0; oi < mol.size(); ++oi) {
         const auto& da = draw_atoms[oi];
-        double scale = (da.Z == 1) ? 0.12 : 0.15;
+        double scale = (da.Z == 1) ? constants::kAtomScaleH : constants::kAtomScaleHeavy;
         double radius = vdw_radius(da.Z) * zoom * scale;
-        if (radius < 2) radius = 2;
+        if (radius < constants::kMinAtomRadius) radius = constants::kMinAtomRadius;
 
         double z_norm = (da.sz - min_z) / z_range;
         uint32_t base_color = cpk_color(da.Z);
@@ -130,7 +125,8 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
         unsigned char lr = 0, lg = 0, lb = 0;
         int lsz = 0;
         if (show_numbers) {
-            lsz = std::clamp(static_cast<int>(zoom * 0.25 * font_scale), 6, 28);
+            lsz = std::clamp(static_cast<int>(zoom * constants::kAtomLabelZoomScale * font_scale),
+                            constants::kAtomLabelSizeMin, constants::kAtomLabelSizeMax);
             contrast_text(r, g, b, lr, lg, lb);
             lbl = std::to_string(da.idx);
         }
@@ -148,7 +144,8 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
 
     // Bond length labels
     if (show_lengths && show_bonds_flag) {
-        int bfsz = std::clamp(static_cast<int>(zoom * 0.2 * font_scale), 5, 22);
+        int bfsz = std::clamp(static_cast<int>(zoom * constants::kBondLabelZoomScale * font_scale),
+                              constants::kBondLabelSizeMin, constants::kBondLabelSizeMax);
         unsigned char bgr = (bg_color >> 16) & 0xFF;
         unsigned char bgg = (bg_color >> 8) & 0xFF;
         unsigned char bgb = bg_color & 0xFF;
@@ -165,8 +162,8 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
                 double bdx = aj.sx - ai.sx, bdy = aj.sy - ai.sy;
                 double bl = std::sqrt(bdx * bdx + bdy * bdy);
                 if (bl > 1e-3) {
-                    mx += (-bdy / bl) * bfsz * 0.6;
-                    my += (bdx / bl) * bfsz * 0.6;
+                    mx += (-bdy / bl) * bfsz * constants::kBondLabelOffsetScale;
+                    my += (bdx / bl) * bfsz * constants::kBondLabelOffsetScale;
                 }
                 char buf[16];
                 snprintf(buf, sizeof(buf), "%.3f", mol.distance(i, j));
