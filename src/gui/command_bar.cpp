@@ -100,6 +100,18 @@ void CommandBar::activate_command() {
     redraw();
 }
 
+void CommandBar::activate_command_with(const std::string& text) {
+    command_active_ = true;
+    hist_pos_ = -1;
+    status_->hide();
+    std::string val = ":" + text;
+    input_->value(val.c_str());
+    input_->insert_position(static_cast<int>(val.size()));
+    input_->show();
+    input_->take_focus();
+    redraw();
+}
+
 void CommandBar::submit_command() {
     std::string cmd = input_->value();
     cancel_command();

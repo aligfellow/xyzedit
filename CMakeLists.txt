@@ -65,18 +65,22 @@ else()
     message(STATUS "xTB: not found (will check PATH at runtime)")
 endif()
 
-find_package(X11 REQUIRED)
-
-# --- xyzedit (default: pure X11, lightweight) ---
-file(GLOB X11_SRC "src/x11/*.cpp")
-list(FILTER X11_SRC EXCLUDE REGEX "main\\.cpp$")
-add_executable(xyzedit src/x11/main.cpp ${X11_SRC})
-target_include_directories(xyzedit PRIVATE src)
-target_link_libraries(xyzedit xyzedit_core ${X11_LIBRARIES})
-set_target_properties(xyzedit PROPERTIES
-    BUILD_RPATH "${CMAKE_SOURCE_DIR}/deps/rdkit/lib;/usr/lib;/usr/lib64;/lib64"
-    INSTALL_RPATH "$ORIGIN/lib:/usr/lib:/usr/lib64:/lib64"
-)
+# --- xyzedit (pure X11, lightweight — only if X11 available) ---
+find_package(X11 QUIET)
+if(X11_FOUND)
+    file(GLOB X11_SRC "src/x11/*.cpp")
+    list(FILTER X11_SRC EXCLUDE REGEX "main\\.cpp$")
+    add_executable(xyzedit src/x11/main.cpp ${X11_SRC})
+    target_include_directories(xyzedit PRIVATE src)
+    target_link_libraries(xyzedit xyzedit_core ${X11_LIBRARIES})
+    set_target_properties(xyzedit PROPERTIES
+        BUILD_RPATH "${CMAKE_SOURCE_DIR}/deps/rdkit/lib;/usr/lib;/usr/lib64;/lib64"
+        INSTALL_RPATH "$ORIGIN/lib:/usr/lib:/usr/lib64:/lib64"
+    )
+    message(STATUS "X11 binary: enabled")
+else()
+    message(STATUS "X11 binary: disabled (X11 not found)")
+endif()
 
 # --- xyzedit-gui (optional: FLTK GUI) ---
 option(WITH_FLTK "Build FLTK GUI version" ON)
@@ -102,7 +106,7 @@ if(FLTK_OK)
     target_include_directories(xyzedit-gui PRIVATE src)
 
     target_include_directories(xyzedit-gui PRIVATE ${FLTK_INCLUDE_DIR})
-    target_link_libraries(xyzedit-gui xyzedit_core ${FLTK_LIB} ${X11_LIBRARIES})
+    target_link_libraries(xyzedit-gui xyzedit_core ${FLTK_LIB})
 
     find_library(PCRE2_LIB pcre2-8 PATHS /usr/lib /usr/lib64 NO_DEFAULT_PATH)
     if(PCRE2_LIB)

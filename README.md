@@ -28,7 +28,7 @@ git clone <repo> && cd xyzedit
 - Geometric hydrogen placement for any coordination number (tetrahedral through octahedral+)
 - Rough optimization via xTB (`:o` for GFN-FF, `:o gfn2` for GFN2-xTB, with charge/mult support)
 - Stereocenter inversion (`:inv`)
-- Element change (`:c`), atom addition (`:add`), deletion (`:del`)
+- Element swap (`:swap`), atom addition (`:atom`), deletion (`:del`)
 - Undo/redo (Ctrl+Z/Y), dark/light themes (`-d`/`-l`)
 - Keyboard zoom (`/`/`\`) and mouse scroll zoom
 - Font scaling (`[`/`]`), atom numbers (`n`), bond lengths (`l`)
@@ -72,7 +72,8 @@ The `:o` command uses the [xTB](https://github.com/grimme-lab/xtb) binary for ro
 conda install -c conda-forge xtb
 ```
 
-xTB is detected at build time from the conda env and the path is compiled in. If not found at build time, it falls back to PATH lookup at runtime.
+xTB is detected at build time from the conda env and the path is compiled in. If not found at build time, it falls back to PATH lookup at runtime. 
+- if using precompiled binary, ensure that xTB is available on PATH
 
 ## Usage
 
@@ -102,6 +103,7 @@ Options:
 | `[` `]` | Font size |
 | `n` `b` `l` | Toggle numbers/bonds/lengths |
 | `z` | Print XYZ to stdout |
+| `g` `G` | Grow/shrink selection | 
 | `h` | Show help |
 | `Ctrl+Z/Y` | Undo/redo |
 
@@ -112,13 +114,14 @@ Options:
 | `:d i j [val]` | Distance (query or set) |
 | `:a i j k [val]` | Angle |
 | `:t i j k l [val]` | Torsion |
-| `:b i j` | Toggle bond |
-| `:s i [i...]` | Toggle selection (`:s 1-5`, `:s 1,3,8`, Esc to clear) |
-| `:c sym [i]` | Change element |
+| `:b [i j]` | Toggle bond (uses selection if no args) |
+| `:s i [i...]` | Toggle selection (`:s 1-5`, `:s 1,3,8`, `:s *`, `:s none`) |
+| `:swap sym [i]` | Swap element in place (bonds unchanged) |
 | `:ah [i...]` | Add hydrogen |
 | `:dh [i...]` | Remove hydrogen |
-| `:del [i...]` | Delete atoms |
-| `:add sym [i]` | Add saturated atom |
+| `:del [i...] \| *` | Delete atoms (`:del *` deletes all) |
+| `:atom sym [i]` | Generate saturated atom as fragment, or merge at atom i |
+| `:f name\|help\|clear` | Load/list/clear XYZ fragment |
 | `:inv [i]` | Invert stereocenter |
 | `:smi SMILES` | Load SMILES fragment |
 | `:h [i]` | Set hot atom / cycle expendable H |
@@ -155,7 +158,7 @@ Runs [xTB](https://github.com/grimme-lab/xtb) geometry optimization using the FI
 **Convergence levels:** `crude`, `sloppy`, `loose`, `lax`, `normal`, `tight`, `vtight`, `extreme` (xTB flags)
 
 **Partial vs full optimization:**
-- With atoms selected (`:s` or click): the selected atoms are optimized. All other atoms are softly constrained (`$constrain` with force constant 5.0), so neighboring atoms may shift slightly. The status bar shows e.g. `GFN-FF (8/45 atoms)`.
+- With atoms selected (`:s` or click): the selected atoms are optimized. All other atoms are constrained (`$constrain` with force constant 5.0), so neighboring atoms may still shift slightly. The status bar shows e.g. `GFN-FF (8/45 atoms)`.
 - Without selection: full optimization of all atoms.
 - After a fragment merge (`:m`), the new atoms are auto-selected — run `:o` to relax the join region.
 
@@ -180,20 +183,21 @@ Press **Esc** to cancel a running optimization (geometry is restored).
 
 ```
 src/core/    — shared logic (no UI dependency)
+  app_host     — base class: model state + command execution
+  opt_state    — async xTB optimization state machine
   molecule, elements, math3d, xyz_io, commands, history,
-  fragments, hydrogens, render, colors, smiles (optional RDKit)
+  fragments, hydrogens, render, colors, string_utils,
+  smiles (optional RDKit), optimizer, paths
 
 src/x11/     — pure X11 frontend (xyzedit, default)
-  app, window, draw, main
+  app (inherits AppHost), window, draw, main
 
 src/gui/     — FLTK frontend (xyzedit-gui, optional)
-  app, mol_viewport, frag_panel, geom_panel, command_bar, theme
+  app (inherits AppHost), mol_viewport, frag_panel, command_bar, theme
 
 tests/       — Catch2 unit tests (core only)
 data/fragments/  — pre-built XYZ fragment files
 ```
-
-Both frontends consume `core/render.h::build_scene()` for backend-agnostic rendering.
 
 ## Contributors
 

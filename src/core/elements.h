@@ -27,4 +27,8 @@ double bond_threshold(int Zi, int Zj);
 // CPK color as 0xRRGGBB
 uint32_t cpk_color(int Z);
 
+// Standard valence (number of bonds) for common organic elements.
+// Returns 0 for elements without a standard organic valence.
+int standard_valence(int Z);
+
 }  // namespace xyzedit

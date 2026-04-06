@@ -14,12 +14,12 @@ enum class CmdType {
     ANGLE,         // :a i j k [value]
     TORSION,       // :t i j k l [value]
     SMILES,        // :smi SMILES_STRING
-    ADD_ATOM,      // :add sym [i]
+    ADD_ATOM,      // :atom sym [i]
     ADD_H,         // :ah - add H to selected
     DEL_H,         // :dh - remove H from selected
     DELETE,        // :del [idx...]
     BOND,          // :b i j
-    CHANGE,        // :c sym [i] - change element
+    CHANGE,        // :swap sym [i] - swap element in place
     HOT,           // :h i - set hot atom
     MERGE,         // :m i - merge at atom
     INVERT,        // :inv [i] - invert stereocenter

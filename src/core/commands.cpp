@@ -1,43 +1,11 @@
 #include "core/commands.h"
 
-#include <cctype>
-#include <climits>
 #include <set>
 #include <sstream>
 
+#include "core/string_utils.h"
+
 namespace xyzedit {
-
-static bool is_int(const std::string& s) {
-    try { std::stoi(s); return true; }
-    catch (...) { return false; }
-}
-
-static bool is_num(const std::string& s) {
-    try { std::stod(s); return true; }
-    catch (...) { return false; }
-}
-
-static bool parse_int_strict(const std::string& s, int& out) {
-    try {
-        size_t pos = 0;
-        long long v = std::stoll(s, &pos);
-        if (pos != s.size()) return false;
-        if (v < static_cast<long long>(INT_MIN) || v > static_cast<long long>(INT_MAX))
-            return false;
-        out = static_cast<int>(v);
-        return true;
-    } catch (...) {
-        return false;
-    }
-}
-
-static std::string trim_copy(const std::string& s) {
-    size_t b = 0;
-    while (b < s.size() && std::isspace(static_cast<unsigned char>(s[b]))) b++;
-    size_t e = s.size();
-    while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1]))) e--;
-    return s.substr(b, e - b);
-}
 
 static bool parse_selection_token(const std::string& token, std::vector<int>& out, std::set<int>& seen,
                                   std::string& err) {
@@ -173,19 +141,24 @@ Command parse_command(const std::string& input) {
     // --- Bonds ---
     } else if (verb == "b" || verb == "bond") {
         cmd.type = CmdType::BOND;
-        if (cmd.args.size() != 2) cmd.error = "Usage: :b i j";
-        else if (!is_int(cmd.args[0]) || !is_int(cmd.args[1])) cmd.error = "Indices must be integers";
+        if (cmd.args.size() == 2) {
+            if (!is_int(cmd.args[0]) || !is_int(cmd.args[1])) cmd.error = "Indices must be integers";
+        } else if (cmd.args.size() != 0) {
+            cmd.error = "Usage: :b [i j]";
+        }
 
     // --- Atoms ---
     } else if (verb == "del") {
         cmd.type = CmdType::DELETE;
-        for (auto& x : cmd.args) if (!is_int(x)) { cmd.error = "Indices must be integers"; break; }
+        if (!(cmd.args.size() == 1 && cmd.args[0] == "*")) {
+            for (auto& x : cmd.args) if (!is_int(x)) { cmd.error = "Indices must be integers"; break; }
+        }
 
-    } else if (verb == "c" || verb == "chg") {
+    } else if (verb == "swap") {
         cmd.type = CmdType::CHANGE;
-        if (cmd.args.empty()) cmd.error = "Usage: :c sym [i]";
+        if (cmd.args.empty()) cmd.error = "Usage: :swap sym [i]";
         if (cmd.args.size() >= 2 && !is_int(cmd.args[1])) cmd.error = "Index must be integer";
-        if (cmd.args.size() > 2) cmd.error = "Usage: :c sym [i]";
+        if (cmd.args.size() > 2) cmd.error = "Usage: :swap sym [i]";
 
     } else if (verb == "ah" || verb == "addh") {
         cmd.type = CmdType::ADD_H;
@@ -193,11 +166,11 @@ Command parse_command(const std::string& input) {
     } else if (verb == "dh" || verb == "delh") {
         cmd.type = CmdType::DEL_H;
 
-    } else if (verb == "add") {
+    } else if (verb == "atom") {
         cmd.type = CmdType::ADD_ATOM;
-        if (cmd.args.empty()) cmd.error = "Usage: :add sym [i]";
+        if (cmd.args.empty()) cmd.error = "Usage: :atom sym [i]";
         if (cmd.args.size() >= 2 && !is_int(cmd.args[1])) cmd.error = "Index must be integer";
-        if (cmd.args.size() > 2) cmd.error = "Usage: :add sym [i]";
+        if (cmd.args.size() > 2) cmd.error = "Usage: :atom sym [i]";
 
     // --- Fragments ---
     } else if (verb == "smi") {
@@ -224,7 +197,9 @@ Command parse_command(const std::string& input) {
     } else if (verb == "s" || verb == "sel") {
         cmd.type = CmdType::SELECT;
         if (cmd.args.empty()) {
-            cmd.error = "Usage: :s i [i...] | :s 1-5 | :s 1,3,8";
+            cmd.error = "Usage: :s i [i...] | :s 1-5 | :s * | :s none";
+        } else if (cmd.args.size() == 1 && (cmd.args[0] == "*" || cmd.args[0] == "none")) {
+            // Pass through — expanded at execution time
         } else {
             std::vector<int> parsed;
             if (!parse_selection_args(cmd.args, parsed, cmd.error)) {

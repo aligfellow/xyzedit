@@ -346,4 +346,22 @@ uint32_t cpk_color(int Z) {
     return CPK[Z];
 }
 
+int standard_valence(int Z) {
+    switch (Z) {
+        case 1: return 1;   // H
+        case 5: return 3;   // B
+        case 6: return 4;   // C
+        case 7: return 3;   // N
+        case 8: return 2;   // O
+        case 9: return 1;   // F
+        case 14: return 4;  // Si
+        case 15: return 3;  // P
+        case 16: return 2;  // S
+        case 17: return 1;  // Cl
+        case 35: return 1;  // Br
+        case 53: return 1;  // I
+        default: return 0;
+    }
+}
+
 }  // namespace xyzedit
