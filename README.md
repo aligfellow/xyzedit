@@ -4,7 +4,7 @@ A lightweight, vim-style molecular editor for XYZ files. Fast, native, keyboard-
 
 Two binaries:
 - **`xyzedit`** — pure X11, lightweight (~275KB), vim-style, ideal for clusters and SSH
-- **`xyzedit-gui`** — FLTK GUI with fragment panel and geometry sliders (optional)
+- **`xyzedit-gui`** — FLTK based GUI, same general design, more cross-compatible
 
 ## Quick start
 
@@ -61,8 +61,6 @@ Requires only a C++17 compiler, cmake, and X11 dev headers. Builds everything ex
 ./xyzedit-gui   — FLTK GUI version (built automatically if FLTK is found)
 ```
 
-FLTK is optional. On Arch: `pacman -S fltk`. On Ubuntu: `apt install libfltk1.3-dev`.
-
 ### xTB for geometry optimization
 
 The `:o` command uses the [xTB](https://github.com/grimme-lab/xtb) binary for rough geometry optimization. Install via conda (included in `environment.yml`) or system package manager:
@@ -73,7 +71,7 @@ conda install -c conda-forge xtb
 ```
 
 xTB is detected at build time from the conda env and the path is compiled in. If not found at build time, it falls back to PATH lookup at runtime. 
-- if using precompiled binary, ensure that xTB is available on PATH
+- if using a precompiled binary, ensure that xTB is available on PATH
 
 ## Usage
 
@@ -135,9 +133,10 @@ Options:
 
 ## Fragment workflow
 
-1. Type SMILES (e.g. `c1ccccc1`) or element (`C`, `Mn`) in fragment input, press Enter
-2. Click hot atom in fragment viewer (gold ring) — click again to cycle expendable H (red ring)
+1. Type SMILES (*e.g.* `:smi c1ccccc1`) or element (`:smi C` or `:atom Mn`), press Enter
+2. Click atom (or `:h idx`) in fragment viewer to select as hot atom (gold ring) — click again (or `:h`) to cycle expendable H (red ring)
 3. Click target atom in main viewport — fragment merges, expendable H removed
+4. Optionally pre-optimise merged selection with `:o` (see below)
 
 Pre-built fragments in `data/fragments/`: CH3, OH, NH2, phenyl, benzene, cyclohexane, COOH, CF3, CN, CHO, SH, PH3, NO2, vinyl, ethylene, acetyl, isopropyl.
 
@@ -158,7 +157,7 @@ Runs [xTB](https://github.com/grimme-lab/xtb) geometry optimization using the FI
 **Convergence levels:** `crude`, `sloppy`, `loose`, `lax`, `normal`, `tight`, `vtight`, `extreme` (xTB flags)
 
 **Partial vs full optimization:**
-- With atoms selected (`:s` or click): the selected atoms are optimized. All other atoms are constrained (`$constrain` with force constant 5.0), so neighboring atoms may still shift slightly. The status bar shows e.g. `GFN-FF (8/45 atoms)`.
+- With atoms selected (`:s` or click): the selected atoms are optimized. All other atoms are constrained (`$constrain` with force constant 5.0), so neighboring atoms are essentially fixed but may still shift slightly. The status bar shows e.g. `GFN-FF (8/45 atoms)`.
 - Without selection: full optimization of all atoms.
 - After a fragment merge (`:m`), the new atoms are auto-selected — run `:o` to relax the join region.
 
@@ -173,31 +172,10 @@ Runs [xTB](https://github.com/grimme-lab/xtb) geometry optimization using the FI
 
 Press **Esc** to cancel a running optimization (geometry is restored).
 
-## Data sources
+## Acknowledgements
 
-- VDW radii: Charry & Tkatchenko, JCTC 2024, 20, 7469 (via xyzgraph)
-- CPK colors: from xyzrender
-- Bond detection: element-pair VDW thresholds with geometric cleanup (from xyzgraph)
-
-## Architecture
-
-```
-src/core/    — shared logic (no UI dependency)
-  app_host     — base class: model state + command execution
-  opt_state    — async xTB optimization state machine
-  molecule, elements, math3d, xyz_io, commands, history,
-  fragments, hydrogens, render, colors, string_utils,
-  smiles (optional RDKit), optimizer, paths
-
-src/x11/     — pure X11 frontend (xyzedit, default)
-  app (inherits AppHost), window, draw, main
-
-src/gui/     — FLTK frontend (xyzedit-gui, optional)
-  app (inherits AppHost), mol_viewport, frag_panel, command_bar, theme
-
-tests/       — Catch2 unit tests (core only)
-data/fragments/  — pre-built XYZ fragment files
-```
+- van der Waals Radii: Jorge Charry and Alexandre Tkatchenko, J. Chem. Theory Comput., 2024, 20, 7469–7478. [DOI](https://doi.org/10.1021/acs.jctc.4c00784). (*via* [**xyzgraph**](https://github.com/aligfellow/xyzgraph)) 
+- Bond detection: element-pair VDW thresholds with geometric cleanup (from [**xyzgraph**](https://github.com/aligfellow/xyzgraph)) 
 
 ## Contributors
 
