@@ -90,6 +90,7 @@ private:
     // Mouse state
     int drag_x_ = 0, drag_y_ = 0;
     int drag_button_ = 0;
+    bool shift_drag_ = false;
     bool dragging_ = false;
     bool box_selecting_ = false;
     int box_start_x_ = 0, box_start_y_ = 0;

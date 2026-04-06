@@ -96,9 +96,17 @@ App::App(int argc, char** argv) {
                 std::cout << a.symbol << "    " << a.x << "    " << a.y << "    " << a.z << "\n";
             std::cout << std::flush;
             cmdbar_->set_status("XYZ printed to stdout");
+        } else if (key == 'g') {
+            viewport_->selection = grow_selection(mol_, viewport_->selection, 1);
+            viewport_->redraw();
+            update_selection_info();
+        } else if (key == 'G') {
+            viewport_->selection = grow_selection(mol_, viewport_->selection, -1);
+            viewport_->redraw();
+            update_selection_info();
         } else if (key == 'h') {
             cmdbar_->set_status(
-                ": cmd | L-drag box | R/M-drag rotate | /\\ zoom | wasd pan | n b l z | Esc");
+                ": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | /\\ zoom | wasd pan | n b l z");
         } else if (key == '+' || key == '-') {
             auto& sel = viewport_->selection;
             double sign = (key == '+') ? 1.0 : -1.0;
@@ -231,7 +239,7 @@ App::App(int argc, char** argv) {
         " :o [all] [gfn2] [c= m= l=] :err\n"
         " :w :e :q  :n :p      Ctrl+Z/Y\n"
         " / \\ zoom  [ ] font   h help\n"
-        " L-drag box R/M-drag rot scroll");
+        " R/Shift+L box  L/M rot  scroll");
     geom_panel_->on_drag_start = [this]() {
         if (!edits_allowed()) return;
         push_undo();

@@ -315,6 +315,7 @@ int MolViewport::handle(int event) {
             drag_y_ = Fl::event_y();
             dragging_ = false;
             drag_button_ = Fl::event_button();
+            shift_drag_ = (Fl::event_state() & FL_SHIFT) != 0;
             box_selecting_ = false;
             box_start_x_ = drag_x_;
             box_start_y_ = drag_y_;
@@ -328,15 +329,17 @@ int MolViewport::handle(int event) {
             int dy = Fl::event_y() - drag_y_;
             if (std::abs(dx) > 2 || std::abs(dy) > 2) dragging_ = true;
 
-            if (dragging_ && drag_button_ == FL_LEFT_MOUSE && !highlight_expendable) {
+            const bool want_box = (drag_button_ == FL_RIGHT_MOUSE ||
+                                   (drag_button_ == FL_LEFT_MOUSE && shift_drag_));
+            if (dragging_ && want_box && !highlight_expendable) {
                 box_selecting_ = true;
                 box_end_x_ = Fl::event_x();
                 box_end_y_ = Fl::event_y();
                 redraw();
             } else if (dragging_ &&
-                       (drag_button_ == FL_RIGHT_MOUSE ||
+                       ((!shift_drag_ && drag_button_ == FL_LEFT_MOUSE) ||
                         drag_button_ == FL_MIDDLE_MOUSE ||
-                        (drag_button_ == FL_LEFT_MOUSE && highlight_expendable))) {
+                        (drag_button_ == FL_RIGHT_MOUSE && highlight_expendable))) {
                 // Rotate molecule
                 double ax = dy * 0.01;  // pitch
                 double ay = dx * 0.01;  // yaw
@@ -351,10 +354,14 @@ int MolViewport::handle(int event) {
         }
 
         case FL_RELEASE: {
-            if (drag_button_ == FL_LEFT_MOUSE && dragging_ && box_selecting_ &&
-                !highlight_expendable) {
-                selection = pick_atoms_in_rect(box_start_x_, box_start_y_,
-                                               Fl::event_x(), Fl::event_y());
+            const bool was_box = (drag_button_ == FL_RIGHT_MOUSE ||
+                                  (drag_button_ == FL_LEFT_MOUSE && shift_drag_));
+            if (was_box && dragging_ && box_selecting_ && !highlight_expendable) {
+                auto box = pick_atoms_in_rect(box_start_x_, box_start_y_,
+                                              Fl::event_x(), Fl::event_y());
+                for (int idx : box) {
+                    if (!is_selected(idx)) selection.push_back(idx);
+                }
                 box_selecting_ = false;
                 dragging_ = false;
                 drag_button_ = 0;
@@ -363,7 +370,7 @@ int MolViewport::handle(int event) {
                 return 1;
             }
 
-            if (!dragging_ && drag_button_ == FL_LEFT_MOUSE) {
+            if (!dragging_ && drag_button_ == FL_LEFT_MOUSE && !shift_drag_) {
                 int picked = pick_atom(Fl::event_x(), Fl::event_y());
                 if (highlight_expendable) {
                     // Fragment viewer: never deselect, always fire callback

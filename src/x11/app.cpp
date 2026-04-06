@@ -264,8 +264,9 @@ void X11App::redraw() {
     line(":err print full error");
     gap();
     heading("Keys");
-    line("L-drag box-select");
-    line("R/M-drag or arrows rotate");
+    line("R-drag/Shift+L box-select");
+    line("L/M-drag or arrows rotate");
+    line("g/G grow/shrink selection");
     line("n b l z  toggles/print");
     line("/ \\ zoom  [ ] font size");
     line("Ctrl+Z/Y undo/redo");
@@ -790,7 +791,15 @@ void X11App::handle_key(XKeyEvent& ev) {
             std::cout << std::flush;
             set_status("XYZ printed to stdout");
         }
-        else if (c == 'h') { set_status(": cmd | L-drag box | R/M-drag rotate | /\\ zoom | wasd pan | n b l z | Esc"); }
+        else if (c == 'g') {
+            selection_ = grow_selection(mol_, selection_, 1);
+            update_selection_info();
+        }
+        else if (c == 'G') {
+            selection_ = grow_selection(mol_, selection_, -1);
+            update_selection_info();
+        }
+        else if (c == 'h') { set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | /\\ zoom | wasd pan | n b l z"); }
         else if (c == '+' || c == '-') {
             if (!edits_allowed()) { redraw(); return; }
             double sign = (c == '+') ? 1.0 : -1.0;
@@ -853,6 +862,7 @@ void X11App::handle_button(XButtonEvent& ev) {
     }
     if (ev.button == Button1 || ev.button == Button2 || ev.button == Button3) {
         drag_button_ = ev.button;
+        shift_drag_ = (ev.state & ShiftMask) != 0;
         drag_x_ = ev.x;
         drag_y_ = ev.y;
         dragging_ = false;
@@ -903,14 +913,19 @@ int X11App::pick_frag_atom(int mx, int my) {
 }
 
 void X11App::handle_release(XButtonEvent& ev) {
-    if (ev.button != drag_button_) return;
+    if (static_cast<int>(ev.button) != drag_button_) return;
 
     const bool is_left = (drag_button_ == Button1);
+    const bool was_box = (drag_button_ == Button3 || (drag_button_ == Button1 && shift_drag_));
     const bool was_dragging = dragging_;
     const bool main_view_drag = !in_frag_region(box_start_x_, box_start_y_);
 
-    if (is_left && was_dragging && box_selecting_ && main_view_drag) {
-        selection_ = pick_atoms_in_rect(box_start_x_, box_start_y_, ev.x, ev.y);
+    if (was_box && was_dragging && box_selecting_ && main_view_drag) {
+        auto box = pick_atoms_in_rect(box_start_x_, box_start_y_, ev.x, ev.y);
+        for (int idx : box) {
+            if (std::find(selection_.begin(), selection_.end(), idx) == selection_.end())
+                selection_.push_back(idx);
+        }
         update_selection_info();
         box_selecting_ = false;
         dragging_ = false;
@@ -923,7 +938,8 @@ void X11App::handle_release(XButtonEvent& ev) {
     dragging_ = false;
     drag_button_ = 0;
 
-    if (!is_left || was_dragging) return;
+    // Only left-click (without shift) toggles atoms; ignore right-click and drags
+    if (!is_left || shift_drag_ || was_dragging) return;
 
     // Click in fragment region -select hot atom / cycle H
     if (in_frag_region(ev.x, ev.y) && !fragment_.empty()) {
@@ -1018,11 +1034,8 @@ void X11App::handle_release(XButtonEvent& ev) {
 
 void X11App::handle_motion(XMotionEvent& ev) {
     if (drag_button_ == 0) return;
-    const bool button_down =
-        (drag_button_ == Button1 && (ev.state & Button1Mask)) ||
-        (drag_button_ == Button2 && (ev.state & Button2Mask)) ||
-        (drag_button_ == Button3 && (ev.state & Button3Mask));
-    if (!button_down) return;
+    // Check any mouse button is still held (mask check can fail if WM grabs)
+    if (!(ev.state & (Button1Mask | Button2Mask | Button3Mask))) return;
 
     int dx = ev.x - drag_x_;
     int dy = ev.y - drag_y_;
@@ -1030,7 +1043,8 @@ void X11App::handle_motion(XMotionEvent& ev) {
 
     if (!dragging_) return;
 
-    if (drag_button_ == Button1 && !in_frag_region(box_start_x_, box_start_y_)) {
+    const bool want_box = (drag_button_ == Button3 || (drag_button_ == Button1 && shift_drag_));
+    if (want_box && !in_frag_region(box_start_x_, box_start_y_)) {
         box_selecting_ = true;
         box_end_x_ = ev.x;
         box_end_y_ = ev.y;

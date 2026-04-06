@@ -32,4 +32,11 @@ std::string format_selection_compact(const Molecule& mol,
                                      const std::vector<int>& selection,
                                      std::size_t min_range_len = kCompactSelectionMinRangeLen);
 
+// Grow (layers>0) or shrink (layers<0) a selection along bonds.
+// Grow adds bonded neighbors; shrink removes boundary atoms (those with any
+// neighbor outside the selection). Returns empty if shrink removes everything.
+std::vector<int> grow_selection(const Molecule& mol,
+                                const std::vector<int>& selection,
+                                int layers = 1);
+
 }  // namespace xyzedit

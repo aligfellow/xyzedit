@@ -87,4 +87,56 @@ std::string format_selection_compact(const Molecule& mol,
     return out;
 }
 
+std::vector<int> grow_selection(const Molecule& mol,
+                                const std::vector<int>& selection,
+                                int layers) {
+    if (selection.empty() || mol.empty()) return selection;
+    const int n = mol.size();
+
+    std::vector<uint8_t> in_sel(static_cast<size_t>(n), 0);
+    for (int idx : selection) {
+        if (idx >= 0 && idx < n) in_sel[static_cast<size_t>(idx)] = 1;
+    }
+
+    if (layers > 0) {
+        for (int step = 0; step < layers; ++step) {
+            std::vector<int> to_add;
+            for (int i = 0; i < n; ++i) {
+                if (!in_sel[i]) continue;
+                for (int nb : mol.adj[i]) {
+                    if (nb >= 0 && nb < n && !in_sel[nb]) {
+                        to_add.push_back(nb);
+                    }
+                }
+            }
+            for (int idx : to_add) in_sel[static_cast<size_t>(idx)] = 1;
+        }
+    } else {
+        const int shrink_steps = -layers;
+        for (int step = 0; step < shrink_steps; ++step) {
+            std::vector<uint8_t> keep = in_sel;
+            for (int i = 0; i < n; ++i) {
+                if (!in_sel[i]) continue;
+                for (int nb : mol.adj[i]) {
+                    if (nb >= 0 && nb < n && !in_sel[nb]) {
+                        keep[i] = 0;
+                        break;
+                    }
+                }
+            }
+            // If shrink would clear everything, keep the original
+            bool any = false;
+            for (int i = 0; i < n && !any; ++i) any = keep[i];
+            if (!any) break;
+            in_sel = keep;
+        }
+    }
+
+    std::vector<int> result;
+    for (int i = 0; i < n; ++i) {
+        if (in_sel[i]) result.push_back(i);
+    }
+    return result;
+}
+
 }  // namespace xyzedit

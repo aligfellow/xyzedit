@@ -62,6 +62,7 @@ private:
 
     // Drag-box selection state
     int drag_button_ = 0;
+    bool shift_drag_ = false;
     bool box_selecting_ = false;
     int box_start_x_ = 0, box_start_y_ = 0;
     int box_end_x_ = 0, box_end_y_ = 0;

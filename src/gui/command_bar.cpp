@@ -94,7 +94,7 @@ void CommandBar::activate_command() {
     hist_pos_ = -1;
     status_->hide();
     input_->value(":");
-    input_->position(1);
+    input_->insert_position(1);
     input_->show();
     input_->take_focus();
     redraw();
@@ -134,7 +134,7 @@ void CommandBar::history_up() {
     }
     std::string val = ":" + history_[hist_pos_];
     input_->value(val.c_str());
-    input_->position(static_cast<int>(val.size()));
+    input_->insert_position(static_cast<int>(val.size()));
 }
 
 void CommandBar::history_down() {
@@ -143,11 +143,11 @@ void CommandBar::history_down() {
         ++hist_pos_;
         std::string val = ":" + history_[hist_pos_];
         input_->value(val.c_str());
-        input_->position(static_cast<int>(val.size()));
+        input_->insert_position(static_cast<int>(val.size()));
     } else {
         hist_pos_ = -1;
         input_->value(":");
-        input_->position(1);
+        input_->insert_position(1);
     }
 }
 
