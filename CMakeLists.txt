@@ -88,10 +88,19 @@ set(FLTK_OK OFF)
 if(WITH_FLTK)
     # Try to find FLTK headers and library directly — avoids broken CONFIG
     # files on clusters (e.g., missing fluid binary causes hard cmake error)
+    # Prefer conda FLTK (1.4) over system FLTK (may be 1.3)
     find_path(FLTK_INCLUDE_DIR FL/Fl.H
-        PATHS "$ENV{CONDA_PREFIX}/include" /usr/include /usr/local/include)
+        PATHS "$ENV{CONDA_PREFIX}/include" NO_DEFAULT_PATH)
     find_library(FLTK_LIB fltk
-        PATHS "$ENV{CONDA_PREFIX}/lib" /usr/lib /usr/lib64 /usr/local/lib)
+        PATHS "$ENV{CONDA_PREFIX}/lib" NO_DEFAULT_PATH)
+    if(NOT FLTK_INCLUDE_DIR)
+        find_path(FLTK_INCLUDE_DIR FL/Fl.H
+            PATHS /usr/include /usr/local/include)
+    endif()
+    if(NOT FLTK_LIB)
+        find_library(FLTK_LIB fltk
+            PATHS /usr/lib /usr/lib64 /usr/local/lib)
+    endif()
     if(FLTK_INCLUDE_DIR AND FLTK_LIB)
         set(FLTK_OK ON)
         message(STATUS "FLTK: found ${FLTK_LIB}")
@@ -105,7 +114,7 @@ if(FLTK_OK)
     add_executable(xyzedit-gui ${UI_SRC} src/main.cpp)
     target_include_directories(xyzedit-gui PRIVATE src)
 
-    target_include_directories(xyzedit-gui PRIVATE ${FLTK_INCLUDE_DIR})
+    target_include_directories(xyzedit-gui SYSTEM PRIVATE ${FLTK_INCLUDE_DIR})
     target_link_libraries(xyzedit-gui xyzedit_core ${FLTK_LIB})
 
     find_library(PCRE2_LIB pcre2-8 PATHS /usr/lib /usr/lib64 NO_DEFAULT_PATH)

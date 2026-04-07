@@ -95,7 +95,7 @@ void CommandBar::activate_command() {
     hist_pos_ = -1;
     status_->hide();
     input_->value(":");
-    input_->insert_position(1);
+    input_->position(1);  // TODO: use insert_position() when conda-forge has fltk>=1.4.0
     input_->show();
     input_->take_focus();
     redraw();
@@ -107,7 +107,7 @@ void CommandBar::activate_command_with(const std::string& text) {
     status_->hide();
     std::string val = ":" + text;
     input_->value(val.c_str());
-    input_->insert_position(static_cast<int>(val.size()));
+    input_->position(static_cast<int>(val.size()));
     input_->show();
     input_->take_focus();
     redraw();
@@ -147,7 +147,7 @@ void CommandBar::history_up() {
     }
     std::string val = ":" + history_[hist_pos_];
     input_->value(val.c_str());
-    input_->insert_position(static_cast<int>(val.size()));
+    input_->position(static_cast<int>(val.size()));
 }
 
 void CommandBar::history_down() {
@@ -156,11 +156,11 @@ void CommandBar::history_down() {
         ++hist_pos_;
         std::string val = ":" + history_[hist_pos_];
         input_->value(val.c_str());
-        input_->insert_position(static_cast<int>(val.size()));
+        input_->position(static_cast<int>(val.size()));
     } else {
         hist_pos_ = -1;
         input_->value(":");
-        input_->insert_position(1);
+        input_->position(1);
     }
 }
 
@@ -198,7 +198,7 @@ int CommandBar::handle(int event) {
                         tab_idx_ = (tab_idx_ + 1) % static_cast<int>(matches.size());
                         std::string completed = ":" + verb + " " + matches[tab_idx_];
                         input_->value(completed.c_str());
-                        input_->insert_position(static_cast<int>(completed.size()));
+                        input_->position(static_cast<int>(completed.size()));
                     }
                     return 1;
                 }

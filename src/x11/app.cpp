@@ -206,7 +206,7 @@ void X11App::draw_fragment_panel(int vw, int sw, int fh) {
 }
 
 void X11App::draw_help_panel(int vw, int sw, int fh, int vh) {
-    int H = win_.height();
+    int H = vh;
     int help_avail_h = (H - CMDBAR_H - 4) - (fh + 4);
     auto L = compute_help_layout(sw, help_avail_h);
     int help_top = fh + L.head_sz + 4;

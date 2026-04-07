@@ -6,3 +6,4 @@ dependencies:
   - defaults::rdkit
   - defaults::libboost-headers
   - conda-forge::xtb>=6.7
+  - conda-forge::fltk==1.3.10

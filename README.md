@@ -36,7 +36,7 @@ git clone <repo> && cd xyzedit
 
 ## Build
 
-### With SMILES and optimiser support (recommended)
+### With FLTK, SMILES and optimiser support from conda
 
 ```bash
 conda env create -f environment.yml
@@ -46,7 +46,7 @@ make clean && make
 
 The conda env provides xTB, RDKit (C++ headers + libs) and Boost headers. Everything else uses system tools (g++, cmake, X11).
 
-### Without conda (no SMILES)
+### Without conda (no SMILES and FLTK may break)
 
 ```bash
 make clean && make
@@ -180,3 +180,7 @@ Press **Esc** to cancel a running optimization (geometry is restored).
 ## Contributors
 
 - [James O'Brien (@JamesOBrien2)](https://github.com/JamesOBrien2) — optimisation integration.
+
+## Future work
+
+- Replace `position()` with `insert_position()` in `command_bar.cpp` once FLTK >=1.4.0 is available on conda-forge.
