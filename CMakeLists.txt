@@ -74,8 +74,8 @@ if(X11_FOUND)
     target_include_directories(xyzedit PRIVATE src)
     target_link_libraries(xyzedit xyzedit_core ${X11_LIBRARIES})
     set_target_properties(xyzedit PROPERTIES
-        BUILD_RPATH "${CMAKE_SOURCE_DIR}/deps/rdkit/lib;/usr/lib;/usr/lib64;/lib64"
-        INSTALL_RPATH "$ORIGIN/lib:/usr/lib:/usr/lib64:/lib64"
+        BUILD_RPATH "${RDKIT_ROOT}/lib"
+        INSTALL_RPATH "$ORIGIN/lib"
     )
     message(STATUS "X11 binary: enabled")
 else()
@@ -123,8 +123,8 @@ if(FLTK_OK)
     endif()
 
     set_target_properties(xyzedit-gui PROPERTIES
-        BUILD_RPATH "${CMAKE_SOURCE_DIR}/deps/rdkit/lib;/usr/lib;/usr/lib64;/lib64"
-        INSTALL_RPATH "$ORIGIN/lib:/usr/lib:/usr/lib64:/lib64"
+        BUILD_RPATH "${RDKIT_ROOT}/lib"
+        INSTALL_RPATH "$ORIGIN/lib"
     )
     message(STATUS "FLTK GUI: enabled (xyzedit-gui)")
 else()
