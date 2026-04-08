@@ -23,6 +23,9 @@ public:
     // Called by AppHost when hot atom changes (updates selection rings only)
     void refresh_view();
 
+    // Sync atom index display with main viewport
+    void set_show_numbers(bool v) { frag_view_->view.show_numbers = v; frag_view_->redraw(); }
+
     void draw() override;
 
 private:

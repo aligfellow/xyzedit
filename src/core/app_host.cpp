@@ -228,6 +228,20 @@ bool AppHost::nudge_geometry(const std::vector<int>& sel, double sign) {
     return false;
 }
 
+std::string AppHost::finish_merge(const MergeResult& r) {
+    merge_pending = false;
+    last_merge_start = r.new_bond_start;
+    last_merge_end = r.new_bond_end;
+    std::vector<int> new_sel;
+    for (int i = r.new_bond_start; i <= r.new_bond_end; ++i)
+        new_sel.push_back(i);
+    set_selection(new_sel);
+    redraw(); update_title();
+    char buf[64];
+    snprintf(buf, sizeof(buf), "Merged: %d new atoms", r.new_bond_end - r.new_bond_start + 1);
+    return std::string(buf);
+}
+
 AppHost::ClickResult AppHost::handle_atom_click(int picked_idx) {
     // Empty canvas + fragment loaded: place fragment as starting molecule
     if (mol.empty() && !fragment.empty()) {
@@ -243,8 +257,7 @@ AppHost::ClickResult AppHost::handle_atom_click(int picked_idx) {
     // Auto-merge: click atom to merge
     if (merge_pending && picked_idx >= 0) {
         if (!edits_allowed()) return {};
-        merge_pending = false;
-        if (fragment.empty()) return {ClickAction::NONE, "No fragment loaded"};
+        if (fragment.empty()) { merge_pending = false; return {ClickAction::NONE, "No fragment loaded"}; }
         push_undo();
         auto result = merge_fragment(mol, fragment, picked_idx,
                                       hot_atom.value_or(0), expendable_h.value_or(-1));
@@ -252,14 +265,7 @@ AppHost::ClickResult AppHost::handle_atom_click(int picked_idx) {
             set_warning(result.msg);
             return {};
         }
-        last_merge_start = result.new_bond_start;
-        last_merge_end = result.new_bond_end;
-        clear_selection();
-        redraw(); update_title();
-        char buf[64];
-        snprintf(buf, sizeof(buf), "Merged: %d new atoms",
-                 result.new_bond_end - result.new_bond_start + 1);
-        return {ClickAction::MERGED, buf};
+        return {ClickAction::MERGED, finish_merge(result)};
     }
 
     return {ClickAction::SELECTION_CHANGED, ""};
@@ -630,16 +636,7 @@ void AppHost::cmd_merge(const Command& cmd) {
     push_undo();
     auto r = merge_fragment(mol, fragment, target, hot_atom.value_or(0), expendable_h.value_or(-1));
     if (!r.ok) { set_warning(r.msg); return; }
-    merge_pending = false;
-    last_merge_start = r.new_bond_start;
-    last_merge_end = r.new_bond_end;
-    std::vector<int> new_sel;
-    for (int i = r.new_bond_start; i <= r.new_bond_end; ++i) new_sel.push_back(i);
-    set_selection(new_sel);
-    redraw(); update_title();
-    char buf[64];
-    snprintf(buf, sizeof(buf), "Merged: %d new atoms", r.new_bond_end - r.new_bond_start + 1);
-    set_status(buf);
+    set_status(finish_merge(r));
 }
 
 void AppHost::cmd_smiles(const Command& cmd) {

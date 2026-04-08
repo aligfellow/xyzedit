@@ -11,6 +11,8 @@
 
 namespace xyzedit {
 
+struct MergeResult;  // forward declare (defined in fragments.h)
+
 // Base class for both frontends. Owns all shared model state.
 // Frontends inherit and override the virtual UI methods.
 class AppHost {
@@ -76,6 +78,9 @@ public:
     // Geometry nudge: adjust distance/angle/torsion by +/- step. Returns true if applied.
     bool nudge_geometry(const std::vector<int>& sel, double sign);
     bool nudge_active_ = false;
+
+    // Common post-merge bookkeeping: select new atoms, update state, return status message
+    std::string finish_merge(const MergeResult& r);
 
     // Handle atom click in main viewport. Returns action taken.
     enum class ClickAction { NONE, PLACED, MERGED, SELECTION_CHANGED };

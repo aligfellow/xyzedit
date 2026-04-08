@@ -199,7 +199,7 @@ bool App::handle_app_key(int key, const char* text, bool shift) {
         set_warning("Optimization running - please wait");
         return true;
     }
-    if (key == 'n') { viewport_->view.show_numbers = !viewport_->view.show_numbers; viewport_->redraw(); return true; }
+    if (key == 'n') { viewport_->view.show_numbers = !viewport_->view.show_numbers; viewport_->redraw(); frag_panel_->set_show_numbers(viewport_->view.show_numbers); return true; }
     if (key == 'b') { viewport_->view.show_bonds = !viewport_->view.show_bonds; viewport_->redraw(); return true; }
     if (key == 'l') { viewport_->view.show_lengths = !viewport_->view.show_lengths; viewport_->redraw(); return true; }
     if (key == '[') { viewport_->view.font_scale = std::max(constants::kFontScaleMin, viewport_->view.font_scale - constants::kFontScaleStep); viewport_->redraw(); return true; }
