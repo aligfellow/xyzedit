@@ -679,7 +679,13 @@ void AppHost::cmd_frag(const Command& cmd) {
         set_status("Fragment cleared");
     } else {
         std::string name = cmd.args[0];
-        std::string path = resolve_data_dir("data/fragments") + "/" + name + ".xyz";
+        // If the argument looks like a file path, use it directly; otherwise resolve from fragments dir
+        std::string path;
+        bool is_file = (name.find('/') != std::string::npos || name.find('.') != std::string::npos);
+        if (is_file)
+            path = name;
+        else
+            path = resolve_data_dir("data/fragments") + "/" + name + ".xyz";
         try {
             fragment = load_fragment(path);
             hot_atom = 0;
@@ -693,11 +699,12 @@ void AppHost::cmd_frag(const Command& cmd) {
             show_frag_list = false;
             clear_selection();
             on_fragment_loaded();
-            char buf[64];
-            snprintf(buf, 64, "%s - click target to merge", name.c_str());
+            std::string label = is_file ? path.substr(path.find_last_of('/') + 1) : name;
+            char buf[128];
+            snprintf(buf, sizeof(buf), "%s - click target to merge", label.c_str());
             set_status(buf);
         } catch (const std::exception&) {
-            set_warning("Fragment not found: " + name);
+            set_warning(is_file ? "Cannot open: " + path : "Fragment not found: " + name);
         }
     }
 }
