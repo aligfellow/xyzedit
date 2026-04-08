@@ -185,7 +185,9 @@ Command parse_command(const std::string& input) {
 
     } else if (verb == "hh") {
         cmd.type = CmdType::HOT_DEL;
-        if (!cmd.args.empty()) cmd.error = "Usage: :hh (cycles expendable through heavy terminal neighbors)";
+        // :hh = cycle heavy terminal, :hh i = set hot atom + pick heavy terminal
+        if (cmd.args.size() == 1 && !is_int(cmd.args[0])) cmd.error = "Index must be integer";
+        if (cmd.args.size() > 1) cmd.error = "Usage: :hh [i]";
 
     } else if (verb == "m" || verb == "merge") {
         cmd.type = CmdType::MERGE;

@@ -72,6 +72,18 @@ void AppHost::auto_pick_expendable_h() {
     }
 }
 
+void AppHost::auto_pick_expendable_heavy() {
+    expendable_h.reset();
+    if (hot_atom && *hot_atom < fragment.size()) {
+        for (int nb : fragment.adj[*hot_atom]) {
+            if (fragment.atoms[nb].Z != 1 && fragment.adj[nb].size() == 1) {
+                expendable_h = nb;
+                break;
+            }
+        }
+    }
+}
+
 std::string AppHost::format_geometry(const std::vector<int>& sel) const {
     char buf[128];
     if (sel.size() == 1) {
@@ -654,10 +666,18 @@ void AppHost::cmd_hot(const Command& cmd) {
 }
 
 void AppHost::cmd_hot_del(const Command& cmd) {
-    (void)cmd;
     if (fragment.empty()) { set_warning("No fragment loaded"); return; }
-    if (!hot_atom || *hot_atom >= fragment.size()) { set_warning("No hot atom set"); return; }
-    cycle_expendable_heavy();
+    if (cmd.args.empty()) {
+        if (!hot_atom || *hot_atom >= fragment.size()) { set_warning("No hot atom set"); return; }
+        cycle_expendable_heavy();
+    } else {
+        int idx;
+        if (!parse_int_strict(cmd.args[0], idx) || idx < 0 || idx >= fragment.size()) {
+            set_warning("Invalid fragment atom index"); return;
+        }
+        hot_atom = idx;
+        auto_pick_expendable_heavy();
+    }
     merge_pending = true;
     clear_selection();
     on_fragment_changed();
@@ -667,7 +687,7 @@ void AppHost::cmd_hot_del(const Command& cmd) {
                  fragment.atoms[*hot_atom].symbol.c_str(), *hot_atom,
                  fragment.atoms[*expendable_h].symbol.c_str(), *expendable_h);
     else
-        snprintf(buf, sizeof(buf), "Hot: %s%d - no terminal neighbors",
+        snprintf(buf, sizeof(buf), "Hot: %s%d - no heavy terminals",
                  fragment.atoms[*hot_atom].symbol.c_str(), *hot_atom);
     set_status(buf);
 }

@@ -71,6 +71,7 @@ public:
     void do_redo();
     bool edits_allowed();
     void auto_pick_expendable_h();
+    void auto_pick_expendable_heavy();
     void pick_frag_hot_atom(int clicked);  // handle click on fragment atom
     void cycle_expendable_h();             // cycle to next expendable H
     void cycle_expendable_any();           // cycle through all terminal neighbors
