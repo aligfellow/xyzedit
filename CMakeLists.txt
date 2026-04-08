@@ -37,7 +37,8 @@ if(WITH_RDKIT)
             RDKitForceField RDKitForceFieldHelpers
             RDKitRDGeneral RDKitRDGeometryLib
             RDKitEigenSolvers RDKitMolTransforms
-            RDKitSubstructMatch RDKitAlignment)
+            RDKitSubstructMatch RDKitAlignment
+            RDKitDetermineBonds)
         message(STATUS "RDKit: FOUND (${RDKIT_ROOT})")
     else()
         message(STATUS "RDKit: NOT FOUND (SMILES disabled, XYZ fragments still work)")

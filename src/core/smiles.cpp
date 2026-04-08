@@ -5,11 +5,13 @@
 #include <stdexcept>
 #include <vector>
 
+#include <GraphMol/DetermineBonds/DetermineBonds.h>
 #include <GraphMol/DistGeomHelpers/Embedder.h>
 #include <GraphMol/ForceFieldHelpers/UFF/UFF.h>
 #include <GraphMol/GraphMol.h>
 #include <GraphMol/MolOps.h>
 #include <GraphMol/SmilesParse/SmilesParse.h>
+#include <GraphMol/SmilesParse/SmilesWrite.h>
 
 #include "core/elements.h"
 
@@ -77,6 +79,39 @@ Molecule smiles_to_mol(const std::string& smiles) {
     }
 
     return mol;
+}
+
+std::string mol_to_smiles(const Molecule& mol) {
+    if (mol.empty()) throw std::runtime_error("No molecule loaded");
+
+    RDKit::RWMol rwmol;
+    auto* conf = new RDKit::Conformer(mol.size());
+
+    for (int i = 0; i < mol.size(); ++i) {
+        RDKit::Atom atom(mol.atoms[i].Z);
+        rwmol.addAtom(&atom);
+        conf->setAtomPos(i, RDGeom::Point3D(
+            mol.atoms[i].x, mol.atoms[i].y, mol.atoms[i].z));
+    }
+    rwmol.addConformer(conf, true);
+
+    try {
+        RDKit::determineBonds(rwmol);
+    } catch (const std::exception&) {
+        throw std::runtime_error(
+            "Cannot determine bonds - check valence, metal centers, or unusual connectivity");
+    }
+
+    try {
+        RDKit::MolOps::removeHs(rwmol);
+        RDKit::MolOps::sanitizeMol(rwmol);
+        RDKit::MolOps::removeStereochemistry(rwmol);
+    } catch (const std::exception&) {
+        throw std::runtime_error(
+            "Cannot sanitize molecule - unusual bonding or valence");
+    }
+
+    return RDKit::MolToSmiles(rwmol);
 }
 
 }  // namespace xyzedit

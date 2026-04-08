@@ -119,10 +119,12 @@ Options:
 | `:dh [i...]` | Remove hydrogen |
 | `:del [i...] \| *` | Delete atoms (`:del *` deletes all) |
 | `:atom sym [i]` | Generate saturated atom as fragment, or merge at atom i |
-| `:f name\|help\|clear` | Load/list/clear XYZ fragment |
+| `:f name\|path\|help\|clear` | Load fragment from library name or XYZ file path |
 | `:inv [i]` | Invert stereocenter |
 | `:smi SMILES` | Load SMILES fragment |
+| `:smi` | Output current molecule as SMILES to stdout (requires RDKit) |
 | `:h [i]` | Set hot atom / cycle expendable H |
+| `:hh [i]` | Set hot atom / cycle expendable heavy (non-H) terminal atom |
 | `:m i` | Merge fragment at atom |
 | `:o [all] [gfn2] [c=N] [m=N] [l=loose]` | Geometry optimization (see below) |
 | `:err` | Show last full error message (GUI) |
@@ -133,10 +135,11 @@ Options:
 
 ## Fragment workflow
 
-1. Type SMILES (*e.g.* `:smi c1ccccc1`) or element (`:smi C` or `:atom Mn`), press Enter
+1. Type SMILES (*e.g.* `:smi c1ccccc1`), element (`:atom Mn`), or load an XYZ fragment (`:f` lists available fragments) or from file (`:f /path/to/file.xyz`)
 2. Click atom (or `:h idx`) in fragment viewer to select as hot atom (gold ring) — click again (or `:h`) to cycle expendable H (red ring)
-3. Click target atom in main viewport — fragment merges, expendable H removed
-4. Optionally pre-optimise merged selection with `:o` (see below)
+3. For non-H terminal removal (*e.g.* Br, Cl leaving groups), click again to cycle the expendable atom (red ring) or use `:hh` to cycle heavy expendable, or `:hh idx` for direct hot atom selection with heavy atom as expendable.
+4. Click target atom in main viewport — fragment merges, expendable atom removed, new atoms highlighted
+5. Optionally pre-optimise merged selection with `:o` (see below)
 
 Pre-built fragments in `data/fragments/`: CH3, OH, NH2, phenyl, benzene, cyclohexane, COOH, CF3, CN, CHO, SH, PH3, NO2, vinyl, ethylene, acetyl, isopropyl.
 

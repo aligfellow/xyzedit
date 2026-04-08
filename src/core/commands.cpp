@@ -175,7 +175,7 @@ Command parse_command(const std::string& input) {
     // --- Fragments ---
     } else if (verb == "smi") {
         cmd.type = CmdType::SMILES;
-        if (cmd.args.empty()) cmd.error = "Usage: :smi <SMILES>";
+        // No args = output current mol as SMILES; with args = load fragment from SMILES
 
     } else if (verb == "h" || verb == "hot") {
         cmd.type = CmdType::HOT;

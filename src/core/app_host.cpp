@@ -720,6 +720,16 @@ void AppHost::cmd_smiles(const Command& cmd) {
     (void)cmd;
     set_warning("No RDKit - :smi unavailable. Use XYZ fragments.");
 #else
+    if (cmd.args.empty()) {
+        // No args: convert current molecule to SMILES
+        if (mol.empty()) { set_warning("No molecule loaded"); return; }
+        try {
+            std::string smi = mol_to_smiles(mol);
+            std::printf("Current structure SMILES: %s\n", smi.c_str());
+            set_status(smi);
+        } catch (const std::exception& e) { set_warning(e.what()); }
+        return;
+    }
     std::string smi;
     for (auto& a : cmd.args) smi += a;
     try {
