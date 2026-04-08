@@ -34,11 +34,7 @@ CommandBar::CommandBar(int x, int y, int w, int h) : Fl_Group(x, y, w, h) {
     box(FL_FLAT_BOX);
     color(theme::fl_rgb(theme::BG_STATUSBAR));
 
-    int input_w = 300;
-    int info_w = 200;
-    int status_w = w - input_w - info_w;
-
-    status_ = new Fl_Box(x, y, status_w, h, "");
+    status_ = new Fl_Box(x, y, w, h, "");
     status_->box(FL_FLAT_BOX);
     status_->color(theme::fl_rgb(theme::BG_STATUSBAR));
     status_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
@@ -46,7 +42,7 @@ CommandBar::CommandBar(int x, int y, int w, int h) : Fl_Group(x, y, w, h) {
     status_->labelsize(16);
     status_->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
-    auto* ci = new CmdInput(x, y, input_w, h);
+    auto* ci = new CmdInput(x, y, w, h);
     ci->bar = this;
     input_ = ci;
     input_->box(FL_FLAT_BOX);
@@ -59,9 +55,9 @@ CommandBar::CommandBar(int x, int y, int w, int h) : Fl_Group(x, y, w, h) {
     input_->callback(input_cb, this);
     input_->hide();
 
+    int info_w = 200;
     info_ = new Fl_Box(x + w - info_w, y, info_w, h, "");
-    info_->box(FL_FLAT_BOX);
-    info_->color(theme::fl_rgb(theme::BG_STATUSBAR));
+    info_->box(FL_NO_BOX);
     info_->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
     info_->labelfont(FL_COURIER);
     info_->labelsize(16);
@@ -209,6 +205,14 @@ int CommandBar::handle(int event) {
         if (key != FL_Tab) tab_idx_ = -1;
     }
     return Fl_Group::handle(event);
+}
+
+void CommandBar::resize(int X, int Y, int W, int H) {
+    Fl_Group::resize(X, Y, W, H);
+    int info_w = 200;
+    status_->resize(X, Y, W, H);
+    input_->resize(X, Y, W, H);
+    info_->resize(X + W - info_w, Y, info_w, H);
 }
 
 void CommandBar::input_cb(Fl_Widget*, void* data) {

@@ -42,6 +42,7 @@ public:
     void set_fragments_dir(const std::string& dir) { fragments_dir_ = dir; }
 
     int handle(int event) override;
+    void resize(int x, int y, int w, int h) override;
 
 private:
     Fl_Box* status_;
