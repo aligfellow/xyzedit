@@ -29,6 +29,11 @@ void ViewState::reset(const Molecule& mol, int viewport_w, int viewport_h) {
     }
 }
 
+void ViewState::update_center(const Molecule& mol) {
+    if (!mol.empty())
+        mol.centroid(center_x, center_y, center_z);
+}
+
 int ViewState::pick_atom(const Molecule& mol, double screen_cx, double screen_cy,
                          int mx, int my) const {
     int best = -1;

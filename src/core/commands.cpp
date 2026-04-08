@@ -183,6 +183,10 @@ Command parse_command(const std::string& input) {
         if (cmd.args.size() == 1 && !is_int(cmd.args[0])) cmd.error = "Index must be integer";
         if (cmd.args.size() > 1) cmd.error = "Usage: :h [i]";
 
+    } else if (verb == "hh") {
+        cmd.type = CmdType::HOT_DEL;
+        if (!cmd.args.empty()) cmd.error = "Usage: :hh (cycles expendable through heavy terminal neighbors)";
+
     } else if (verb == "m" || verb == "merge") {
         cmd.type = CmdType::MERGE;
         if (cmd.args.size() > 1) cmd.error = "Usage: :m [i]";

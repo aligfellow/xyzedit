@@ -78,9 +78,11 @@ void FragPanel::draw() {
     } else if (host_->hot_atom && *host_->hot_atom < host_->fragment.size()) {
         char buf[64];
         if (host_->expendable_h)
-            snprintf(buf, sizeof(buf), "%s%d hot  H%d removed",
+            snprintf(buf, sizeof(buf), "%s%d hot  %s%d removed",
                      host_->fragment.atoms[*host_->hot_atom].symbol.c_str(),
-                     *host_->hot_atom, *host_->expendable_h);
+                     *host_->hot_atom,
+                     host_->fragment.atoms[*host_->expendable_h].symbol.c_str(),
+                     *host_->expendable_h);
         else
             snprintf(buf, sizeof(buf), "%s%d hot",
                      host_->fragment.atoms[*host_->hot_atom].symbol.c_str(), *host_->hot_atom);

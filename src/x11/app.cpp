@@ -712,7 +712,8 @@ void X11App::handle_motion(XMotionEvent& ev) {
 
 void X11App::set_status(const std::string& s) { status_text_ = s; is_warning_ = false; }
 void X11App::set_warning(const std::string& s) { status_text_ = s; is_warning_ = true; }
-void X11App::redraw() {}  // no-op: X11 draws at end of event loop
+ViewState& X11App::get_view() { return view_; }
+void X11App::do_redraw() {}  // no-op: X11 draws at end of event loop
 void X11App::set_selection(const std::vector<int>& sel) { selection_ = sel; }
 std::vector<int> X11App::get_selection() { return selection_; }
 void X11App::clear_selection() { selection_.clear(); }

@@ -24,6 +24,9 @@ struct ViewState {
     // Reset view to fit a molecule in a viewport of given pixel size.
     void reset(const Molecule& mol, int viewport_w, int viewport_h);
 
+    // Recompute rotation center from current molecule without resetting rotation/zoom/pan.
+    void update_center(const Molecule& mol);
+
     // Pick the frontmost atom at screen position (mx, my).
     // screen_cx/cy is the viewport center in screen coords.
     // Returns -1 if no atom hit.

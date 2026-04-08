@@ -8,6 +8,7 @@
 #include "core/history.h"
 #include "core/molecule.h"
 #include "core/opt_state.h"
+#include "core/view_state.h"
 
 namespace xyzedit {
 
@@ -41,7 +42,7 @@ public:
     // --- UI methods (override per frontend) ---
     virtual void set_status(const std::string& s) = 0;
     virtual void set_warning(const std::string& s) = 0;
-    virtual void redraw() = 0;
+    void redraw();  // updates rotation center, then calls do_redraw()
     virtual void update_title() = 0;
     virtual void set_selection(const std::vector<int>& sel) = 0;
     virtual std::vector<int> get_selection() = 0;
@@ -52,6 +53,8 @@ public:
     virtual bool confirm_overwrite_multiframe() { return false; }  // FLTK shows dialog
     virtual void start_optimization(bool all, XtbMethod method, int charge, int mult,
                                      const std::string& level) = 0;
+    virtual ViewState& get_view() = 0;     // access frontend's view state
+    virtual void do_redraw() = 0;          // frontend-specific redraw
     virtual void on_fragment_loaded() {}   // new fragment data — reset viewport
     virtual void on_fragment_changed() {}  // hot atom changed — update selection display
     virtual void on_frame_changed() {}     // frame navigation — reset view
@@ -70,6 +73,8 @@ public:
     void auto_pick_expendable_h();
     void pick_frag_hot_atom(int clicked);  // handle click on fragment atom
     void cycle_expendable_h();             // cycle to next expendable H
+    void cycle_expendable_any();           // cycle through all terminal neighbors
+    void cycle_expendable_heavy();         // cycle through non-H terminal neighbors
     void handle_opt_tick();  // check preview + finish, update status
 
     // Format geometry info string for a selection (consistent everywhere)
@@ -105,6 +110,7 @@ private:
     void cmd_del_h(const Command& cmd);
     void cmd_change(const Command& cmd);
     void cmd_hot(const Command& cmd);
+    void cmd_hot_del(const Command& cmd);
     void cmd_merge(const Command& cmd);
     void cmd_smiles(const Command& cmd);
     void cmd_frag(const Command& cmd);

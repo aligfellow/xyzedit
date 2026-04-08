@@ -23,7 +23,8 @@ public:
     // AppHost UI overrides
     void set_status(const std::string& s) override;
     void set_warning(const std::string& s) override;
-    void redraw() override;
+    ViewState& get_view() override;
+    void do_redraw() override;
     void update_title() override;
     void set_selection(const std::vector<int>& sel) override;
     std::vector<int> get_selection() override;

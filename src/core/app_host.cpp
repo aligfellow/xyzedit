@@ -21,6 +21,11 @@ namespace xyzedit {
 
 // --- Shared utility methods ---
 
+void AppHost::redraw() {
+    get_view().update_center(mol);
+    do_redraw();
+}
+
 void AppHost::push_undo() { history.push(mol); }
 
 void AppHost::do_undo() {
@@ -148,13 +153,13 @@ void AppHost::save_file(const std::string& path) {
 void AppHost::pick_frag_hot_atom(int clicked) {
     if (fragment.empty() || clicked < 0 || clicked >= fragment.size()) return;
 
-    if (fragment.atoms[clicked].Z == 1 && fragment.adj[clicked].size() == 1) {
-        // Clicked terminal H: set parent as hot, this H as expendable
+    if (fragment.adj[clicked].size() == 1) {
+        // Clicked terminal atom: set its parent as hot, this atom as expendable
         hot_atom = fragment.adj[clicked][0];
         expendable_h = clicked;
     } else if (hot_atom && clicked == *hot_atom) {
-        // Same hot atom: cycle expendable H
-        cycle_expendable_h();
+        // Same hot atom: cycle through all terminals (H first, then heavy)
+        cycle_expendable_any();
     } else {
         // New hot atom
         hot_atom = clicked;
@@ -173,6 +178,36 @@ void AppHost::cycle_expendable_h() {
     for (int i = 0; i < static_cast<int>(term_h.size()); ++i)
         if (expendable_h && term_h[i] == *expendable_h) { cur = i; break; }
     expendable_h = term_h[(cur + 1) % term_h.size()];
+}
+
+void AppHost::cycle_expendable_any() {
+    if (!hot_atom || *hot_atom >= fragment.size()) return;
+    // Collect terminals: H atoms first, then heavy atoms
+    std::vector<int> terminals;
+    for (int nb : fragment.adj[*hot_atom])
+        if (fragment.adj[nb].size() == 1 && fragment.atoms[nb].Z == 1)
+            terminals.push_back(nb);
+    for (int nb : fragment.adj[*hot_atom])
+        if (fragment.adj[nb].size() == 1 && fragment.atoms[nb].Z != 1)
+            terminals.push_back(nb);
+    if (terminals.empty()) return;
+    int cur = -1;
+    for (int i = 0; i < static_cast<int>(terminals.size()); ++i)
+        if (expendable_h && terminals[i] == *expendable_h) { cur = i; break; }
+    expendable_h = terminals[(cur + 1) % terminals.size()];
+}
+
+void AppHost::cycle_expendable_heavy() {
+    if (!hot_atom || *hot_atom >= fragment.size()) return;
+    std::vector<int> terminals;
+    for (int nb : fragment.adj[*hot_atom])
+        if (fragment.adj[nb].size() == 1 && fragment.atoms[nb].Z != 1)
+            terminals.push_back(nb);
+    if (terminals.empty()) return;
+    int cur = -1;
+    for (int i = 0; i < static_cast<int>(terminals.size()); ++i)
+        if (expendable_h && terminals[i] == *expendable_h) { cur = i; break; }
+    expendable_h = terminals[(cur + 1) % terminals.size()];
 }
 
 void AppHost::handle_opt_tick() {
@@ -366,6 +401,7 @@ void AppHost::execute_command(const std::string& cmd_str) {
         case CmdType::DEL_H:   cmd_del_h(cmd); break;
         case CmdType::CHANGE:  cmd_change(cmd); break;
         case CmdType::HOT:     cmd_hot(cmd); break;
+        case CmdType::HOT_DEL: cmd_hot_del(cmd); break;
         case CmdType::MERGE:   cmd_merge(cmd); break;
         case CmdType::SMILES:  cmd_smiles(cmd); break;
         case CmdType::FRAG:    cmd_frag(cmd); break;
@@ -375,7 +411,7 @@ void AppHost::execute_command(const std::string& cmd_str) {
         case CmdType::PREV:    cmd_prev(cmd); break;
         case CmdType::OPT:     cmd_opt(cmd); break;
         case CmdType::HELP:
-            set_status(":d :a :t :b :s :swap :ah :dh :del :atom :smi :f :h :m :inv :o :err :w :e :n :p :q");
+            set_status(":d :a :t :b :s :swap :ah :dh :del :atom :smi :f :h :hh :m :inv :o :err :w :e :n :p :q");
             break;
         default:
             set_warning("Not implemented");
@@ -608,10 +644,30 @@ void AppHost::cmd_hot(const Command& cmd) {
     on_fragment_changed();
     char buf[80];
     if (expendable_h)
-        snprintf(buf, sizeof(buf), "Hot: %s%d, removes H%d - :h to cycle, :m to merge",
-                 fragment.atoms[*hot_atom].symbol.c_str(), *hot_atom, *expendable_h);
+        snprintf(buf, sizeof(buf), "Hot: %s%d, removes %s%d - :h to cycle, :m to merge",
+                 fragment.atoms[*hot_atom].symbol.c_str(), *hot_atom,
+                 fragment.atoms[*expendable_h].symbol.c_str(), *expendable_h);
     else
         snprintf(buf, sizeof(buf), "Hot: %s%d - :m to merge",
+                 fragment.atoms[*hot_atom].symbol.c_str(), *hot_atom);
+    set_status(buf);
+}
+
+void AppHost::cmd_hot_del(const Command& cmd) {
+    (void)cmd;
+    if (fragment.empty()) { set_warning("No fragment loaded"); return; }
+    if (!hot_atom || *hot_atom >= fragment.size()) { set_warning("No hot atom set"); return; }
+    cycle_expendable_heavy();
+    merge_pending = true;
+    clear_selection();
+    on_fragment_changed();
+    char buf[80];
+    if (expendable_h)
+        snprintf(buf, sizeof(buf), "Hot: %s%d, removes %s%d - :hh to cycle, :m to merge",
+                 fragment.atoms[*hot_atom].symbol.c_str(), *hot_atom,
+                 fragment.atoms[*expendable_h].symbol.c_str(), *expendable_h);
+    else
+        snprintf(buf, sizeof(buf), "Hot: %s%d - no terminal neighbors",
                  fragment.atoms[*hot_atom].symbol.c_str(), *hot_atom);
     set_status(buf);
 }

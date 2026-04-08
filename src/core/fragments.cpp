@@ -107,11 +107,10 @@ MergeResult merge_fragment(Molecule& main, const Molecule& fragment,
     Molecule frag = fragment;
     Vec3 hot_pos{frag.atoms[hot_idx].x, frag.atoms[hot_idx].y, frag.atoms[hot_idx].z};
 
-    // Use the user-selected expendable H for alignment (if valid),
+    // Use the user-selected expendable atom for alignment (if valid terminal),
     // otherwise fall back to the first terminal H.
     int align_H = -1;
     if (expendable_h >= 0 && expendable_h < frag.size() &&
-        frag.atoms[expendable_h].Z == 1 &&
         frag.adj[expendable_h].size() == 1) {
         align_H = expendable_h;
     } else {
@@ -205,16 +204,16 @@ MergeResult merge_fragment(Molecule& main, const Molecule& fragment,
         main.add_bond(hot_in_main, nb);
     }
 
-    // --- Step 4: Remove one H from hot atom ---
+    // --- Step 4: Remove expendable atom from hot atom ---
     // If user specified expendable_h, use that (mapped to new index).
     // Otherwise pick the H closest to parent.
     int h_to_remove = -1;
     if (expendable_h >= 0) {
         // Map fragment-local expendable_h index to main mol index
         h_to_remove = first_new + expendable_h;
-        // Verify it's a valid terminal H on hot atom
+        // Verify it's a valid terminal atom bonded to hot atom
         if (h_to_remove >= main.size() ||
-            main.atoms[h_to_remove].Z != 1 ||
+            main.adj[h_to_remove].size() != 1 ||
             !main.has_bond(hot_in_main, h_to_remove)) {
             h_to_remove = -1;  // fall back to auto
         }

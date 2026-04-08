@@ -172,7 +172,8 @@ int App::run() {
 
 void App::set_status(const std::string& s) { cmdbar_->set_status(s); }
 void App::set_warning(const std::string& s) { cmdbar_->set_warning(s); }
-void App::redraw() { viewport_->redraw(); }
+ViewState& App::get_view() { return viewport_->view; }
+void App::do_redraw() { viewport_->redraw(); }
 
 void App::update_title() {
     std::string title = "xyzedit";
