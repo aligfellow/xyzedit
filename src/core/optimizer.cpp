@@ -81,23 +81,23 @@ static std::string persist_error_log(const fs::path& src_log, const std::string&
 static bool apply_xyz_coords(const fs::path& path, Molecule& mol, std::string& err) {
     std::ifstream in(path);
     if (!in.is_open()) {
-        err = "Cannot open xTB output: " + path.string();
+        err = "Cannot open optimization output: " + path.string();
         return false;
     }
 
     std::string line;
     if (!std::getline(in, line)) {
-        err = "xTB output is empty";
+        err = "Optimization output is empty";
         return false;
     }
 
     int natoms = 0;
     try { natoms = std::stoi(line); } catch (...) {
-        err = "Invalid atom count in xTB output";
+        err = "Invalid atom count in optimization output";
         return false;
     }
     if (natoms != mol.size()) {
-        err = "xTB output atom count mismatch";
+        err = "Optimization output atom count mismatch";
         return false;
     }
 
@@ -106,14 +106,14 @@ static bool apply_xyz_coords(const fs::path& path, Molecule& mol, std::string& e
 
     for (int i = 0; i < natoms; ++i) {
         if (!std::getline(in, line)) {
-            err = "Unexpected end of xTB output";
+            err = "Unexpected end of optimization output";
             return false;
         }
         std::istringstream iss(line);
         std::string sym;
         double x, y, z;
         if (!(iss >> sym >> x >> y >> z)) {
-            err = "Invalid xTB coordinate line";
+            err = "Invalid optimization coordinate line";
             return false;
         }
         int Z = element_number(sym);
@@ -142,7 +142,7 @@ static int parse_iter_from_comment(const std::string& comment) {
     return iter;
 }
 
-// Parse the most recent coordinate block from xtb log:
+// Parse the most recent coordinate block from the optimizer log:
 //   <natoms>
 //   <comment/energy line>
 //   <natoms xyz lines>
@@ -256,41 +256,11 @@ std::vector<int> expand_scope(const Molecule& mol, const std::vector<int>& seeds
     return out;
 }
 
-static std::string compact_index_list_1based(const std::vector<int>& zero_based) {
-    if (zero_based.empty()) return "";
-    std::vector<int> idx = zero_based;
-    std::sort(idx.begin(), idx.end());
-    idx.erase(std::unique(idx.begin(), idx.end()), idx.end());
-
-    std::ostringstream oss;
-    int start = idx[0] + 1;
-    int prev = idx[0] + 1;
-    auto flush_range = [&](int a, int b, bool first) {
-        if (!first) oss << ",";
-        if (a == b) oss << a;
-        else oss << a << "-" << b;
-    };
-
-    bool first = true;
-    for (size_t i = 1; i < idx.size(); ++i) {
-        int cur = idx[i] + 1;
-        if (cur == prev + 1) {
-            prev = cur;
-            continue;
-        }
-        flush_range(start, prev, first);
-        first = false;
-        start = prev = cur;
-    }
-    flush_range(start, prev, first);
-    return oss.str();
-}
-
 const char* xtb_method_name(XtbMethod method) {
     switch (method) {
         case XtbMethod::GFN2: return "GFN2-xTB";
         case XtbMethod::GFNFF:
-        default: return "GFN-FF";
+        default: return "GFN1-xTB";
     }
 }
 
@@ -298,16 +268,38 @@ OptimizeResult optimize_geometry(const Molecule& input, const OptimizeOptions& o
     return optimize_with_xtb(input, options);
 }
 
-// Resolve xtb binary: compile-time path first, then PATH lookup.
-static std::string resolve_xtb_binary() {
-#ifdef XTB_BINARY_PATH
-    // Compile-time detected path
-    std::string compiled_path = XTB_BINARY_PATH;
-    if (fs::exists(compiled_path)) return compiled_path;
-#endif
-    // Fall back to PATH
-    if (std::system("command -v xtb >/dev/null 2>&1") == 0) return "xtb";
+static std::string resolve_python_binary() {
+    if (const char* env_python = std::getenv("XYZEDIT_PYTHON_EXECUTABLE")) {
+        if (*env_python) return env_python;
+    }
+    if (std::system("command -v python3 >/dev/null 2>&1") == 0) return "python3";
+    if (std::system("command -v python >/dev/null 2>&1") == 0) return "python";
     return "";
+}
+
+static std::string resolve_tblite_driver() {
+    if (const char* env_driver = std::getenv("XYZEDIT_TBLITE_DRIVER")) {
+        if (*env_driver) return env_driver;
+    }
+#ifdef XYZEDIT_TBLITE_DRIVER_PATH
+    std::string bundled_driver = XYZEDIT_TBLITE_DRIVER_PATH;
+    if (fs::exists(bundled_driver)) return bundled_driver;
+#endif
+    return "";
+}
+
+static std::string tblite_method_arg(XtbMethod method) {
+    switch (method) {
+        case XtbMethod::GFN2: return "gfn2";
+        case XtbMethod::GFNFF:
+        default: return "gfn1";
+    }
+}
+
+static bool looks_like_missing_tblite_dependency(const std::string& text) {
+    return text.find("Missing Python dependency") != std::string::npos ||
+           text.find("No module named 'tblite'") != std::string::npos ||
+           text.find("No module named 'ase'") != std::string::npos;
 }
 
 OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& options) {
@@ -319,10 +311,15 @@ OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& o
         return out;
     }
 
-    // Resolve xTB binary
-    std::string xtb_bin = resolve_xtb_binary();
-    if (xtb_bin.empty()) {
-        out.msg = "xTB not found (install via conda or add to PATH)";
+    std::string python_bin = resolve_python_binary();
+    if (python_bin.empty()) {
+        out.msg = "Python not found (install python3 or set XYZEDIT_PYTHON_EXECUTABLE)";
+        return out;
+    }
+
+    std::string driver = resolve_tblite_driver();
+    if (driver.empty()) {
+        out.msg = "tblite optimizer driver not found";
         return out;
     }
 
@@ -348,7 +345,7 @@ OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& o
 
     // Build temp workspace
     fs::path work = fs::temp_directory_path() /
-                    ("xyzedit_xtb_" + std::to_string(std::rand()) +
+                    ("xyzedit_tblite_" + std::to_string(std::rand()) +
                      "_" + std::to_string(std::time(nullptr)));
     std::error_code ec;
     fs::create_directories(work, ec);
@@ -358,9 +355,8 @@ OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& o
     }
 
     fs::path in_xyz = work / "coord.xyz";
-    fs::path out_xyz = work / "xtbopt.xyz";
-    fs::path log_path = work / "xtb.log";
-    fs::path inp_path = work / "xtb.inp";
+    fs::path out_xyz = work / "tbliteopt.xyz";
+    fs::path log_path = work / "tblite.log";
 
     try {
         write_xyz(input, in_xyz.string());
@@ -370,49 +366,23 @@ OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& o
         return out;
     }
 
-    // Write xTB input file (always: $opt engine; optionally: $fix constraints)
-    {
-        std::ofstream inp(inp_path);
-        if (!inp.is_open()) {
-            fs::remove_all(work, ec);
-            out.msg = "Failed to write xTB input file";
-            return out;
-        }
-        inp << "$opt\n";
-        inp << "  engine=fire\n";
-        inp << "$end\n";
-
-        bool has_constraints = !options.optimize_all && !fixed.empty();
-        if (has_constraints) {
-            inp << "$constrain\n";
-            inp << "  atoms: " << compact_index_list_1based(fixed) << "\n";
-            inp << "  force constant=5.0\n";
-            inp << "$end\n";
-        }
-    }
-
-    // Build xTB command: xtb --input xtb.inp coord.xyz --opt <level> ...
     std::string cmd = "cd " + shell_quote(work.string()) + " && " +
-                      shell_quote(xtb_bin) +
-                      " --input " + shell_quote(inp_path.filename().string()) +
-                      " " + shell_quote(in_xyz.filename().string()) +
-                      " --opt " + options.opt_level;
+                      shell_quote(python_bin) + " " +
+                      shell_quote(driver) +
+                      " --input " + shell_quote(in_xyz.filename().string()) +
+                      " --output " + shell_quote(out_xyz.filename().string()) +
+                      " --method " + tblite_method_arg(options.method) +
+                      " --charge " + std::to_string(options.charge) +
+                      " --multiplicity " + std::to_string(options.multiplicity) +
+                      " --level " + shell_quote(options.opt_level);
 
-    // Method flag
-    switch (options.method) {
-        case XtbMethod::GFN2:  cmd += " --gfn 2"; break;
-        case XtbMethod::GFNFF:
-        default:               cmd += " --gfnff"; break;
-    }
-
-    // Charge
-    if (options.charge != 0) {
-        cmd += " --chrg " + std::to_string(options.charge);
-    }
-
-    // Multiplicity: xtb uses --uhf = (mult - 1)
-    if (options.multiplicity > 1) {
-        cmd += " --uhf " + std::to_string(options.multiplicity - 1);
+    if (!options.optimize_all && !fixed.empty()) {
+        std::string fixed_csv;
+        for (size_t i = 0; i < fixed.size(); ++i) {
+            if (i) fixed_csv += ",";
+            fixed_csv += std::to_string(fixed[i]);
+        }
+        cmd += " --fixed " + shell_quote(fixed_csv);
     }
 
     cmd += " > " + shell_quote(log_path.filename().string()) + " 2>&1";
@@ -481,9 +451,11 @@ OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& o
     if (rc != 0) {
         std::string tail = tail_file(log_path, 20);
         std::string full = read_file(log_path);
-        std::string persisted = persist_error_log(log_path, "xtb_last_error.log");
+        std::string persisted = persist_error_log(log_path, "tblite_last_error.log");
         fs::remove_all(work, ec);
-        out.msg = "xTB optimization failed";
+        out.msg = looks_like_missing_tblite_dependency(full)
+                      ? "tblite optimization dependencies missing"
+                      : "tblite optimization failed";
         out.detail_path = persisted;
         if (!persisted.empty()) out.msg += " (log: " + persisted + ")";
         out.detail = full.empty() ? tail : full;

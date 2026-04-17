@@ -26,7 +26,7 @@ git clone <repo> && cd xyzedit
 - Bond detection using xyzgraph-style VDW thresholds with geometric cleanup
 - Fragment library: merge pre-built XYZ or SMILES-generated fragments
 - Geometric hydrogen placement for any coordination number (tetrahedral through octahedral+)
-- Rough optimization via xTB (`:o` for GFN-FF, `:o gfn2` for GFN2-xTB, with charge/mult support)
+- Rough optimization via `tblite` (`:o` for default GFN1-xTB, `:o gfn2` for GFN2-xTB, with charge/mult support)
 - Stereocenter inversion (`:inv`)
 - Element swap (`:swap`), atom addition (`:atom`), deletion (`:del`)
 - Undo/redo (Ctrl+Z/Y), dark/light themes (`-d`/`-l`)
@@ -44,7 +44,7 @@ conda activate xyzedit-build
 make clean && make
 ```
 
-The conda env provides xTB, RDKit (C++ headers + libs) and Boost headers. Everything else uses system tools (g++, cmake, X11).
+The conda env provides Python, ASE, `tblite` (Python API), RDKit (C++ headers + libs) and Boost headers. Everything else uses system tools (g++, cmake, X11).
 
 ### Without conda (no SMILES and FLTK may break)
 
@@ -61,17 +61,16 @@ Requires only a C++17 compiler, cmake, and X11 dev headers. Builds everything ex
 ./xyzedit-gui   — FLTK GUI version (built automatically if FLTK is found)
 ```
 
-### xTB for geometry optimization
+### `tblite` for geometry optimization
 
-The `:o` command uses the [xTB](https://github.com/grimme-lab/xtb) binary for rough geometry optimization. Install via conda (included in `environment.yml`) or system package manager:
+The `:o` command uses the [tblite](https://tblite.readthedocs.io/en/latest/) Python package through a bundled helper script and ASE's FIRE optimizer. Install via conda (included in `environment.yml`) or add the Python dependencies manually:
 
 ```bash
 # Already in the conda build env, or:
-conda install -c conda-forge xtb
+conda install -c conda-forge python ase tblite-python
 ```
 
-xTB is detected at build time from the conda env and the path is compiled in. If not found at build time, it falls back to PATH lookup at runtime. 
-- if using a precompiled binary, ensure that xTB is available on PATH
+At runtime `xyzedit` looks for `python3`/`python`, then runs the bundled `scripts/tblite_opt.py` driver. If you're using a precompiled binary, make sure the active Python environment can import both `ase` and `tblite`.
 
 ## Usage
 
@@ -145,32 +144,32 @@ Pre-built fragments in `data/fragments/`: CH3, OH, NH2, phenyl, benzene, cyclohe
 
 ## Geometry optimization (`:o`)
 
-Runs [xTB](https://github.com/grimme-lab/xtb) geometry optimization using the FIRE engine. Requires xTB >= 6.6 (included in the conda build env).
+Runs [tblite](https://tblite.readthedocs.io/en/latest/) geometry optimization through ASE's FIRE engine. The default `:o` path uses GFN1-xTB, and `:o gfn2` switches to GFN2-xTB.
 
-**Syntax:** `:o [all] [gfn2|gfnff] [c=N] [m=N] [l=LEVEL]`
+**Syntax:** `:o [all] [gfn2] [c=N] [m=N] [l=LEVEL]`
 
 | Argument | Description | Default |
 |----------|-------------|---------|
 | `all` | Optimize all atoms (full optimization) | partial (selection only) |
-| `gfn2` | Use GFN2-xTB method (slower, more accurate) | `gfnff` |
+| `gfn2` | Use GFN2-xTB method (slower, more accurate) | GFN1-xTB |
 | `c=N` | Charge | 0 |
 | `m=N` | Spin multiplicity | 1 |
 | `l=LEVEL` | Convergence level | `loose` |
 
-**Convergence levels:** `crude`, `sloppy`, `loose`, `lax`, `normal`, `tight`, `vtight`, `extreme` (xTB flags)
+**Convergence levels:** `crude`, `sloppy`, `loose`, `lax`, `normal`, `tight`, `vtight`, `extreme` (mapped onto FIRE force thresholds and step limits in the bundled `tblite` driver)
 
 **Partial vs full optimization:**
-- With atoms selected (`:s` or click): the selected atoms are optimized. All other atoms are constrained (`$constrain` with force constant 5.0), so neighboring atoms are essentially fixed but may still shift slightly. The status bar shows e.g. `GFN-FF (8/45 atoms)`.
+- With atoms selected (`:s` or click): the selected atoms are optimized. All other atoms are frozen via ASE constraints, so neighboring atoms remain fixed. The status bar shows e.g. `GFN1-xTB (8/45 atoms)`.
 - Without selection: full optimization of all atoms.
 - After a fragment merge (`:m`), the new atoms are auto-selected — run `:o` to relax the join region.
 
 **Examples:**
 ```
-:o                   GFN-FF, loose, partial (selection)
-:o all               GFN-FF, loose, full molecule
+:o                   GFN1-xTB, loose, partial (selection)
+:o all               GFN1-xTB, loose, full molecule
 :o gfn2              GFN2-xTB, loose, partial
 :o gfn2 l=tight      GFN2-xTB, tight convergence
-:o all c=1 m=2       GFN-FF, charge +1, doublet, full
+:o all c=1 m=2       GFN1-xTB, charge +1, doublet, full
 ```
 
 Press **Esc** to cancel a running optimization (geometry is restored).
