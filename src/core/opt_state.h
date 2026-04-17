@@ -12,7 +12,7 @@
 
 namespace xyzedit {
 
-// Async xTB optimization state machine.
+// Async geometry-optimization state machine.
 // Owns the worker thread, mutexes, and result buffers.
 struct OptState {
     std::thread thread;
