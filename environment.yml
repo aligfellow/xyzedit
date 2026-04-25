@@ -9,3 +9,5 @@ dependencies:
   - conda-forge::ase
   - conda-forge::tblite-python
   - conda-forge::fltk==1.3.10
+  - pip:
+    - gfnff[ase]

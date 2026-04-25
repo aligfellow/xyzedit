@@ -260,7 +260,7 @@ const char* xtb_method_name(XtbMethod method) {
     switch (method) {
         case XtbMethod::GFN2: return "GFN2-xTB";
         case XtbMethod::GFNFF:
-        default: return "GFN1-xTB";
+        default: return "GFN-FF";
     }
 }
 
@@ -291,14 +291,25 @@ static std::string resolve_tblite_driver() {
 static std::string tblite_method_arg(XtbMethod method) {
     switch (method) {
         case XtbMethod::GFN2: return "gfn2";
-        case XtbMethod::GFNFF:
         default: return "gfn1";
     }
 }
 
-static bool looks_like_missing_tblite_dependency(const std::string& text) {
+static std::string resolve_gfnff_driver() {
+    if (const char* env_driver = std::getenv("XYZEDIT_GFNFF_DRIVER")) {
+        if (*env_driver) return env_driver;
+    }
+#ifdef XYZEDIT_GFNFF_DRIVER_PATH
+    std::string bundled_driver = XYZEDIT_GFNFF_DRIVER_PATH;
+    if (fs::exists(bundled_driver)) return bundled_driver;
+#endif
+    return "";
+}
+
+static bool looks_like_missing_dependency(const std::string& text) {
     return text.find("Missing Python dependency") != std::string::npos ||
            text.find("No module named 'tblite'") != std::string::npos ||
+           text.find("No module named 'gfnff'") != std::string::npos ||
            text.find("No module named 'ase'") != std::string::npos;
 }
 
@@ -317,10 +328,20 @@ OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& o
         return out;
     }
 
-    std::string driver = resolve_tblite_driver();
-    if (driver.empty()) {
-        out.msg = "tblite optimizer driver not found";
-        return out;
+    bool use_gfnff = (options.method == XtbMethod::GFNFF);
+    std::string driver;
+    if (use_gfnff) {
+        driver = resolve_gfnff_driver();
+        if (driver.empty()) {
+            out.msg = "GFN-FF optimizer driver not found";
+            return out;
+        }
+    } else {
+        driver = resolve_tblite_driver();
+        if (driver.empty()) {
+            out.msg = "tblite optimizer driver not found";
+            return out;
+        }
     }
 
     // Decide active scope
@@ -371,10 +392,13 @@ OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& o
                       shell_quote(driver) +
                       " --input " + shell_quote(in_xyz.filename().string()) +
                       " --output " + shell_quote(out_xyz.filename().string()) +
-                      " --method " + tblite_method_arg(options.method) +
                       " --charge " + std::to_string(options.charge) +
-                      " --multiplicity " + std::to_string(options.multiplicity) +
                       " --level " + shell_quote(options.opt_level);
+
+    if (!use_gfnff) {
+        cmd += " --method " + tblite_method_arg(options.method) +
+               " --multiplicity " + std::to_string(options.multiplicity);
+    }
 
     if (!options.optimize_all && !fixed.empty()) {
         std::string fixed_csv;
@@ -451,11 +475,13 @@ OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& o
     if (rc != 0) {
         std::string tail = tail_file(log_path, 20);
         std::string full = read_file(log_path);
-        std::string persisted = persist_error_log(log_path, "tblite_last_error.log");
+        std::string persisted = persist_error_log(log_path, "optimizer_last_error.log");
         fs::remove_all(work, ec);
-        out.msg = looks_like_missing_tblite_dependency(full)
-                      ? "tblite optimization dependencies missing"
-                      : "tblite optimization failed";
+        out.msg = looks_like_missing_dependency(full)
+                      ? (use_gfnff ? "GFN-FF optimization dependencies missing"
+                                   : "tblite optimization dependencies missing")
+                      : (use_gfnff ? "GFN-FF optimization failed"
+                                   : "tblite optimization failed");
         out.detail_path = persisted;
         if (!persisted.empty()) out.msg += " (log: " + persisted + ")";
         out.detail = full.empty() ? tail : full;

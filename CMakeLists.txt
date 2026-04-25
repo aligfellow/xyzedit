@@ -59,7 +59,8 @@ endif()
 
 # --- Runtime assets for optimization backend ---
 target_compile_definitions(xyzedit_core PUBLIC
-    XYZEDIT_TBLITE_DRIVER_PATH="${CMAKE_SOURCE_DIR}/scripts/tblite_opt.py")
+    XYZEDIT_TBLITE_DRIVER_PATH="${CMAKE_SOURCE_DIR}/scripts/tblite_opt.py"
+    XYZEDIT_GFNFF_DRIVER_PATH="${CMAKE_SOURCE_DIR}/scripts/gfnff_opt.py")
 
 # --- xyzedit (pure X11, lightweight — only if X11 available) ---
 find_package(X11 QUIET)

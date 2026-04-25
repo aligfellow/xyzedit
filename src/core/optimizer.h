@@ -10,7 +10,7 @@
 namespace xyzedit {
 
 enum class XtbMethod {
-    GFNFF,   // internal default method slot, uses tblite GFN1-xTB
+    GFNFF,   // GFN-FF via standalone gfnff library (default)
     GFN2,    // GFN2-xTB (slower, more accurate)
 };
 
