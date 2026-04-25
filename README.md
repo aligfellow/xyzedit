@@ -21,6 +21,7 @@ git clone <repo> && cd xyzedit
 
 - Load, view, and edit XYZ molecular structure files
 - Multi-frame XYZ trajectory support (`:n`/`:p` to navigate)
+- Multi-file XYZ support (`:n`/`:p` to navigate)
 - Vim-style `:` command bar with history (Up/Down arrows)
 - Distance, angle, and torsion editing with `+`/`-` nudge keys
 - Bond detection using xyzgraph-style VDW thresholds with geometric cleanup
