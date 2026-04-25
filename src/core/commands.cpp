@@ -98,7 +98,7 @@ Command parse_command(const std::string& input) {
     } else if (verb == "n" || verb == "next") {
         cmd.type = CmdType::NEXT;
 
-    } else if (verb == "p" || verb == "prev") {
+    } else if (verb == "p" || verb == "prev" || verb == "N" || verb == "Next" || verb == "previous") {
         cmd.type = CmdType::PREV;
 
     // --- Geometry ---

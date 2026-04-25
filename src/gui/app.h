@@ -43,6 +43,11 @@ public:
     void handle_escape();
     bool handle_app_key(int key, const char* text, bool shift);
 
+    // Vim-style "@:" — press @, then : replays the last command.
+    bool consume_pending_at_repeat();
+    void clear_pending_at_repeat() { pending_at_repeat_ = false; }
+    void repeat_last_command();
+
 private:
     std::unique_ptr<Fl_Double_Window> window_;
     MolViewport* viewport_ = nullptr;
@@ -50,6 +55,8 @@ private:
     Fl_Group* tools_ = nullptr;
     Fl_Widget* help_box_ = nullptr;
     CommandBar* cmdbar_ = nullptr;
+
+    bool pending_at_repeat_ = false;
 
     void update_selection_info();
     std::vector<int> current_partial_scope() const;

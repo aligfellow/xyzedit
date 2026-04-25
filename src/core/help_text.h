@@ -44,7 +44,8 @@ inline constexpr HelpSection HELP_SECTIONS[] = {
         ":w [f] save",
         ":e f  open",
         ":q :q! :wq quit",
-        ":n :p  next/prev",
+        ":n :p|:N next/prev",
+        "@:  repeat last cmd",
         ":o [all] [gfn2]",
         "  [c=N] [m=N]",
         "  [l=tight|loose]",
@@ -138,7 +139,8 @@ inline const char* CLI_HELP =
     "  :o [all] [gfn2] [c=N] [m=N] [l=level]  Optimize\n"
     "  :err              Show last optimization error\n"
     "  :w [file]  :e file  Save / Open\n"
-    "  :n / :p           Next/prev frame\n"
+    "  :n / :p (:N)      Next/prev frame or file\n"
+    "  @:                Repeat last command\n"
     "  :q / :q! / :wq    Quit\n"
     "\n"
     "Keys:\n"

@@ -80,11 +80,17 @@ public:
             bool ctrl = (Fl::event_state() & FL_CTRL) != 0;
             bool shift = (Fl::event_state() & FL_SHIFT) != 0;
 
-            if (text && text[0] == ':') { app->activate_command(); return 1; }
+            if (text && text[0] == ':') {
+                if (app->consume_pending_at_repeat()) app->repeat_last_command();
+                else app->activate_command();
+                return 1;
+            }
             if (ctrl && key == 'z') { app->do_undo(); return 1; }
             if (ctrl && key == 'y') { app->do_redo(); return 1; }
-            if (key == FL_Escape) { app->handle_escape(); return 1; }
+            if (key == FL_Escape) { app->clear_pending_at_repeat(); app->handle_escape(); return 1; }
             if (!ctrl && app->handle_app_key(key, text, shift)) return 1;
+            // Any other unhandled key cancels a pending @-repeat.
+            app->clear_pending_at_repeat();
         }
         return Fl_Double_Window::handle(event);
     }
@@ -152,11 +158,16 @@ App::App(int argc, char** argv) {
     window_->size_range(600, 400);
     window_->end();
 
-    // Find file arg (skip flags)
+    // Collect all file args (skip flags)
     for (int i = 1; i < argc; ++i) {
-        if (argv[i][0] != '-') { open_file(argv[i]); break; }
+        if (argv[i][0] != '-') input_files.emplace_back(argv[i]);
     }
-    if (filepath.empty()) set_status("xyzedit - :e file to open, :help for commands");
+    if (!input_files.empty()) {
+        file_idx = 0;
+        open_file(input_files[0]);
+    } else {
+        set_status("xyzedit - :e file to open, :help for commands");
+    }
 }
 
 App::~App() {
@@ -195,11 +206,27 @@ void App::quit() { window_->hide(); }
 
 bool App::is_command_active() const { return cmdbar_->is_command_active(); }
 void App::activate_command() { cmdbar_->activate_command(); }
+bool App::consume_pending_at_repeat() {
+    if (!pending_at_repeat_) return false;
+    pending_at_repeat_ = false;
+    return true;
+}
+void App::repeat_last_command() {
+    std::string last = cmdbar_->last_command();
+    if (last.empty()) { set_warning("No previous command"); return; }
+    execute_command(last);
+}
 bool App::handle_app_key(int key, const char* text, bool shift) {
     if (opt.running) {
         set_warning("Optimization running - please wait");
         return true;
     }
+    if (text && text[0] == '@') {
+        pending_at_repeat_ = true;
+        set_status("@ - press : to repeat last command");
+        return true;
+    }
+    pending_at_repeat_ = false;
     if (key == 'n') { viewport_->view.show_numbers = !viewport_->view.show_numbers; viewport_->redraw(); frag_panel_->set_show_numbers(viewport_->view.show_numbers); return true; }
     if (key == 'b') { viewport_->view.show_bonds = !viewport_->view.show_bonds; viewport_->redraw(); return true; }
     if (key == 'l') { viewport_->view.show_lengths = !viewport_->view.show_lengths; viewport_->redraw(); return true; }
