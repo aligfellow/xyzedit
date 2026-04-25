@@ -860,8 +860,11 @@ void AppHost::cmd_select(const Command& cmd) {
 
 void AppHost::cmd_next(const Command& cmd) {
     (void)cmd;
-    if (frame_idx && !frames.empty()) {
-        if (*frame_idx >= static_cast<int>(frames.size()) - 1) { set_warning("Last frame"); return; }
+    const bool has_frames = frame_idx && !frames.empty();
+    const bool can_advance_frame = has_frames && *frame_idx < static_cast<int>(frames.size()) - 1;
+    const bool can_advance_file = file_idx >= 0 && file_idx + 1 < static_cast<int>(input_files.size());
+
+    if (can_advance_frame) {
         (*frame_idx)++;
         mol = frames[*frame_idx];
         history.clear();
@@ -872,17 +875,22 @@ void AppHost::cmd_next(const Command& cmd) {
         set_status(buf);
         return;
     }
-    if (file_idx < 0 || file_idx >= static_cast<int>(input_files.size()) - 1) {
-        set_warning(input_files.size() > 1 ? "Last file" : "Not a multi-frame file");
+    if (can_advance_file) {
+        open_file(input_files[++file_idx]);
         return;
     }
-    open_file(input_files[++file_idx]);
+    if (has_frames) set_warning("Last frame");
+    else if (input_files.size() > 1) set_warning("Last file");
+    else set_warning("Not a multi-frame file");
 }
 
 void AppHost::cmd_prev(const Command& cmd) {
     (void)cmd;
-    if (frame_idx && !frames.empty()) {
-        if (*frame_idx <= 0) { set_warning("First frame"); return; }
+    const bool has_frames = frame_idx && !frames.empty();
+    const bool can_retreat_frame = has_frames && *frame_idx > 0;
+    const bool can_retreat_file = file_idx > 0;
+
+    if (can_retreat_frame) {
         (*frame_idx)--;
         mol = frames[*frame_idx];
         history.clear();
@@ -893,11 +901,13 @@ void AppHost::cmd_prev(const Command& cmd) {
         set_status(buf);
         return;
     }
-    if (file_idx <= 0) {
-        set_warning(input_files.size() > 1 ? "First file" : "Not a multi-frame file");
+    if (can_retreat_file) {
+        open_file(input_files[--file_idx]);
         return;
     }
-    open_file(input_files[--file_idx]);
+    if (has_frames) set_warning("First frame");
+    else if (input_files.size() > 1) set_warning("First file");
+    else set_warning("Not a multi-frame file");
 }
 
 void AppHost::cmd_opt(const Command& cmd) {

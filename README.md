@@ -20,9 +20,9 @@ git clone <repo> && cd xyzedit
 ## Features
 
 - Load, view, and edit XYZ molecular structure files
-- Multi-frame XYZ trajectory support (`:n`/`:p` to navigate)
-- Multi-file XYZ support (`:n`/`:p` to navigate)
-- Vim-style `:` command bar with history (Up/Down arrows)
+- Multi-frame XYZ trajectory support (`:n`/`:p` or `:N` to navigate; rolls over into the next/previous file when at a boundary)
+- Multi-file XYZ support (`:n`/`:p` or `:N` to navigate)
+- Vim-style `:` command bar with history (Up/Down arrows, `@:` to repeat last command)
 - Distance, angle, and torsion editing with `+`/`-` nudge keys
 - Bond detection using xyzgraph-style VDW thresholds with geometric cleanup
 - Fragment library: merge pre-built XYZ or SMILES-generated fragments
@@ -131,7 +131,8 @@ Options:
 | `:err` | Show last full error message (GUI) |
 | `:w [file]` | Save |
 | `:e file` | Open |
-| `:n` / `:p` | Next/prev frame |
+| `:n` / `:p` (or `:N`) | Next/prev frame; falls through to next/previous file at a boundary |
+| `@:` | Repeat last command |
 | `:q` | Quit (`:q!` force, `:wq` save+quit) |
 
 ## Fragment workflow
