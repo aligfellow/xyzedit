@@ -35,6 +35,9 @@ public:
     std::optional<int> frame_idx;
     int total_frames = 0;
 
+    std::vector<std::string> input_files;
+    int file_idx = -1;
+
     bool merge_pending = false;
     std::optional<int> last_merge_start;
     std::optional<int> last_merge_end;

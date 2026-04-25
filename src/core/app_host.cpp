@@ -860,30 +860,44 @@ void AppHost::cmd_select(const Command& cmd) {
 
 void AppHost::cmd_next(const Command& cmd) {
     (void)cmd;
-    if (!frame_idx || frames.empty()) { set_warning("Not a multi-frame file"); return; }
-    if (*frame_idx >= static_cast<int>(frames.size()) - 1) { set_warning("Last frame"); return; }
-    (*frame_idx)++;
-    mol = frames[*frame_idx];
-    history.clear();
-    last_merge_start.reset(); last_merge_end.reset();
-    on_frame_changed();
-    update_title();
-    char buf[64]; snprintf(buf, sizeof(buf), "Frame %d/%d", *frame_idx + 1, total_frames);
-    set_status(buf);
+    if (frame_idx && !frames.empty()) {
+        if (*frame_idx >= static_cast<int>(frames.size()) - 1) { set_warning("Last frame"); return; }
+        (*frame_idx)++;
+        mol = frames[*frame_idx];
+        history.clear();
+        last_merge_start.reset(); last_merge_end.reset();
+        on_frame_changed();
+        update_title();
+        char buf[64]; snprintf(buf, sizeof(buf), "Frame %d/%d", *frame_idx + 1, total_frames);
+        set_status(buf);
+        return;
+    }
+    if (file_idx < 0 || file_idx >= static_cast<int>(input_files.size()) - 1) {
+        set_warning(input_files.size() > 1 ? "Last file" : "Not a multi-frame file");
+        return;
+    }
+    open_file(input_files[++file_idx]);
 }
 
 void AppHost::cmd_prev(const Command& cmd) {
     (void)cmd;
-    if (!frame_idx || frames.empty()) { set_warning("Not a multi-frame file"); return; }
-    if (*frame_idx <= 0) { set_warning("First frame"); return; }
-    (*frame_idx)--;
-    mol = frames[*frame_idx];
-    history.clear();
-    last_merge_start.reset(); last_merge_end.reset();
-    on_frame_changed();
-    update_title();
-    char buf[64]; snprintf(buf, sizeof(buf), "Frame %d/%d", *frame_idx + 1, total_frames);
-    set_status(buf);
+    if (frame_idx && !frames.empty()) {
+        if (*frame_idx <= 0) { set_warning("First frame"); return; }
+        (*frame_idx)--;
+        mol = frames[*frame_idx];
+        history.clear();
+        last_merge_start.reset(); last_merge_end.reset();
+        on_frame_changed();
+        update_title();
+        char buf[64]; snprintf(buf, sizeof(buf), "Frame %d/%d", *frame_idx + 1, total_frames);
+        set_status(buf);
+        return;
+    }
+    if (file_idx <= 0) {
+        set_warning(input_files.size() > 1 ? "First file" : "Not a multi-frame file");
+        return;
+    }
+    open_file(input_files[--file_idx]);
 }
 
 void AppHost::cmd_opt(const Command& cmd) {

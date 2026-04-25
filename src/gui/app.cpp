@@ -152,11 +152,16 @@ App::App(int argc, char** argv) {
     window_->size_range(600, 400);
     window_->end();
 
-    // Find file arg (skip flags)
+    // Collect all file args (skip flags)
     for (int i = 1; i < argc; ++i) {
-        if (argv[i][0] != '-') { open_file(argv[i]); break; }
+        if (argv[i][0] != '-') input_files.emplace_back(argv[i]);
     }
-    if (filepath.empty()) set_status("xyzedit - :e file to open, :help for commands");
+    if (!input_files.empty()) {
+        file_idx = 0;
+        open_file(input_files[0]);
+    } else {
+        set_status("xyzedit - :e file to open, :help for commands");
+    }
 }
 
 App::~App() {

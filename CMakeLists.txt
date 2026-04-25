@@ -72,7 +72,7 @@ if(X11_FOUND)
     file(GLOB X11_SRC "src/x11/*.cpp")
     list(FILTER X11_SRC EXCLUDE REGEX "main\\.cpp$")
     add_executable(xyzedit src/x11/main.cpp ${X11_SRC})
-    target_include_directories(xyzedit PRIVATE src)
+    target_include_directories(xyzedit PRIVATE src ${X11_INCLUDE_DIR})
     target_link_libraries(xyzedit xyzedit_core ${X11_LIBRARIES})
     set_target_properties(xyzedit PROPERTIES
         BUILD_RPATH "${RDKIT_ROOT}/lib"
