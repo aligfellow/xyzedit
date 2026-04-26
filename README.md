@@ -27,7 +27,7 @@ git clone <repo> && cd xyzedit
 - Bond detection using xyzgraph-style VDW thresholds with geometric cleanup
 - Fragment library: merge pre-built XYZ or SMILES-generated fragments
 - Geometric hydrogen placement for any coordination number (tetrahedral through octahedral+)
-- Rough optimization via `tblite` (`:o` for default GFN1-xTB, `:o gfn2` for GFN2-xTB, with charge/mult support)
+- Rough optimization via GFN-FF by default (`:o`), or GFN1/GFN2-xTB via tblite (`:o gfn1`, `:o gfn2`), with charge/mult support
 - Stereocenter inversion (`:inv`)
 - Element swap (`:swap`), atom addition (`:atom`), deletion (`:del`)
 - Undo/redo (Ctrl+Z/Y), dark/light themes (`-d`/`-l`)
@@ -45,7 +45,7 @@ conda activate xyzedit-build
 make clean && make
 ```
 
-The conda env provides Python, ASE, `tblite` (Python API), RDKit (C++ headers + libs) and Boost headers. Everything else uses system tools (g++, cmake, X11).
+The conda env provides Python, ASE, `tblite` and `gfnff` (Python APIs), RDKit (C++ headers + libs) and Boost headers. Everything else uses system tools (g++, cmake, X11).
 
 ### Without conda (no SMILES and FLTK may break)
 
@@ -62,16 +62,22 @@ Requires only a C++17 compiler, cmake, and X11 dev headers. Builds everything ex
 ./xyzedit-gui   — FLTK GUI version (built automatically if FLTK is found)
 ```
 
-### `tblite` for geometry optimization
+### Geometry optimization backends
 
-The `:o` command uses the [tblite](https://tblite.readthedocs.io/en/latest/) Python package through a bundled helper script and ASE's FIRE optimizer. Install via conda (included in `environment.yml`) or add the Python dependencies manually:
+The `:o` command uses ASE's FIRE optimizer through one of two bundled Python driver scripts:
+
+- **GFN-FF** (default) — uses the [gfnff](https://github.com/pprcht/gfnff) standalone library (`scripts/gfnff_opt.py`)
+- **GFN1-xTB / GFN2-xTB** — uses [tblite](https://tblite.readthedocs.io/en/latest/) (`scripts/tblite_opt.py`)
+
+Install via conda (included in `environment.yml`) or add the Python dependencies manually:
 
 ```bash
 # Already in the conda build env, or:
 conda install -c conda-forge python ase tblite-python
+pip install "gfnff[ase]"
 ```
 
-At runtime `xyzedit` looks for `python3`/`python`, then runs the bundled `scripts/tblite_opt.py` driver. If you're using a precompiled binary, make sure the active Python environment can import both `ase` and `tblite`.
+At runtime `xyzedit` looks for `python3`/`python` and runs the appropriate bundled driver. If you're using a precompiled binary, make sure the active Python environment has `ase`, `tblite`, and `gfnff` installed.
 
 ## Usage
 
@@ -126,7 +132,7 @@ Options:
 | `:h [i]` | Set hot atom / cycle expendable H |
 | `:hh [i]` | Set hot atom / cycle expendable heavy (non-H) terminal atom |
 | `:m i` | Merge fragment at atom |
-| `:o [all] [gfn2] [c=N] [m=N] [l=loose]` | Geometry optimization (see below) |
+| `:o [all] [gfnff\|gfn1\|gfn2] [c=N] [m=N] [l=loose]` | Geometry optimization (see below) |
 | `:err` | Show last full error message (GUI) |
 | `:w [file]` | Save |
 | `:e file` | Open |
@@ -146,32 +152,35 @@ Pre-built fragments in `data/fragments/`: CH3, OH, NH2, phenyl, benzene, cyclohe
 
 ## Geometry optimization (`:o`)
 
-Runs [tblite](https://tblite.readthedocs.io/en/latest/) geometry optimization through ASE's FIRE engine. The default `:o` path uses GFN1-xTB, and `:o gfn2` switches to GFN2-xTB.
+Runs geometry optimization via ASE's FIRE engine. GFN-FF is the default; GFN1-xTB and GFN2-xTB are available via tblite.
 
-**Syntax:** `:o [all] [gfn2] [c=N] [m=N] [l=LEVEL]`
+**Syntax:** `:o [all] [gfnff|gfn1|gfn2] [c=N] [m=N] [l=LEVEL]`
 
 | Argument | Description | Default |
 |----------|-------------|---------|
 | `all` | Optimize all atoms (full optimization) | partial (selection only) |
-| `gfn2` | Use GFN2-xTB method (slower, more accurate) | GFN1-xTB |
+| `gfnff` | GFN-FF force field (fast, no SCF) | ✓ default |
+| `gfn1` | GFN1-xTB via tblite | — |
+| `gfn2` | GFN2-xTB via tblite (slower, more accurate) | — |
 | `c=N` | Charge | 0 |
-| `m=N` | Spin multiplicity | 1 |
+| `m=N` | Spin multiplicity (GFN1/GFN2 only) | 1 |
 | `l=LEVEL` | Convergence level | `loose` |
 
-**Convergence levels:** `crude`, `sloppy`, `loose`, `lax`, `normal`, `tight`, `vtight`, `extreme` (mapped onto FIRE force thresholds and step limits in the bundled `tblite` driver)
+**Convergence levels:** `crude`, `sloppy`, `loose`, `lax`, `normal`, `tight`, `vtight`, `extreme`
 
 **Partial vs full optimization:**
-- With atoms selected (`:s` or click): the selected atoms are optimized. All other atoms are frozen via ASE constraints, so neighboring atoms remain fixed. The status bar shows e.g. `GFN1-xTB (8/45 atoms)`.
+- With atoms selected (`:s` or click): the selected atoms are optimized. All other atoms are frozen, so neighboring atoms remain fixed. The status bar shows e.g. `GFN-FF (8/45 atoms)`.
 - Without selection: full optimization of all atoms.
 - After a fragment merge (`:m`), the new atoms are auto-selected — run `:o` to relax the join region.
 
 **Examples:**
 ```
-:o                   GFN1-xTB, loose, partial (selection)
-:o all               GFN1-xTB, loose, full molecule
+:o                   GFN-FF, loose, partial (selection)
+:o all               GFN-FF, loose, full molecule
+:o gfn1              GFN1-xTB, loose, partial
 :o gfn2              GFN2-xTB, loose, partial
 :o gfn2 l=tight      GFN2-xTB, tight convergence
-:o all c=1 m=2       GFN1-xTB, charge +1, doublet, full
+:o all c=1 m=2       GFN2-xTB, charge +1, doublet, full
 ```
 
 Press **Esc** to cancel a running optimization (geometry is restored).

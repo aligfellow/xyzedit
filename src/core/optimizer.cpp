@@ -258,9 +258,10 @@ std::vector<int> expand_scope(const Molecule& mol, const std::vector<int>& seeds
 
 const char* xtb_method_name(XtbMethod method) {
     switch (method) {
-        case XtbMethod::GFN2: return "GFN2-xTB";
+        case XtbMethod::GFN2:  return "GFN2-xTB";
+        case XtbMethod::GFN1:  return "GFN1-xTB";
         case XtbMethod::GFNFF:
-        default: return "GFN-FF";
+        default:               return "GFN-FF";
     }
 }
 
@@ -291,7 +292,8 @@ static std::string resolve_tblite_driver() {
 static std::string tblite_method_arg(XtbMethod method) {
     switch (method) {
         case XtbMethod::GFN2: return "gfn2";
-        default: return "gfn1";
+        case XtbMethod::GFN1:
+        default:              return "gfn1";
     }
 }
 

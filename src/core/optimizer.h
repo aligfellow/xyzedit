@@ -11,7 +11,8 @@ namespace xyzedit {
 
 enum class XtbMethod {
     GFNFF,   // GFN-FF via standalone gfnff library (default)
-    GFN2,    // GFN2-xTB (slower, more accurate)
+    GFN1,    // GFN1-xTB via tblite
+    GFN2,    // GFN2-xTB via tblite (slower, more accurate)
 };
 
 struct OptimizeOptions {
