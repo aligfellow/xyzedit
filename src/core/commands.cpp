@@ -97,9 +97,21 @@ Command parse_command(const std::string& input) {
 
     } else if (verb == "n" || verb == "next") {
         cmd.type = CmdType::NEXT;
+        if (cmd.args.size() > 1) cmd.error = "Usage: :n [N]";
+        else if (cmd.args.size() == 1) {
+            int step;
+            if (!parse_int_strict(cmd.args[0], step) || step <= 0)
+                cmd.error = "Usage: :n [N] (N must be a positive integer)";
+        }
 
     } else if (verb == "p" || verb == "prev" || verb == "N" || verb == "Next" || verb == "previous") {
         cmd.type = CmdType::PREV;
+        if (cmd.args.size() > 1) cmd.error = "Usage: :p [N]";
+        else if (cmd.args.size() == 1) {
+            int step;
+            if (!parse_int_strict(cmd.args[0], step) || step <= 0)
+                cmd.error = "Usage: :p [N] (N must be a positive integer)";
+        }
 
     // --- Geometry ---
     } else if (verb == "d" || verb == "dist") {

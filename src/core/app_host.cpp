@@ -859,13 +859,15 @@ void AppHost::cmd_select(const Command& cmd) {
 }
 
 void AppHost::cmd_next(const Command& cmd) {
-    (void)cmd;
+    int step = 1;
+    if (!cmd.args.empty()) parse_int_strict(cmd.args[0], step);  // validated in parser; >0
     const bool has_frames = frame_idx && !frames.empty();
     const bool can_advance_frame = has_frames && *frame_idx < static_cast<int>(frames.size()) - 1;
     const bool can_advance_file = file_idx >= 0 && file_idx + 1 < static_cast<int>(input_files.size());
 
     if (can_advance_frame) {
-        (*frame_idx)++;
+        int last = static_cast<int>(frames.size()) - 1;
+        *frame_idx = std::min(*frame_idx + step, last);  // clamp within current file
         mol = frames[*frame_idx];
         history.clear();
         last_merge_start.reset(); last_merge_end.reset();
@@ -885,13 +887,14 @@ void AppHost::cmd_next(const Command& cmd) {
 }
 
 void AppHost::cmd_prev(const Command& cmd) {
-    (void)cmd;
+    int step = 1;
+    if (!cmd.args.empty()) parse_int_strict(cmd.args[0], step);  // validated in parser; >0
     const bool has_frames = frame_idx && !frames.empty();
     const bool can_retreat_frame = has_frames && *frame_idx > 0;
     const bool can_retreat_file = file_idx > 0;
 
     if (can_retreat_frame) {
-        (*frame_idx)--;
+        *frame_idx = std::max(*frame_idx - step, 0);  // clamp within current file
         mol = frames[*frame_idx];
         history.clear();
         last_merge_start.reset(); last_merge_end.reset();
