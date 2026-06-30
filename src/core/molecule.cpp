@@ -276,9 +276,8 @@ EditResult Molecule::set_distance(int i, int j, double dist) {
 }
 
 EditResult Molecule::set_angle(int i, int j, int k, double deg) {
-    if (has_bond(i, j) && in_same_ring(i, j)) {
-        return {false, "Cannot adjust: atoms are in a ring"};
-    }
+    // Only the rotation around the j-k bond moves atoms (downstream of k);
+    // atom i never moves, so an i-j ring bond must not block the operation.
     if (has_bond(j, k) && in_same_ring(j, k)) {
         return {false, "Cannot adjust: atoms are in a ring"};
     }
