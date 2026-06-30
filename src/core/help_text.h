@@ -28,7 +28,7 @@ inline constexpr HelpSection HELP_SECTIONS[] = {
         "  delete",
         ":s i.. | * | none",
         "  toggle selection",
-        ":inv [i]  invert",
+        ":inv [c [i j]] invert",
         nullptr}},
     {"Fragment", {
         ":atom sym [i]",
@@ -135,7 +135,7 @@ inline const char* CLI_HELP =
     "  :f name|help|clear Load/list/clear XYZ fragment\n"
     "  :h [i]            Set hot atom / cycle expendable H\n"
     "  :m [i]            Merge fragment at atom\n"
-    "  :inv [i]          Invert stereocenter\n"
+    "  :inv [center [idx1 idx2]]  Invert stereocenter (auto-pick or swap given groups)\n"
     "  :o [all] [gfn2] [c=N] [m=N] [l=level]  Optimize\n"
     "  :err              Show last optimization error\n"
     "  :w [file]  :e file  Save / Open\n"

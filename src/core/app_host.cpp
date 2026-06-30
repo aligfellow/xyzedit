@@ -803,14 +803,27 @@ void AppHost::cmd_invert(const Command& cmd) {
     if (center < 0 || center >= mol.size()) { set_warning("Select or specify a stereocenter"); return; }
     auto& nbrs = mol.adj[center];
     if (nbrs.size() < 3) { set_warning("Not a stereocenter (< 3 bonds)"); return; }
-    struct Sub { int idx; int sz; };
-    std::vector<Sub> cands;
-    for (int n : nbrs)
-        if (!mol.in_same_ring(center, n))
-            cands.push_back({n, static_cast<int>(mol.downstream(center, n).size())});
-    std::sort(cands.begin(), cands.end(), [](const Sub& a, const Sub& b) { return a.sz < b.sz; });
-    if (cands.size() < 2) { set_warning("Cannot invert - need 2 non-ring substituents"); return; }
-    int na = cands[0].idx, nb_idx = cands[1].idx;
+    int na, nb_idx;
+    if (cmd.args.size() == 3) {
+        // Explicit neighbours: swap the groups around args[1] and args[2].
+        if (!parse_int_strict(cmd.args[1], na) || !parse_int_strict(cmd.args[2], nb_idx)) {
+            set_warning("Invalid atom index"); return;
+        }
+        if (na == nb_idx) { set_warning("The two groups must be distinct"); return; }
+        auto is_neighbour = [&](int n) { return std::find(nbrs.begin(), nbrs.end(), n) != nbrs.end(); };
+        if (!is_neighbour(na) || !is_neighbour(nb_idx)) {
+            set_warning("Both groups must be bonded neighbours of the centre"); return;
+        }
+    } else {
+        struct Sub { int idx; int sz; };
+        std::vector<Sub> cands;
+        for (int n : nbrs)
+            if (!mol.in_same_ring(center, n))
+                cands.push_back({n, static_cast<int>(mol.downstream(center, n).size())});
+        std::sort(cands.begin(), cands.end(), [](const Sub& a, const Sub& b) { return a.sz < b.sz; });
+        if (cands.size() < 2) { set_warning("Cannot invert - need 2 non-ring substituents"); return; }
+        na = cands[0].idx; nb_idx = cands[1].idx;
+    }
     auto tree_a = mol.downstream(center, na), tree_b = mol.downstream(center, nb_idx);
     Vec3 pc{mol.atoms[center].x, mol.atoms[center].y, mol.atoms[center].z};
     Vec3 pa{mol.atoms[na].x, mol.atoms[na].y, mol.atoms[na].z};

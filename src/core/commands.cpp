@@ -197,8 +197,11 @@ Command parse_command(const std::string& input) {
     // --- Selection ---
     } else if (verb == "inv" || verb == "invert") {
         cmd.type = CmdType::INVERT;
-        if (cmd.args.size() > 1) cmd.error = "Usage: :inv [i]";
-        if (cmd.args.size() == 1 && !is_int(cmd.args[0])) cmd.error = "Index must be integer";
+        if (cmd.args.size() == 2 || cmd.args.size() > 3) {
+            cmd.error = "Usage: :inv [center [idx1 idx2]]";
+        } else {
+            for (auto& x : cmd.args) if (!is_int(x)) { cmd.error = "Indices must be integers"; break; }
+        }
 
     } else if (verb == "s" || verb == "sel") {
         cmd.type = CmdType::SELECT;
