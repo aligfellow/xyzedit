@@ -74,7 +74,7 @@ const std::vector<CommandSpec>& command_specs() {
         {CmdType::DIST,     {"d", "dist"},      ":d i j [value]",     "Distance (query or set)",                "Geometry"},
         {CmdType::ANGLE,    {"a", "ang"},       ":a i j k [value]",   "Angle (query or set)",                   "Geometry"},
         {CmdType::TORSION,  {"t", "tor"},       ":t i j k l [value]", "Torsion (query or set)",                 "Geometry"},
-        {CmdType::BOND,     {"b", "bond"},      ":b [i j]",           "Toggle bond (uses selection if no args)","Edit"},
+        {CmdType::BOND,     {"b", "bond"},      ":b [i j] | i *",     "Toggle bond, or :b i * for all of atom i","Edit"},
         {CmdType::REDETECT, {"bonds", "redetect"}, ":bonds",          "Re-detect all bonds from geometry",      "Edit"},
         {CmdType::SELECT,   {"s", "sel"},       ":s i [i...]",        "Select (:s 1-5, :s *, :s none)",         "Edit"},
         {CmdType::CHANGE,   {"swap"},           ":swap sym [i]",      "Swap element in place",                  "Edit"},
@@ -202,9 +202,10 @@ static void validate_command(const std::string& verb, Command& cmd) {
 
         case CmdType::BOND:
             if (cmd.args.size() == 2) {
-                if (!is_int(cmd.args[0]) || !is_int(cmd.args[1])) cmd.error = "Indices must be integers";
+                if (!is_int(cmd.args[0]) || (cmd.args[1] != "*" && !is_int(cmd.args[1])))
+                    cmd.error = "Usage: :b i j  or  :b i *";
             } else if (cmd.args.size() != 0) {
-                cmd.error = "Usage: :b [i j]";
+                cmd.error = "Usage: :b [i j] or :b i *";
             }
             break;
 

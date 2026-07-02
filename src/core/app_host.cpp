@@ -441,10 +441,14 @@ void AppHost::execute_command(const std::string& cmd_str) {
     input.erase(0, input.find_first_not_of(" \t"));
     if (!input.empty() && input[0] == ':') input = input.substr(1);
 
-    // :err — show last optimization error
     std::string trimmed = input;
     while (!trimmed.empty() && (trimmed.back() == ' ' || trimmed.back() == '\t'))
         trimmed.pop_back();
+
+    // Bare ':' is a shorthand for :help.
+    if (trimmed.empty()) { set_status(command_summary()); on_help(); return; }
+
+    // :err — show last optimization error
     if (trimmed == "err" || trimmed == "error") {
         if (opt.last_error_detail.empty()) set_warning("No detailed error available");
         else set_status("Error: " + opt.last_error_detail.substr(0, 120));
@@ -587,6 +591,31 @@ void AppHost::cmd_delete(const Command& cmd) {
 }
 
 void AppHost::cmd_bond(const Command& cmd) {
+    // :b i *  — clear every bond on atom i, or restore the last cleared set (toggle).
+    if (cmd.args.size() == 2 && cmd.args[1] == "*") {
+        int i;
+        if (!parse_int_strict(cmd.args[0], i) || i < 0 || i >= mol.size()) {
+            set_warning("Invalid atom index"); return;
+        }
+        std::vector<int> neigh = mol.adj[i];
+        if (!neigh.empty()) {
+            for (int n : neigh) mol.remove_bond(i, n);
+            unbonded_atom_ = i;
+            unbonded_neighbors_ = neigh;
+            set_status("Cleared " + std::to_string(neigh.size()) + " bonds on atom " + std::to_string(i));
+        } else if (unbonded_atom_ == i && !unbonded_neighbors_.empty()) {
+            for (int n : unbonded_neighbors_) if (n >= 0 && n < mol.size()) mol.add_bond(i, n);
+            unbonded_neighbors_.clear();
+            unbonded_atom_ = -1;
+            set_status("Restored bonds on atom " + std::to_string(i));
+        } else {
+            set_status("Atom " + std::to_string(i) + " has no bonds");
+        }
+        redraw();
+        update_title();
+        return;
+    }
+
     int i, j;
     if (cmd.args.size() == 2) {
         if (!parse_int_strict(cmd.args[0], i) || !parse_int_strict(cmd.args[1], j)) {

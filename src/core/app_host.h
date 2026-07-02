@@ -41,6 +41,8 @@ public:
 
     bool merge_pending = false;
     bool swap_pending = false;   // click a main atom to swap its element to the fragment's
+    int unbonded_atom_ = -1;             // last atom cleared by :b i * (for toggle-rebond)
+    std::vector<int> unbonded_neighbors_;
     std::optional<int> last_merge_start;
     std::optional<int> last_merge_end;
 

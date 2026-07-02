@@ -254,8 +254,11 @@ void Sidebar::btn_cb(Fl_Widget* w, void* data) {
     else if (lbl == "Del") { if (need(!sel.empty(), "Select atom(s) first")) with_sel(":del"); }
     else if (lbl == "Inv") { if (need(!sel.empty(), "Select a stereocenter"))
         sb->host_->execute_command(":inv " + std::to_string(sel[0])); }
-    else if (lbl == "Bond") { if (need(sel.size() == 2, "Select exactly 2 atoms"))
-        sb->host_->execute_command(":b " + std::to_string(sel[0]) + " " + std::to_string(sel[1])); }
+    else if (lbl == "Bond") {
+        if (sel.size() == 1) sb->host_->execute_command(":b " + std::to_string(sel[0]) + " *");
+        else if (sel.size() == 2) sb->host_->execute_command(":b " + std::to_string(sel[0]) + " " + std::to_string(sel[1]));
+        else sb->host_->set_warning("Select 1 atom (clear its bonds) or 2 (toggle bond)");
+    }
     else if (lbl == "Edit") { if (need(sel.size() >= 2 && sel.size() <= 4, "Select 2-4 atoms for geometry edit"))
         sb->show_geometry_editor(sel); }
     else if (lbl == "Grow") sb->host_->dispatch_action(InputAction::GrowSelection);
