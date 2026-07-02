@@ -102,12 +102,14 @@ public:
 
 App::App(int argc, char** argv) {
     std::string theme_name = "dark";
+    std::string scheme = "gleam";  // FLTK widget scheme: base | plastic | gtk+ | gleam
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "-l") == 0) theme_name = "light";
         else if (std::strcmp(argv[i], "-d") == 0) theme_name = "dark";
+        else if (std::strcmp(argv[i], "-scheme") == 0 && i + 1 < argc) scheme = argv[++i];
     }
     theme::apply(theme_name);
-    Fl::scheme("gtk+");             // flatter, more modern widget look than the default
+    Fl::scheme(scheme.c_str());    // widget look; override with -scheme <name>
     Fl::visible_focus(0);          // no dotted focus rectangles on buttons
 
     auto* win = new AppWindow(900, 700, "xyzedit");
@@ -205,9 +207,13 @@ App::App(int argc, char** argv) {
     window_->size_range(600, 400);
     window_->end();
 
-    // Collect all file args (skip flags)
+    // Collect all file args (skip flags and the -scheme value)
     for (int i = 1; i < argc; ++i) {
-        if (argv[i][0] != '-') input_files.emplace_back(argv[i]);
+        if (argv[i][0] == '-') {
+            if (std::strcmp(argv[i], "-scheme") == 0) ++i;  // skip its value
+            continue;
+        }
+        input_files.emplace_back(argv[i]);
     }
     if (!input_files.empty()) {
         file_idx = 0;

@@ -123,6 +123,7 @@ inline std::string cli_help() {
         "  -h, --help    Show this help\n"
         "  -d            Dark theme (default)\n"
         "  -l            Light theme\n"
+        "  -scheme NAME  Widget look: gleam | plastic | gtk+ | base (GUI only)\n"
         "\n"
         "Commands:\n"
         + command_help_block()
