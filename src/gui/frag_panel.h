@@ -13,9 +13,10 @@ namespace xyzedit {
 
 class AppHost;  // forward declare
 
-// Fragment tab: a SMILES entry, an element add/swap row, a compact fragment
-// dropdown, and the fragment viewer. `:f` with no args draws the full fragment
-// list over the viewer for keyboard users. Reads fragment/hot/expendable from AppHost.
+// Fragment tab: the fragment viewer on top, then a picker dropdown, a single
+// SMILES/element entry, and Merge/Swap mode buttons. Loading a fragment (dropdown
+// or SMILES) enters Merge mode; Swap mode swaps a clicked main atom's element to
+// the fragment's. `:f` with no args draws the full fragment list over the viewer.
 class FragPanel : public Fl_Group {
 public:
     FragPanel(int x, int y, int w, int h, const std::string& fragments_dir);
@@ -33,18 +34,18 @@ private:
     AppHost* host_ = nullptr;
     std::string fragments_dir_;
 
-    Fl_Input* smiles_ = nullptr;
-    Fl_Choice* choice_ = nullptr;
-    Fl_Input* elem_ = nullptr;
-    Fl_Button* add_ = nullptr;
-    Fl_Button* swap_ = nullptr;
     MolViewport* frag_view_ = nullptr;
+    Fl_Choice* choice_ = nullptr;
+    Fl_Input* smiles_ = nullptr;
+    Fl_Button* merge_btn_ = nullptr;
+    Fl_Button* swap_btn_ = nullptr;
 
     void populate_choice();
     void layout_children();
+    void update_mode_buttons();
     static void smiles_cb(Fl_Widget*, void* data);
     static void choice_cb(Fl_Widget*, void* data);
-    static void add_cb(Fl_Widget*, void* data);
+    static void merge_cb(Fl_Widget*, void* data);
     static void swap_cb(Fl_Widget*, void* data);
     static void frag_view_cb(Fl_Widget*, void* data);
 };

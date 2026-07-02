@@ -223,7 +223,8 @@ void App::handle_escape() {
         clear_selection();
         update_selection_info();
         merge_pending = false;
-        sidebar_->frag_panel()->redraw();  // clear the merge banner
+        swap_pending = false;
+        sidebar_->frag_panel()->redraw();  // clear the merge/swap banner
     }
 }
 void App::on_fragment_loaded() {

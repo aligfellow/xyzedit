@@ -7,14 +7,16 @@
 #include <cstdio>
 
 #include "core/app_host.h"
+#include "core/elements.h"
 #include "core/fragments.h"
 #include "gui/theme.h"
 
 namespace xyzedit {
 
 namespace {
-constexpr int ROW = 24;   // input row height
+constexpr int ROW = 24;
 constexpr int PAD = 4;
+constexpr int GAP = 3;
 }  // namespace
 
 FragPanel::FragPanel(int x, int y, int w, int h, const std::string& fragments_dir)
@@ -22,19 +24,12 @@ FragPanel::FragPanel(int x, int y, int w, int h, const std::string& fragments_di
     box(FL_FLAT_BOX);
     color(theme::fl_rgb(theme::BG_PANEL));
 
-    auto style_input = [](Fl_Widget* in) {
-        in->box(FL_FLAT_BOX);
-        in->color(theme::fl_rgb(theme::BG_VIEWPORT));
-        in->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
-    };
-
-    smiles_ = new Fl_Input(0, 0, 10, 10, "");
-    style_input(smiles_);
-    smiles_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-    smiles_->textsize(12);
-    smiles_->tooltip("SMILES -> load fragment (:smi). Press Enter.");
-    smiles_->when(FL_WHEN_ENTER_KEY);
-    smiles_->callback(smiles_cb, this);
+    // Viewer first so it sits behind the controls in the child order (drawn on top).
+    frag_view_ = new MolViewport(0, 0, 10, 10);
+    frag_view_->view.show_numbers = true;
+    frag_view_->highlight_expendable = true;
+    frag_view_->show_empty_text = false;
+    frag_view_->callback(frag_view_cb, this);
 
     choice_ = new Fl_Choice(0, 0, 10, 10, "");
     choice_->box(FL_FLAT_BOX);
@@ -44,37 +39,31 @@ FragPanel::FragPanel(int x, int y, int w, int h, const std::string& fragments_di
     choice_->tooltip("Pick a predefined fragment (:f name)");
     choice_->callback(choice_cb, this);
 
-    elem_ = new Fl_Input(0, 0, 10, 10, "");
-    style_input(elem_);
-    elem_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-    elem_->textsize(12);
-    elem_->tooltip("Element symbol for Add/Swap");
+    smiles_ = new Fl_Input(0, 0, 10, 10, "");
+    smiles_->box(FL_FLAT_BOX);
+    smiles_->color(theme::fl_rgb(theme::BG_VIEWPORT));
+    smiles_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    smiles_->textsize(12);
+    smiles_->tooltip("SMILES or element -> load fragment (:smi). Press Enter.");
+    smiles_->when(FL_WHEN_ENTER_KEY);
+    smiles_->callback(smiles_cb, this);
 
-    add_ = new Fl_Button(0, 0, 10, 10, "Add");
-    add_->box(FL_RFLAT_BOX);
-    add_->color(theme::fl_rgb(theme::BG_TOOLBAR));
-    add_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-    add_->labelsize(11);
-    add_->tooltip("Add saturated atom fragment (:atom)");
-    add_->callback(add_cb, this);
+    merge_btn_ = new Fl_Button(0, 0, 10, 10, "Merge");
+    merge_btn_->box(FL_RFLAT_BOX);
+    merge_btn_->labelsize(11);
+    merge_btn_->tooltip("Merge mode: click a main atom to attach the fragment");
+    merge_btn_->callback(merge_cb, this);
 
-    swap_ = new Fl_Button(0, 0, 10, 10, "Swap");
-    swap_->box(FL_RFLAT_BOX);
-    swap_->color(theme::fl_rgb(theme::BG_TOOLBAR));
-    swap_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-    swap_->labelsize(11);
-    swap_->tooltip("Swap selected atom's element in place (:swap)");
-    swap_->callback(swap_cb, this);
-
-    frag_view_ = new MolViewport(0, 0, 10, 10);
-    frag_view_->view.show_numbers = true;
-    frag_view_->highlight_expendable = true;
-    frag_view_->show_empty_text = false;
-    frag_view_->callback(frag_view_cb, this);
+    swap_btn_ = new Fl_Button(0, 0, 10, 10, "Swap");
+    swap_btn_->box(FL_RFLAT_BOX);
+    swap_btn_->labelsize(11);
+    swap_btn_->tooltip("Swap mode: click a main atom to change its element to the fragment's");
+    swap_btn_->callback(swap_cb, this);
 
     end();
     populate_choice();
     layout_children();
+    update_mode_buttons();
 }
 
 void FragPanel::populate_choice() {
@@ -93,28 +82,36 @@ void FragPanel::resize(int x, int y, int w, int h) {
 
 void FragPanel::layout_children() {
     int gx = x(), gy = y(), gw = w();
-    int r1 = gy + PAD;
-    int r2 = r1 + ROW + 2;
-    int vy = r2 + ROW + 2;
+    int ctrl_h = 3 * (ROW + GAP) + PAD;      // dropdown + smiles + button row
+    int view_h = std::max(h() - ctrl_h, 40);
 
-    smiles_->resize(gx + PAD, r1, gw - 2 * PAD, ROW);
+    frag_view_->resize(gx, gy, gw, view_h);
 
-    int bw = 26;                        // add / swap buttons
-    int ew = 44;                        // element input
-    int cw = gw - 2 * PAD - ew - 2 * bw - 3 * 2;  // dropdown fills the rest
-    if (cw < 40) cw = 40;
-    int cx = gx + PAD;
-    choice_->resize(cx, r2, cw, ROW);            cx += cw + 2;
-    elem_->resize(cx, r2, ew, ROW);              cx += ew + 2;
-    add_->resize(cx, r2, bw, ROW);               cx += bw + 2;
-    swap_->resize(cx, r2, bw, ROW);
+    int cy = gy + view_h + PAD;
+    choice_->resize(gx + PAD, cy, gw - 2 * PAD, ROW); cy += ROW + GAP;
+    smiles_->resize(gx + PAD, cy, gw - 2 * PAD, ROW); cy += ROW + GAP;
+    int half = (gw - 2 * PAD - GAP) / 2;
+    merge_btn_->resize(gx + PAD, cy, half, ROW);
+    swap_btn_->resize(gx + PAD + half + GAP, cy, gw - 2 * PAD - half - GAP, ROW);
+}
 
-    frag_view_->resize(gx, vy, gw, gy + h() - vy);
+void FragPanel::update_mode_buttons() {
+    bool merge = host_ && host_->merge_pending;
+    bool swap = host_ && host_->swap_pending;
+    merge_btn_->color(theme::fl_rgb(merge ? theme::SELECTION_COLOR : theme::BG_TOOLBAR));
+    merge_btn_->labelcolor(theme::fl_rgb(merge ? theme::BG_VIEWPORT : theme::TEXT_PRIMARY));
+    swap_btn_->color(theme::fl_rgb(swap ? theme::SELECTION_COLOR : theme::BG_TOOLBAR));
+    swap_btn_->labelcolor(theme::fl_rgb(swap ? theme::BG_VIEWPORT : theme::TEXT_PRIMARY));
+    merge_btn_->redraw();
+    swap_btn_->redraw();
 }
 
 void FragPanel::load_fragment_view() {
     if (!host_) return;
     frag_view_->set_molecule(host_->fragment.empty() ? nullptr : &host_->fragment);
+    // A freshly loaded fragment enters Merge mode by default.
+    if (!host_->fragment.empty()) { host_->merge_pending = true; host_->swap_pending = false; }
+    update_mode_buttons();
     refresh_view();
 }
 
@@ -127,6 +124,7 @@ void FragPanel::refresh_view() {
         if (host_->expendable_h && *host_->expendable_h < host_->fragment.size())
             frag_view_->selection.push_back(*host_->expendable_h);
     }
+    update_mode_buttons();
     frag_view_->redraw();
     Fl_Group::redraw();
 }
@@ -138,7 +136,14 @@ void FragPanel::draw() {
     const int vx = frag_view_->x(), vy = frag_view_->y();
     const int vw = frag_view_->w(), vh = frag_view_->h();
 
-    // :f with no fragment loaded -> full fragment name list over the viewer area.
+    // Faded placeholder inside the empty SMILES box.
+    if (smiles_->value()[0] == '\0' && Fl::focus() != smiles_) {
+        fl_font(FL_HELVETICA_ITALIC, 12);
+        fl_color(theme::fl_rgb(theme::TEXT_DIM));
+        fl_draw("SMILES / element...", smiles_->x() + 5, smiles_->y() + smiles_->h() - 7);
+    }
+
+    // :f with no fragment loaded -> full fragment name list over the viewer.
     if (host_->fragment.empty() && host_->show_frag_list) {
         auto names = list_fragments(fragments_dir_);
         std::sort(names.begin(), names.end());
@@ -164,14 +169,16 @@ void FragPanel::draw() {
         return;
     }
 
-    // Merge banner + hot/expendable status overlay.
-    if (host_->merge_pending) {
+    // Mode banner across the top of the viewer.
+    const char* banner = host_->swap_pending ? "swap" : host_->merge_pending ? "merge" : nullptr;
+    if (banner) {
         fl_push_clip(vx, vy, vw, 18);
         fl_font(FL_COURIER_BOLD, 11);
         fl_color(theme::fl_rgb(theme::SELECTION_COLOR));
-        fl_draw("MERGE - click main mol (Esc)", vx + 6, vy + 12);
+        fl_draw(banner, vx + 6, vy + 12);
         fl_pop_clip();
     }
+    // Hot / expendable status along the bottom.
     if (host_->hot_atom && *host_->hot_atom < host_->fragment.size()) {
         char buf[64];
         if (host_->expendable_h && *host_->expendable_h < host_->fragment.size())
@@ -189,25 +196,25 @@ void FragPanel::draw() {
 
 void FragPanel::retheme() {
     color(theme::fl_rgb(theme::BG_PANEL));
-    for (Fl_Widget* in : {static_cast<Fl_Widget*>(smiles_), static_cast<Fl_Widget*>(elem_)}) {
-        in->color(theme::fl_rgb(theme::BG_VIEWPORT));
-    }
+    smiles_->color(theme::fl_rgb(theme::BG_VIEWPORT));
     smiles_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-    elem_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     choice_->color(theme::fl_rgb(theme::BG_VIEWPORT));
     choice_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-    add_->color(theme::fl_rgb(theme::BG_TOOLBAR));
-    add_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-    swap_->color(theme::fl_rgb(theme::BG_TOOLBAR));
-    swap_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    update_mode_buttons();
     redraw();
 }
 
 void FragPanel::smiles_cb(Fl_Widget* w, void* data) {
     auto* p = static_cast<FragPanel*>(data);
     if (!p->host_) return;
-    std::string smi = static_cast<Fl_Input*>(w)->value();
-    if (!smi.empty()) p->host_->execute_command(":smi " + smi);
+    std::string s = static_cast<Fl_Input*>(w)->value();
+    // Trim surrounding whitespace.
+    size_t a = s.find_first_not_of(" \t"), b = s.find_last_not_of(" \t");
+    if (a == std::string::npos) return;
+    s = s.substr(a, b - a + 1);
+    // A bare element symbol -> :atom (robust for all elements); else -> :smi (SMILES).
+    if (element_number(s) != 0) p->host_->execute_command(":atom " + s);
+    else                        p->host_->execute_command(":smi " + s);
 }
 
 void FragPanel::choice_cb(Fl_Widget* w, void* data) {
@@ -217,20 +224,27 @@ void FragPanel::choice_cb(Fl_Widget* w, void* data) {
     if (const char* name = c->text()) p->host_->execute_command(std::string(":f ") + name);
 }
 
-void FragPanel::add_cb(Fl_Widget*, void* data) {
+void FragPanel::merge_cb(Fl_Widget*, void* data) {
     auto* p = static_cast<FragPanel*>(data);
     if (!p->host_) return;
-    std::string el = p->elem_->value();
-    if (el.empty()) { p->host_->set_warning("Type an element symbol first"); return; }
-    p->host_->execute_command(":atom " + el);
+    if (p->host_->fragment.empty()) { p->host_->set_warning("Load a fragment first"); return; }
+    p->host_->merge_pending = true;
+    p->host_->swap_pending = false;
+    p->update_mode_buttons();
+    p->host_->set_status("Merge mode - click an atom in the main molecule");
+    p->redraw();
 }
 
 void FragPanel::swap_cb(Fl_Widget*, void* data) {
     auto* p = static_cast<FragPanel*>(data);
     if (!p->host_) return;
-    std::string el = p->elem_->value();
-    if (el.empty()) { p->host_->set_warning("Type an element symbol first"); return; }
-    p->host_->execute_command(":swap " + el);  // swaps selected atoms in place
+    if (p->host_->fragment.empty()) { p->host_->set_warning("Load a fragment first"); return; }
+    p->host_->swap_pending = true;
+    p->host_->merge_pending = false;
+    p->update_mode_buttons();
+    std::string sym = p->host_->fragment.atoms[p->host_->hot_atom.value_or(0)].symbol;
+    p->host_->set_status("Swap mode - click a main atom to change it to " + sym);
+    p->redraw();
 }
 
 void FragPanel::frag_view_cb(Fl_Widget*, void* data) {
@@ -241,21 +255,11 @@ void FragPanel::frag_view_cb(Fl_Widget*, void* data) {
 
     p->host_->pick_frag_hot_atom(sel[0]);
     p->refresh_view();
-    p->host_->merge_pending = true;
-    p->host_->clear_selection();
 
     auto& frag = p->host_->fragment;
-    char buf[96];
-    if (p->host_->hot_atom && p->host_->expendable_h)
-        snprintf(buf, sizeof(buf), "%s%d hot, removes %s%d - click atom in main mol to merge",
-                 frag.atoms[*p->host_->hot_atom].symbol.c_str(), *p->host_->hot_atom,
-                 frag.atoms[*p->host_->expendable_h].symbol.c_str(), *p->host_->expendable_h);
-    else if (p->host_->hot_atom)
-        snprintf(buf, sizeof(buf), "%s%d hot - click atom in main mol to merge",
-                 frag.atoms[*p->host_->hot_atom].symbol.c_str(), *p->host_->hot_atom);
-    else
-        snprintf(buf, sizeof(buf), "Click atom in main mol to merge");
-    p->host_->set_status(buf);
+    if (p->host_->hot_atom)
+        p->host_->set_status(frag.atoms[*p->host_->hot_atom].symbol + std::to_string(*p->host_->hot_atom) +
+                             " hot - Merge or Swap, then click the main molecule");
 }
 
 }  // namespace xyzedit

@@ -40,6 +40,7 @@ public:
     int file_idx = -1;
 
     bool merge_pending = false;
+    bool swap_pending = false;   // click a main atom to swap its element to the fragment's
     std::optional<int> last_merge_start;
     std::optional<int> last_merge_end;
 

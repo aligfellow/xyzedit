@@ -351,6 +351,18 @@ AppHost::ClickResult AppHost::handle_atom_click(int picked_idx) {
         return {ClickAction::PLACED, "Placed fragment"};
     }
 
+    // Swap mode: click a main atom to swap its element to the fragment's hot element,
+    // in place (same command path as :swap). Stays active for repeated swaps.
+    if (swap_pending && picked_idx >= 0) {
+        if (!edits_allowed()) return {};
+        if (fragment.empty()) { swap_pending = false; return {ClickAction::NONE, "No fragment loaded"}; }
+        std::string sym = fragment.atoms[hot_atom.value_or(0)].symbol;
+        execute_command(":swap " + sym + " " + std::to_string(picked_idx));
+        clear_selection();
+        on_selection_changed();
+        return {ClickAction::MERGED, "Swapped atom " + std::to_string(picked_idx) + " -> " + sym};
+    }
+
     // Auto-merge: click atom to merge
     if (merge_pending && picked_idx >= 0) {
         if (!edits_allowed()) return {};

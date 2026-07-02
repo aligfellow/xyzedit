@@ -63,7 +63,7 @@ public:
     }
 };
 
-constexpr int TOOLS_H = 28;
+constexpr int TOOLS_H = 52;   // two rows of edit buttons
 constexpr int TABH = 24;
 
 }  // namespace
@@ -88,7 +88,7 @@ Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& f
     tabs_->labelsize(12);
     {
         frag_panel_ = new FragPanel(x, body_y, w, body_h, fragments_dir);
-        frag_panel_->label("Fragment");
+        frag_panel_->label("Frag");
         frag_panel_->set_host(host_);
 
         help_box_ = new HelpBox(x, body_y, w, body_h);
@@ -151,16 +151,16 @@ void Sidebar::layout_children() {
 }
 
 void Sidebar::layout_tools() {
+    // Fixed-size buttons packed top-left in a grid (wraps to a second row when
+    // the column is narrow), rather than stretched to fill the width.
     const int n = static_cast<int>(buttons_.size());
     if (n == 0) return;
     int gx = tools_->x(), gy = tools_->y(), gw = tools_->w();
-    const int margin = 4, gap = 2;
-    int bw = std::max(1, (gw - 2 * margin - (n - 1) * gap) / n);
-    int bx = gx + margin;
+    const int bw = 44, bh = 22, gap = 3, pad = 4;
+    int cols = std::max((gw - 2 * pad + gap) / (bw + gap), 1);
     for (int i = 0; i < n; ++i) {
-        int right = (i == n - 1) ? (gx + gw - margin) : (bx + bw);
-        buttons_[i]->resize(bx, gy + 3, right - bx, TOOLS_H - 6);
-        bx = right + gap;
+        int r = i / cols, c = i % cols;
+        buttons_[i]->resize(gx + pad + c * (bw + gap), gy + pad + r * (bh + gap), bw, bh);
     }
 }
 
