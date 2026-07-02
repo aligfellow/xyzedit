@@ -184,7 +184,7 @@ int App::run() {
 void App::set_status(const std::string& s) { cmdbar_->set_status(s); }
 void App::set_warning(const std::string& s) { cmdbar_->set_warning(s); }
 ViewState& App::get_view() { return viewport_->view; }
-void App::do_redraw() { viewport_->redraw(); }
+void App::do_redraw() { viewport_->redraw(); frag_panel_->redraw(); }  // keep the merge banner in sync
 
 void App::update_title() {
     std::string title = "xyzedit";
@@ -271,6 +271,7 @@ void App::handle_escape() {
         clear_selection();
         update_selection_info();
         merge_pending = false;
+        frag_panel_->redraw();  // clear the merge banner
     }
 }
 void App::on_fragment_loaded() { frag_panel_->load_fragment_view(); }

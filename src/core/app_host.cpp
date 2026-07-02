@@ -165,15 +165,16 @@ void AppHost::save_file(const std::string& path) {
 void AppHost::pick_frag_hot_atom(int clicked) {
     if (fragment.empty() || clicked < 0 || clicked >= fragment.size()) return;
 
-    if (fragment.adj[clicked].size() == 1) {
-        // Clicked terminal atom: set its parent as hot, this atom as expendable
-        hot_atom = fragment.adj[clicked][0];
-        expendable_h = clicked;
-    } else if (hot_atom && clicked == *hot_atom) {
-        // Same hot atom: cycle through all terminals (H first, then heavy)
+    if (hot_atom && clicked == *hot_atom) {
+        // Re-click the current hot atom: cycle which neighbour is expendable
+        // (terminal H first, then heavy terminals).
         cycle_expendable_any();
     } else {
-        // New hot atom
+        // New selection: the clicked atom becomes the hot (attachment) atom, exactly
+        // like ":h <idx>". This lets ANY atom - including a terminal such as a carbonyl
+        // O or a halide leaving group - be picked as hot by mouse (issue #16). To
+        // "attach via a parent and drop this H", click the parent atom and re-click to
+        // cycle the expendable H, rather than relying on a terminal-click special case.
         hot_atom = clicked;
         auto_pick_expendable_h();
     }
