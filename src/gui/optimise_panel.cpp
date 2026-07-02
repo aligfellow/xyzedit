@@ -22,7 +22,7 @@ OptimisePanel::OptimisePanel(int x, int y, int w, int h, AppHost* host)
     auto mk_choice = [&](const char* label) {
         auto* c = new Fl_Choice(0, 0, 10, ROW, label);
         c->align(FL_ALIGN_TOP_LEFT);
-        c->box(FL_FLAT_BOX);
+        c->box(FL_RFLAT_BOX);
         c->color(theme::fl_rgb(theme::BG_VIEWPORT));
         c->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
         c->labelcolor(theme::fl_rgb(theme::TEXT_DIM));

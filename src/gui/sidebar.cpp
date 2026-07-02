@@ -121,7 +121,7 @@ Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& f
     file_panel_ = new FilePanel(x, py, w, ph, std::move(on_open), std::move(on_save),
                                 std::move(on_save_as), std::move(on_quit));
     view_panel_ = new ViewPanel(x, py, w, ph, host_);
-    prefs_ = new PreferencesPanel(x, py, w, ph, std::move(on_pref_change), std::move(on_set_theme));
+    prefs_ = new PreferencesPanel(x, py, w, ph, host_, std::move(on_pref_change), std::move(on_set_theme));
     optimise_panel_ = new OptimisePanel(x, py, w, ph, host_);
     help_box_ = new HelpBox(x, py, w, ph);
     about_box_ = new AboutBox(x, py, w, ph);

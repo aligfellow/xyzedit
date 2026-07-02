@@ -32,7 +32,7 @@ FragPanel::FragPanel(int x, int y, int w, int h, const std::string& fragments_di
     frag_view_->callback(frag_view_cb, this);
 
     choice_ = new Fl_Choice(0, 0, 10, 10, "");
-    choice_->box(FL_FLAT_BOX);
+    choice_->box(FL_RFLAT_BOX);
     choice_->color(theme::fl_rgb(theme::BG_VIEWPORT));
     choice_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     choice_->textsize(12);

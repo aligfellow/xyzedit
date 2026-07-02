@@ -22,9 +22,9 @@ GeometryEditor::GeometryEditor(int x, int y, int w, int h, AppHost* host)
 
     slider_ = new Fl_Slider(0, 0, 10, 10);
     slider_->type(FL_HOR_NICE_SLIDER);
-    slider_->box(FL_FLAT_BOX);
+    slider_->box(FL_RFLAT_BOX);
     slider_->color(theme::fl_rgb(theme::BG_VIEWPORT));
-    slider_->selection_color(theme::fl_rgb(theme::SELECTION_COLOR));
+    slider_->selection_color(theme::fl_rgb(theme::TEXT_DIM));
     slider_->callback(slider_cb, this);
 
     input_ = new Fl_Value_Input(0, 0, 10, 10);
@@ -109,7 +109,7 @@ void GeometryEditor::retheme() {
     label_->color(theme::fl_rgb(theme::BG_TOOLBAR));
     label_->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
     slider_->color(theme::fl_rgb(theme::BG_VIEWPORT));
-    slider_->selection_color(theme::fl_rgb(theme::SELECTION_COLOR));
+    slider_->selection_color(theme::fl_rgb(theme::TEXT_DIM));
     input_->color(theme::fl_rgb(theme::BG_VIEWPORT));
     input_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     redraw();
