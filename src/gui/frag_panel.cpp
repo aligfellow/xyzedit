@@ -58,12 +58,10 @@ void FragPanel::draw() {
     // merge_pending state (not the transient status bar), so it stays visible while
     // a merge is armed even after :s or other activity overwrites the status line.
     if (host_->merge_pending && !host_->fragment.empty()) {
-        int bh = 16;
-        fl_color(theme::fl_rgb(theme::HOT_ATOM_COLOR));
-        fl_rectf(x(), y(), w(), bh);
+        // Plain text banner (no filled box), tinted with the hot-atom accent.
         fl_font(FL_COURIER_BOLD, 11);
-        fl_color(fl_rgb_color(20, 20, 20));  // fixed dark text: legible on gold in both themes
-        fl_draw("MERGE: click atom in main mol", x() + 6, y() + bh - 4);
+        fl_color(theme::fl_rgb(theme::HOT_ATOM_COLOR));
+        fl_draw("MERGE: click atom in main mol - Esc to exit", x() + 6, y() + 12);
     }
 
     if (host_->fragment.empty()) {
