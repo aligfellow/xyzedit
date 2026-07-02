@@ -57,7 +57,7 @@ static void shade(unsigned char& r, unsigned char& g, unsigned char& b,
 
 static void fog_color(uint32_t base_rgb, double z_norm, uint32_t bg,
                       unsigned char& r, unsigned char& g, unsigned char& b) {
-    double fog = std::clamp(1.0 - z_norm, 0.0, 1.0) * constants::kFogOpacity;
+    double fog = std::clamp((1.0 - z_norm) * constants::kFogOpacity * settings().fog_strength, 0.0, 1.0);
     unsigned char br = (base_rgb >> 16) & 0xFF;
     unsigned char bg_c = (base_rgb >> 8) & 0xFF;
     unsigned char bb = base_rgb & 0xFF;
@@ -135,7 +135,8 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
 
                 double avg_z = (ai.sz + aj.sz - 2 * min_z) / (2 * z_range);
                 unsigned char r, g, b;
-                fog_color(0xC0C0C0, avg_z, bg_color, r, g, b);
+                uint32_t bond_rgb = settings().bond_color ? settings().bond_color : 0xC0C0C0;
+                fog_color(bond_rgb, avg_z, bg_color, r, g, b);
                 double bond_sz = (ai.sz + aj.sz) / 2.0;
                 scene.bonds.push_back({ai.sx + dx * fi, ai.sy + dy * fi,
                                        aj.sx - dx * fj, aj.sy - dy * fj,
