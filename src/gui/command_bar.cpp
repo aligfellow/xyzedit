@@ -32,11 +32,11 @@ public:
 
 CommandBar::CommandBar(int x, int y, int w, int h) : Fl_Group(x, y, w, h) {
     box(FL_FLAT_BOX);
-    color(theme::fl_rgb(theme::BG_STATUSBAR));
+    color(theme::fl_rgb(theme::BG_CMDBAR));
 
     status_ = new Fl_Box(x, y, w, h, "");
     status_->box(FL_FLAT_BOX);
-    status_->color(theme::fl_rgb(theme::BG_STATUSBAR));
+    status_->color(theme::fl_rgb(theme::BG_CMDBAR));
     status_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     status_->labelfont(FL_COURIER);
     status_->labelsize(16);
@@ -46,7 +46,7 @@ CommandBar::CommandBar(int x, int y, int w, int h) : Fl_Group(x, y, w, h) {
     ci->bar = this;
     input_ = ci;
     input_->box(FL_FLAT_BOX);
-    input_->color(theme::fl_rgb(theme::BG_STATUSBAR));
+    input_->color(theme::fl_rgb(theme::BG_CMDBAR));
     input_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     input_->textfont(FL_COURIER);
     input_->textsize(16);

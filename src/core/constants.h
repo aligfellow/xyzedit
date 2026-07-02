@@ -24,15 +24,18 @@ inline constexpr double kMinPickRadius = 5.0;        // minimum picking radius (
 inline constexpr double kFogOpacity = 0.65;
 
 // --- Font ---
-inline constexpr double kFontScaleMin = 0.5;
-inline constexpr double kFontScaleMax = 3.0;
-inline constexpr double kFontScaleStep = 0.1;
+// font_scale (3/4 keys) multiplies the zoom-derived label size. The clamp maxima
+// are generous so the user's scaling stays visible even when zoomed in (otherwise
+// the size saturates at the max and the keys appear to do nothing).
+inline constexpr double kFontScaleMin = 0.4;
+inline constexpr double kFontScaleMax = 4.0;
+inline constexpr double kFontScaleStep = 0.15;
 inline constexpr double kAtomLabelZoomScale = 0.25;
 inline constexpr int kAtomLabelSizeMin = 6;
-inline constexpr int kAtomLabelSizeMax = 28;
+inline constexpr int kAtomLabelSizeMax = 64;
 inline constexpr double kBondLabelZoomScale = 0.2;
 inline constexpr int kBondLabelSizeMin = 5;
-inline constexpr int kBondLabelSizeMax = 22;
+inline constexpr int kBondLabelSizeMax = 52;
 inline constexpr double kBondLabelOffsetScale = 0.6;
 
 // --- Geometry nudge ---

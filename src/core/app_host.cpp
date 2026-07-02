@@ -471,7 +471,7 @@ void AppHost::execute_command(const std::string& cmd_str) {
         case CmdType::REDETECT: cmd_redetect(cmd); break;
         case CmdType::OPT:     cmd_opt(cmd); break;
         case CmdType::HELP:
-            set_status(":d :a :t :b :bonds :s :swap :ah :dh :del :atom :smi :f :h :hh :m :inv :o :err :w :e :n :p :j :q");
+            set_status(command_summary());
             break;
         default:
             set_warning("Not implemented");

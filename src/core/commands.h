@@ -42,4 +42,27 @@ struct Command {
 
 Command parse_command(const std::string& input);
 
+// --- Command registry ---------------------------------------------------------
+// Single source of truth for command verbs, usage, and one-line help. The parser
+// maps a verb to a CmdType through this table, and the help strings are generated
+// from it, so the two can no longer drift apart.
+struct CommandSpec {
+    CmdType type;
+    std::vector<std::string> verbs;  // verbs[0] is the canonical form; the rest are aliases
+    std::string usage;               // e.g. ":d i j [value]"
+    std::string help;                // one-line description
+    std::string group;               // sidebar help section: "Geometry" | "Edit" | "Fragment" | "File"
+};
+
+const std::vector<CommandSpec>& command_specs();
+
+// Exact-match lookup of a verb to its spec, or nullptr if unknown.
+const CommandSpec* find_command(const std::string& verb);
+
+// Compact ":verb :verb ..." list of every command (for the :help status line).
+std::string command_summary();
+
+// Aligned "usage  help" block, one command per line (for the CLI -h output).
+std::string command_help_block();
+
 }  // namespace xyzedit

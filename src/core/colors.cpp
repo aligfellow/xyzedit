@@ -7,6 +7,7 @@ uint32_t BG_VIEWPORT    = 0x1e1e1e;
 uint32_t BG_PANEL       = 0x2a2a2a;
 uint32_t BG_TOOLBAR     = 0x444444;
 uint32_t BG_STATUSBAR   = 0x1e1e1e;
+uint32_t BG_CMDBAR      = 0x2f3138;
 uint32_t TEXT_PRIMARY    = 0xf0f0f0;
 uint32_t TEXT_DIM        = 0x999999;
 uint32_t SELECTION_COLOR = 0xFFD700;
@@ -20,6 +21,7 @@ void apply(const std::string& name) {
         BG_PANEL       = 0xe8e8e3;
         BG_TOOLBAR     = 0xd8d8d3;
         BG_STATUSBAR   = 0xd0d0cb;
+        BG_CMDBAR      = 0xd7d9de;
         TEXT_PRIMARY    = 0x1a1a1a;
         TEXT_DIM        = 0x666666;
         SELECTION_COLOR = 0xCC8800;
@@ -31,6 +33,7 @@ void apply(const std::string& name) {
         BG_PANEL       = 0x2a2a2a;
         BG_TOOLBAR     = 0x444444;
         BG_STATUSBAR   = 0x1e1e1e;
+        BG_CMDBAR      = 0x2f3138;
         TEXT_PRIMARY    = 0xf0f0f0;
         TEXT_DIM        = 0x999999;
         SELECTION_COLOR = 0xFFD700;

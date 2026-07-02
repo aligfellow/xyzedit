@@ -11,6 +11,7 @@ extern uint32_t BG_VIEWPORT;
 extern uint32_t BG_PANEL;
 extern uint32_t BG_TOOLBAR;
 extern uint32_t BG_STATUSBAR;
+extern uint32_t BG_CMDBAR;    // command bar - faded, distinct from viewport & sidebar
 extern uint32_t TEXT_PRIMARY;
 extern uint32_t TEXT_DIM;
 extern uint32_t SELECTION_COLOR;

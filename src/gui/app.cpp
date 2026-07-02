@@ -40,22 +40,23 @@ public:
         uint32_t body_col = ((theme::TEXT_PRIMARY & 0xFEFEFE) >> 1) +
                             ((theme::TEXT_DIM & 0xFEFEFE) >> 1);
 
-        for (int s = 0; s < HELP_SECTION_COUNT; ++s) {
+        const auto& sections = help_model();
+        for (size_t s = 0; s < sections.size(); ++s) {
             if (s > 0) hy += 3;
             if (hy + L.head_line_h + L.line_h > max_y) next_col();
             if (hy + L.head_line_h > max_y) continue;
 
             fl_font(FL_COURIER_BOLD, L.head_sz);
             fl_color(theme::fl_rgb(theme::TEXT_PRIMARY));
-            fl_draw(HELP_SECTIONS[s].heading, hx, hy);
+            fl_draw(sections[s].heading.c_str(), hx, hy);
             hy += L.head_line_h;
 
             fl_font(FL_COURIER, L.body_sz);
             fl_color(theme::fl_rgb(body_col));
-            for (int j = 0; HELP_SECTIONS[s].lines[j]; ++j) {
+            for (const auto& line : sections[s].lines) {
                 if (hy + L.line_h > max_y) next_col();
                 if (hy + L.line_h > max_y) break;
-                fl_draw(HELP_SECTIONS[s].lines[j], hx + 4, hy);
+                fl_draw(line.c_str(), hx + 4, hy);
                 hy += L.line_h;
             }
         }
@@ -129,23 +130,31 @@ App::App(int argc, char** argv) {
     tools_->box(FL_FLAT_BOX);
     tools_->color(theme::fl_rgb(theme::BG_TOOLBAR));
     {
-        int tx = vw + 4;
-        auto mk = [&](int bw, const char* label) {
-            auto* b = new Fl_Button(tx, tools_y + 3, bw, TOOLS_H - 6, label);
+        // Toolbar buttons as data: one row of equal-width columns spanning the sidebar.
+        struct ToolButton { const char* label; const char* tip; };
+        static const ToolButton TOOLBAR[] = {
+            {"+H",   "Add hydrogen to selection (:ah)"},
+            {"-H",   "Remove hydrogen from selection (:dh)"},
+            {"Del",  "Delete selected atoms (:del)"},
+            {"Inv",  "Invert stereocenter at first selected atom (:inv)"},
+            {"Bond", "Toggle bond between 2 selected atoms (:b)"},
+            {"Edit", "Set distance/angle/torsion of 2-4 selected atoms"},
+        };
+        for (const auto& tb : TOOLBAR) {
+            auto* b = new Fl_Button(0, 0, 10, 10, tb.label);
             b->box(FL_ROUNDED_BOX);
             b->down_box(FL_ROUNDED_BOX);
             b->color(theme::fl_rgb(theme::BG_TOOLBAR));
             b->selection_color(theme::fl_rgb(theme::SELECTION_COLOR));
             b->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
             b->labelsize(11);
+            b->tooltip(tb.tip);
             b->callback(btn_cb, this);
-            tx += bw + 2;
-            return b;
-        };
-        mk(26, "+H"); mk(26, "-H"); mk(32, "Del");
-        mk(28, "Inv"); mk(38, "Bond"); mk(32, "Edit");
+            tool_buttons_.push_back(b);
+        }
     }
     tools_->end();
+    layout_toolbar(vw, tools_y, sw);
 
     int help_y = tools_y + TOOLS_H;
     int help_h = vh - frag_h - TOOLS_H;
@@ -325,6 +334,20 @@ void App::start_optimization(bool optimize_all, XtbMethod method, int charge, in
 
 // --- Layout ---
 
+void App::layout_toolbar(int x, int y, int w) {
+    constexpr int TOOLS_H = 28;
+    const int n = static_cast<int>(tool_buttons_.size());
+    if (n == 0) return;
+    const int margin = 4, gap = 2;
+    int bw = std::max(1, (w - 2 * margin - (n - 1) * gap) / n);
+    int bx = x + margin;
+    for (int i = 0; i < n; ++i) {
+        int right = (i == n - 1) ? (x + w - margin) : (bx + bw);  // last column fills the remainder
+        tool_buttons_[i]->resize(bx, y + 3, right - bx, TOOLS_H - 6);
+        bx = right + gap;
+    }
+}
+
 void App::relayout() {
     int W = window_->w(), H = window_->h();
     constexpr int TOOLS_H = 28;
@@ -337,6 +360,7 @@ void App::relayout() {
     viewport_->resize(0, 0, vw, vh);
     frag_panel_->resize(vw, 0, sw, frag_h);
     tools_->resize(vw, tools_y, sw, TOOLS_H);
+    layout_toolbar(vw, tools_y, sw);
     help_box_->resize(vw, help_y, sw, vh - frag_h - TOOLS_H);
     cmdbar_->resize(0, H - CMDBAR_H, W, CMDBAR_H);
 }
