@@ -83,17 +83,21 @@ void FragPanel::resize(int x, int y, int w, int h) {
 
 void FragPanel::layout_children() {
     int gx = x(), gy = y(), gw = w();
-    int ctrl_h = 3 * (ROW + GAP) + PAD;      // dropdown + smiles + button row
+    // Controls scale with the panel so they don't look tiny under a huge viewer.
+    int row = std::clamp(h() / 16, ROW, 40);
+    int fs = std::clamp(row / 2 + 1, 12, 18);
+    int ctrl_h = 3 * (row + GAP) + PAD;
     int view_h = std::max(h() - ctrl_h, 40);
 
     frag_view_->resize(gx, gy, gw, view_h);
 
     int cy = gy + view_h + PAD;
-    choice_->resize(gx + PAD, cy, gw - 2 * PAD, ROW); cy += ROW + GAP;
-    smiles_->resize(gx + PAD, cy, gw - 2 * PAD, ROW); cy += ROW + GAP;
+    choice_->resize(gx + PAD, cy, gw - 2 * PAD, row); choice_->textsize(fs); cy += row + GAP;
+    smiles_->resize(gx + PAD, cy, gw - 2 * PAD, row); smiles_->textsize(fs); cy += row + GAP;
     int half = (gw - 2 * PAD - GAP) / 2;
-    merge_btn_->resize(gx + PAD, cy, half, ROW);
-    swap_btn_->resize(gx + PAD + half + GAP, cy, gw - 2 * PAD - half - GAP, ROW);
+    merge_btn_->resize(gx + PAD, cy, half, row);
+    swap_btn_->resize(gx + PAD + half + GAP, cy, gw - 2 * PAD - half - GAP, row);
+    merge_btn_->labelsize(fs); swap_btn_->labelsize(fs);
 }
 
 void FragPanel::update_mode_buttons() {
