@@ -22,7 +22,7 @@ public:
         fl_rectf(x(), y(), w(), h(), theme::fl_rgb(theme::BG_PANEL));
 
         auto L = compute_help_layout(w(), h() - 8);
-        int max_y = y() + h() - 18;  // reserve a line for the about footer
+        int max_y = y() + h() - 2;
         int base_x = x() + 6;
         int hx = base_x;
         int hy = y() + L.head_sz + 2;
@@ -54,54 +54,45 @@ public:
                 hy += L.line_h;
             }
         }
-
-        // About footer.
-        fl_font(FL_COURIER, 10);
-        fl_color(theme::fl_rgb(theme::TEXT_DIM));
-        fl_draw("xyzedit - a vim-style XYZ editor - by Alister S. Goodfellow",
-                x() + 6, y() + h() - 5);
     }
 };
 
+constexpr int HEADER_H = 22;
 constexpr int TOOLS_H = 52;   // two rows of edit buttons
-constexpr int TABH = 24;
 
 }  // namespace
 
 Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& fragments_dir,
                  std::function<void(const std::vector<int>&)> on_edit_geometry,
                  std::function<void()> on_pref_change,
-                 std::function<void(const std::string&)> on_set_theme)
+                 std::function<void(const std::string&)> on_set_theme,
+                 std::function<void()> on_open,
+                 std::function<void()> on_save,
+                 std::function<void()> on_save_as)
     : Fl_Group(x, y, w, h), host_(host), on_edit_geometry_(std::move(on_edit_geometry)) {
     box(FL_FLAT_BOX);
     color(theme::fl_rgb(theme::BG_PANEL));
 
-    int tabs_h = h - TOOLS_H;
-    int body_y = y + TABH, body_h = tabs_h - TABH;
-    int tools_y = y + tabs_h;
+    int py = y + HEADER_H;
+    int ph = h - HEADER_H - TOOLS_H;
 
-    tabs_ = new Fl_Tabs(x, y, w, tabs_h);
-    tabs_->box(FL_FLAT_BOX);
-    tabs_->color(theme::fl_rgb(theme::BG_TOOLBAR));
-    tabs_->selection_color(theme::fl_rgb(theme::BG_PANEL));
-    tabs_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-    tabs_->labelsize(12);
-    {
-        frag_panel_ = new FragPanel(x, body_y, w, body_h, fragments_dir);
-        frag_panel_->label("Frag");
-        frag_panel_->set_host(host_);
+    header_ = new Fl_Box(x, y, w, HEADER_H, "Fragment");
+    header_->box(FL_FLAT_BOX);
+    header_->color(theme::fl_rgb(theme::BG_TOOLBAR));
+    header_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    header_->labelfont(FL_HELVETICA_BOLD);
+    header_->labelsize(12);
+    header_->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
-        help_box_ = new HelpBox(x, body_y, w, body_h);
-        help_box_->label("Help");
+    frag_panel_ = new FragPanel(x, py, w, ph, fragments_dir);
+    frag_panel_->set_host(host_);
+    file_panel_ = new FilePanel(x, py, w, ph, std::move(on_open), std::move(on_save), std::move(on_save_as));
+    view_panel_ = new ViewPanel(x, py, w, ph, host_);
+    prefs_ = new PreferencesPanel(x, py, w, ph, std::move(on_pref_change), std::move(on_set_theme));
+    help_box_ = new HelpBox(x, py, w, ph);
+    panels_ = {frag_panel_, file_panel_, view_panel_, prefs_, help_box_};
 
-        prefs_ = new PreferencesPanel(x, body_y, w, body_h,
-                                      std::move(on_pref_change), std::move(on_set_theme));
-        prefs_->label("Prefs");
-    }
-    tabs_->end();
-    tabs_->value(frag_panel_);
-
-    tools_ = new Fl_Group(x, tools_y, w, TOOLS_H);
+    tools_ = new Fl_Group(x, y + h - TOOLS_H, w, TOOLS_H);
     tools_->box(FL_FLAT_BOX);
     tools_->color(theme::fl_rgb(theme::BG_VIEWPORT));
     {
@@ -129,8 +120,27 @@ Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& f
     }
     tools_->end();
     end();
+
+    show_panel(frag_panel_, "Fragment");
+    layout_children();
     layout_tools();
 }
+
+void Sidebar::show_panel(Fl_Widget* panel, const char* title) {
+    for (Fl_Widget* p : panels_) {
+        if (p == panel) p->show();
+        else p->hide();
+    }
+    header_->copy_label(title);
+    header_->redraw();
+    redraw();
+}
+
+void Sidebar::show_fragment() { show_panel(frag_panel_, "Fragment"); }
+void Sidebar::show_help()     { show_panel(help_box_,   "Help"); }
+void Sidebar::show_prefs()    { show_panel(prefs_,      "Preferences"); }
+void Sidebar::show_view()     { view_panel_->sync(); show_panel(view_panel_, "View"); }
+void Sidebar::show_files()    { show_panel(file_panel_, "Files"); }
 
 void Sidebar::resize(int x, int y, int w, int h) {
     Fl_Group::resize(x, y, w, h);
@@ -139,20 +149,16 @@ void Sidebar::resize(int x, int y, int w, int h) {
 
 void Sidebar::layout_children() {
     int gx = x(), gy = y(), gw = w(), gh = h();
-    int tabs_h = gh - TOOLS_H;
-    int body_y = gy + TABH, body_h = tabs_h - TABH;
-    int tools_y = gy + tabs_h;
-    tabs_->resize(gx, gy, gw, tabs_h);
-    frag_panel_->resize(gx, body_y, gw, body_h);
-    help_box_->resize(gx, body_y, gw, body_h);
-    prefs_->resize(gx, body_y, gw, body_h);
-    tools_->resize(gx, tools_y, gw, TOOLS_H);
+    int py = gy + HEADER_H;
+    int ph = gh - HEADER_H - TOOLS_H;
+    header_->resize(gx, gy, gw, HEADER_H);
+    for (Fl_Widget* p : panels_) p->resize(gx, py, gw, ph);
+    tools_->resize(gx, gy + gh - TOOLS_H, gw, TOOLS_H);
     layout_tools();
 }
 
 void Sidebar::layout_tools() {
-    // Fixed-size buttons packed top-left in a grid (wraps to a second row when
-    // the column is narrow), rather than stretched to fill the width.
+    // Fixed-size buttons packed top-left in a grid (wraps to a second row).
     const int n = static_cast<int>(buttons_.size());
     if (n == 0) return;
     int gx = tools_->x(), gy = tools_->y(), gw = tools_->w();
@@ -192,9 +198,8 @@ void Sidebar::btn_cb(Fl_Widget* w, void* data) {
 
 void Sidebar::retheme() {
     color(theme::fl_rgb(theme::BG_PANEL));
-    tabs_->color(theme::fl_rgb(theme::BG_TOOLBAR));
-    tabs_->selection_color(theme::fl_rgb(theme::BG_PANEL));
-    tabs_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    header_->color(theme::fl_rgb(theme::BG_TOOLBAR));
+    header_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     tools_->color(theme::fl_rgb(theme::BG_VIEWPORT));
     for (auto* b : buttons_) {
         b->color(theme::fl_rgb(theme::BG_TOOLBAR));
@@ -203,11 +208,9 @@ void Sidebar::retheme() {
     }
     frag_panel_->retheme();
     prefs_->retheme();
+    view_panel_->retheme();
+    file_panel_->retheme();
     redraw();
 }
-
-void Sidebar::show_fragment_tab() { tabs_->value(frag_panel_); tabs_->redraw(); }
-void Sidebar::show_help_tab()     { tabs_->value(help_box_);   tabs_->redraw(); }
-void Sidebar::show_prefs_tab()    { tabs_->value(prefs_);      tabs_->redraw(); }
 
 }  // namespace xyzedit

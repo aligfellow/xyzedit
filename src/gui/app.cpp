@@ -113,11 +113,14 @@ App::App(int argc, char** argv) {
     sp->app = this;
     splitter_ = sp;
 
-    // Sidebar: tabs (Fragment | Help) + edit-button strip, self-contained.
+    // Sidebar: single menu-driven panel + edit-button strip, self-contained.
     sidebar_ = new Sidebar(sx, vy, ssw, vh, this, resolve_data_dir("data/fragments"),
                            [this](const std::vector<int>& sel) { prefill_geometry(sel); },
                            [this] { viewport_->redraw(); },                  // live pref change
-                           [this](const std::string& t) { set_theme(t); });  // theme switch
+                           [this](const std::string& t) { set_theme(t); },   // theme switch
+                           [this] { menu_open(); },
+                           [this] { execute_command(":w"); },
+                           [this] { menu_save_as(); });
 
     cmdbar_ = new CommandBar(0, 700 - CMDBAR_H, 900, CMDBAR_H);
     cmdbar_->set_fragments_dir(resolve_data_dir("data/fragments"));
@@ -229,13 +232,13 @@ void App::handle_escape() {
 }
 void App::on_fragment_loaded() {
     sidebar_->frag_panel()->load_fragment_view();
-    sidebar_->show_fragment_tab();  // surface the fragment when one is loaded
+    sidebar_->show_fragment();  // surface the fragment when one is loaded
 }
 void App::on_fragment_changed() { sidebar_->frag_panel()->refresh_view(); }
 void App::on_frame_changed() { viewport_->set_molecule(&mol); }
 void App::on_selection_changed() { update_selection_info(); }
 void App::on_view_changed() { sidebar_->set_show_numbers(viewport_->view.show_numbers); }
-void App::on_help() { sidebar_->show_help_tab(); }
+void App::on_help() { sidebar_->show_help(); }
 
 bool App::confirm_overwrite_multiframe() {
     return fl_choice("This file has %d frames. Saving will overwrite with single frame.\n"
@@ -332,21 +335,15 @@ void App::build_menu() {
     menubar_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     menubar_->textsize(13);
 
-    menubar_->add("File/Open...",    FL_COMMAND + 'o', menu_cb, this);
-    menubar_->add("File/Save",       FL_COMMAND + 's', menu_cb, this);
-    menubar_->add("File/Save As...", 0,                menu_cb, this, FL_MENU_DIVIDER);
-    menubar_->add("File/Quit",       FL_COMMAND + 'q', menu_cb, this);
-
-    menubar_->add("View/Dark theme",  0, menu_cb, this, FL_MENU_RADIO | (theme_name_ == "dark"  ? FL_MENU_VALUE : 0));
-    menubar_->add("View/Light theme", 0, menu_cb, this, FL_MENU_RADIO | (theme_name_ == "light" ? FL_MENU_VALUE : 0));
-    menubar_->add("View/Atom numbers", 0, menu_cb, this, FL_MENU_TOGGLE);
-    menubar_->add("View/Bonds",        0, menu_cb, this, FL_MENU_TOGGLE | FL_MENU_VALUE);
-    menubar_->add("View/Bond lengths", 0, menu_cb, this, FL_MENU_TOGGLE);
-
-    menubar_->add("Preferences", 0, menu_cb, this);  // top-level -> Prefs sidebar tab
-
-    menubar_->add("Help/Commands", 0, menu_cb, this);
-    menubar_->add("Help/About",    0, menu_cb, this);
+    // Bare top-level items: each opens its panel in the sidebar (all interaction
+    // flows through the sidebar). Quit and About are the two direct actions.
+    menubar_->add("File",        FL_COMMAND + 'o', menu_cb, this);
+    menubar_->add("View",        0,                menu_cb, this);
+    menubar_->add("Fragment",    0,                menu_cb, this);
+    menubar_->add("Preferences", 0,                menu_cb, this);
+    menubar_->add("Help",        0,                menu_cb, this);
+    menubar_->add("About",       0,                menu_cb, this);
+    menubar_->add("Quit",        FL_COMMAND + 'q', menu_cb, this);
 }
 
 void App::menu_cb(Fl_Widget* w, void* data) {
@@ -354,18 +351,13 @@ void App::menu_cb(Fl_Widget* w, void* data) {
     const Fl_Menu_Item* mi = static_cast<Fl_Menu_Bar*>(w)->mvalue();
     if (!mi || !mi->label()) return;
     std::string label = mi->label();
-    if (label == "Open...")            app->menu_open();
-    else if (label == "Save")          app->execute_command(":w");
-    else if (label == "Save As...")    app->menu_save_as();
-    else if (label == "Quit")          app->execute_command(":q");
-    else if (label == "Dark theme")    app->set_theme("dark");
-    else if (label == "Light theme")   app->set_theme("light");
-    else if (label == "Atom numbers")  app->dispatch_action(InputAction::ToggleNumbers);
-    else if (label == "Bonds")         app->dispatch_action(InputAction::ToggleBonds);
-    else if (label == "Bond lengths")  app->dispatch_action(InputAction::ToggleLengths);
-    else if (label == "Preferences")   app->sidebar_->show_prefs_tab();
-    else if (label == "Commands")      app->sidebar_->show_help_tab();
-    else if (label == "About")         app->set_status("xyzedit - a vim-style molecular XYZ editor - by Alister S. Goodfellow");
+    if (label == "File")              app->sidebar_->show_files();
+    else if (label == "View")         app->sidebar_->show_view();
+    else if (label == "Fragment")     app->sidebar_->show_fragment();
+    else if (label == "Preferences")  app->sidebar_->show_prefs();
+    else if (label == "Help")         app->sidebar_->show_help();
+    else if (label == "About")        app->set_status("xyzedit - a vim-style molecular XYZ editor - by Alister S. Goodfellow");
+    else if (label == "Quit")         app->execute_command(":q");
 }
 
 void App::menu_open() {
