@@ -4,7 +4,6 @@
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Menu_Bar.H>
 #include <FL/Fl_Native_File_Chooser.H>
-#include <FL/Fl_Tabs.H>
 #include <FL/fl_ask.H>
 #include <FL/fl_draw.H>
 
@@ -14,57 +13,11 @@
 #include <iostream>
 
 #include "core/constants.h"
-#include "core/fragments.h"
-#include "core/help_text.h"
 #include "core/paths.h"
 #include "core/selection.h"
 #include "gui/theme.h"
 
 namespace xyzedit {
-
-// Help box that renders HELP_SECTIONS in columns, adapting to available space
-class HelpBox : public Fl_Widget {
-public:
-    HelpBox(int x, int y, int w, int h) : Fl_Widget(x, y, w, h) {}
-    void draw() override {
-        fl_rectf(x(), y(), w(), h(), theme::fl_rgb(theme::BG_PANEL));
-
-        auto L = compute_help_layout(w(), h() - 8);
-        int max_y = y() + h() - 2;
-        int base_x = x() + 6;
-        int hx = base_x;
-        int hy = y() + L.head_sz + 2;
-        int col = 0;
-
-        auto next_col = [&]() {
-            if (col == 0) { col = 1; hx = base_x + L.col_w; hy = y() + L.head_sz + 2; }
-        };
-
-        uint32_t body_col = ((theme::TEXT_PRIMARY & 0xFEFEFE) >> 1) +
-                            ((theme::TEXT_DIM & 0xFEFEFE) >> 1);
-
-        const auto& sections = help_model();
-        for (size_t s = 0; s < sections.size(); ++s) {
-            if (s > 0) hy += 3;
-            if (hy + L.head_line_h + L.line_h > max_y) next_col();
-            if (hy + L.head_line_h > max_y) continue;
-
-            fl_font(FL_COURIER_BOLD, L.head_sz);
-            fl_color(theme::fl_rgb(theme::TEXT_PRIMARY));
-            fl_draw(sections[s].heading.c_str(), hx, hy);
-            hy += L.head_line_h;
-
-            fl_font(FL_COURIER, L.body_sz);
-            fl_color(theme::fl_rgb(body_col));
-            for (const auto& line : sections[s].lines) {
-                if (hy + L.line_h > max_y) next_col();
-                if (hy + L.line_h > max_y) break;
-                fl_draw(line.c_str(), hx + 4, hy);
-                hy += L.line_h;
-            }
-        }
-    }
-};
 
 class AppWindow : public Fl_Double_Window {
 public:
@@ -157,64 +110,9 @@ App::App(int argc, char** argv) {
     sp->app = this;
     splitter_ = sp;
 
-    // Sidebar column: a tabbed panel (Fragment / Help) on top, and a persistent
-    // edit-button strip along the bottom.
-    constexpr int TOOLS_H = 28;
-    constexpr int TABH = 24;  // Fl_Tabs label row height
-    int tabs_h = vh - TOOLS_H;
-    int body_y = vy + TABH;
-    int body_h = tabs_h - TABH;
-    int tools_y = vy + tabs_h;
-
-    sidebar_tabs_ = new Fl_Tabs(sx, vy, ssw, tabs_h);
-    sidebar_tabs_->box(FL_FLAT_BOX);
-    sidebar_tabs_->color(theme::fl_rgb(theme::BG_TOOLBAR));          // tab-bar background
-    sidebar_tabs_->selection_color(theme::fl_rgb(theme::BG_PANEL));  // active tab / body
-    sidebar_tabs_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-    sidebar_tabs_->labelsize(12);
-    {
-        // Fragment tab (the loaded fragment / fragment list).
-        frag_panel_ = new FragPanel(sx, body_y, ssw, body_h, resolve_data_dir("data/fragments"));
-        frag_panel_->label("Fragment");
-        frag_panel_->set_host(this);
-
-        // Help tab (the command/key cheat sheet).
-        help_box_ = new HelpBox(sx, body_y, ssw, body_h);
-        help_box_->label("Help");
-    }
-    sidebar_tabs_->end();
-    sidebar_tabs_->value(frag_panel_);  // default to the Fragment tab
-
-    // Persistent edit-button strip along the bottom of the sidebar. Rounded-flat
-    // buttons (smooth via 1.4 AA, no gloss) that highlight on press.
-    tools_ = new Fl_Group(sx, tools_y, ssw, TOOLS_H);
-    tools_->box(FL_FLAT_BOX);
-    tools_->color(theme::fl_rgb(theme::BG_PANEL));
-    {
-        struct ToolButton { const char* label; const char* tip; };
-        static const ToolButton TOOLBAR[] = {
-            {"+H",   "Add hydrogen to selection (:ah)"},
-            {"-H",   "Remove hydrogen from selection (:dh)"},
-            {"Del",  "Delete selected atoms (:del)"},
-            {"Inv",  "Invert stereocenter at first selected atom (:inv)"},
-            {"Bond", "Toggle bond between 2 selected atoms (:b)"},
-            {"Edit", "Set distance/angle/torsion of 2-4 selected atoms"},
-        };
-        for (const auto& tb : TOOLBAR) {
-            auto* b = new Fl_Button(0, 0, 10, 10, tb.label);
-            b->box(FL_RFLAT_BOX);
-            b->down_box(FL_RFLAT_BOX);
-            b->color(theme::fl_rgb(theme::BG_TOOLBAR));
-            b->selection_color(theme::fl_rgb(theme::SELECTION_COLOR));
-            b->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-            b->labelsize(11);
-            b->tooltip(tb.tip);
-            b->callback(btn_cb, this);
-            tool_buttons_.push_back(b);
-        }
-    }
-    tools_->end();
-    layout_toolbar(sx, tools_y, ssw);
+    // Sidebar: tabs (Fragment | Help) + edit-button strip, self-contained.
+    sidebar_ = new Sidebar(sx, vy, ssw, vh, this, resolve_data_dir("data/fragments"),
+                           [this](const std::vector<int>& sel) { prefill_geometry(sel); });
 
     cmdbar_ = new CommandBar(0, 700 - CMDBAR_H, 900, CMDBAR_H);
     cmdbar_->set_fragments_dir(resolve_data_dir("data/fragments"));
@@ -251,7 +149,7 @@ int App::run() {
 void App::set_status(const std::string& s) { cmdbar_->set_status(s); }
 void App::set_warning(const std::string& s) { cmdbar_->set_warning(s); }
 ViewState& App::get_view() { return viewport_->view; }
-void App::do_redraw() { viewport_->redraw(); frag_panel_->redraw(); }  // keep the merge banner in sync
+void App::do_redraw() { viewport_->redraw(); sidebar_->frag_panel()->redraw(); }  // keep the merge banner in sync
 
 void App::update_title() {
     std::string title = "xyzedit";
@@ -320,18 +218,17 @@ void App::handle_escape() {
         clear_selection();
         update_selection_info();
         merge_pending = false;
-        frag_panel_->redraw();  // clear the merge banner
+        sidebar_->frag_panel()->redraw();  // clear the merge banner
     }
 }
 void App::on_fragment_loaded() {
-    frag_panel_->load_fragment_view();
-    sidebar_tabs_->value(frag_panel_);  // surface the fragment when one is loaded
-    sidebar_tabs_->redraw();
+    sidebar_->frag_panel()->load_fragment_view();
+    sidebar_->show_fragment_tab();  // surface the fragment when one is loaded
 }
-void App::on_fragment_changed() { frag_panel_->refresh_view(); }
+void App::on_fragment_changed() { sidebar_->frag_panel()->refresh_view(); }
 void App::on_frame_changed() { viewport_->set_molecule(&mol); }
 void App::on_selection_changed() { update_selection_info(); }
-void App::on_view_changed() { frag_panel_->set_show_numbers(viewport_->view.show_numbers); }
+void App::on_view_changed() { sidebar_->set_show_numbers(viewport_->view.show_numbers); }
 
 bool App::confirm_overwrite_multiframe() {
     return fl_choice("This file has %d frames. Saving will overwrite with single frame.\n"
@@ -395,40 +292,18 @@ void App::start_optimization(bool optimize_all, XtbMethod method, int charge, in
 
 // --- Layout ---
 
-void App::layout_toolbar(int x, int y, int w) {
-    constexpr int TOOLS_H = 28;
-    const int n = static_cast<int>(tool_buttons_.size());
-    if (n == 0) return;
-    const int margin = 4, gap = 2;
-    int bw = std::max(1, (w - 2 * margin - (n - 1) * gap) / n);
-    int bx = x + margin;
-    for (int i = 0; i < n; ++i) {
-        int right = (i == n - 1) ? (x + w - margin) : (bx + bw);  // last column fills the remainder
-        tool_buttons_[i]->resize(bx, y + 3, right - bx, TOOLS_H - 6);
-        bx = right + gap;
-    }
-}
-
 void App::relayout() {
     int W = window_->w(), H = window_->h();
-    constexpr int TOOLS_H = 28, TABH = 24, SPLIT_W = 5, MENU_H = 26;
+    constexpr int SPLIT_W = 5, MENU_H = 26;
     int sw = static_cast<int>(W * sidebar_ratio_);
     int vw = W - sw;
     int vy = MENU_H, vh = H - MENU_H - CMDBAR_H;
     int sx = vw + SPLIT_W, ssw = sw - SPLIT_W;
 
-    int tabs_h = vh - TOOLS_H;
-    int body_y = vy + TABH, body_h = tabs_h - TABH;
-    int tools_y = vy + tabs_h;
-
     menubar_->resize(0, 0, W, MENU_H);
     viewport_->resize(0, vy, vw, vh);
     splitter_->resize(vw, vy, SPLIT_W, vh);
-    sidebar_tabs_->resize(sx, vy, ssw, tabs_h);
-    frag_panel_->resize(sx, body_y, ssw, body_h);
-    help_box_->resize(sx, body_y, ssw, body_h);
-    tools_->resize(sx, tools_y, ssw, TOOLS_H);
-    layout_toolbar(sx, tools_y, ssw);
+    sidebar_->resize(sx, vy, ssw, vh);   // Sidebar lays out its own children
     cmdbar_->resize(0, H - CMDBAR_H, W, CMDBAR_H);
 }
 
@@ -479,7 +354,7 @@ void App::menu_cb(Fl_Widget* w, void* data) {
     else if (label == "Atom numbers")  app->dispatch_action(InputAction::ToggleNumbers);
     else if (label == "Bonds")         app->dispatch_action(InputAction::ToggleBonds);
     else if (label == "Bond lengths")  app->dispatch_action(InputAction::ToggleLengths);
-    else if (label == "Commands")    { app->sidebar_tabs_->value(app->help_box_); app->sidebar_tabs_->redraw(); }
+    else if (label == "Commands")      app->sidebar_->show_help_tab();
     else if (label == "About")         fl_message("xyzedit - a lightweight, vim-style molecular XYZ editor.");
 }
 
@@ -516,16 +391,7 @@ void App::retheme() {
     window_->color(theme::fl_rgb(theme::BG_PANEL));
     menubar_->color(theme::fl_rgb(theme::BG_TOOLBAR));
     menubar_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-    sidebar_tabs_->color(theme::fl_rgb(theme::BG_TOOLBAR));
-    sidebar_tabs_->selection_color(theme::fl_rgb(theme::BG_PANEL));
-    sidebar_tabs_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-    tools_->color(theme::fl_rgb(theme::BG_PANEL));
-    for (auto* b : tool_buttons_) {
-        b->color(theme::fl_rgb(theme::BG_TOOLBAR));
-        b->selection_color(theme::fl_rgb(theme::SELECTION_COLOR));
-        b->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-    }
-    frag_panel_->retheme();
+    sidebar_->retheme();
     cmdbar_->retheme();
     window_->redraw();
 }
@@ -580,46 +446,16 @@ void App::window_cb(Fl_Widget*, void* data) {
     app->window_->hide();
 }
 
-void App::btn_cb(Fl_Widget* w, void* data) {
-    auto* app = static_cast<App*>(data);
-    std::string lbl = w->label() ? w->label() : "";
-    auto& sel = app->viewport_->selection;
-
-    if (lbl == "+H") {
-        if (sel.empty()) { app->set_warning("Select atom(s) first"); return; }
-        std::string cmd = ":ah";
-        for (int i : sel) cmd += " " + std::to_string(i);
-        app->execute_command(cmd);
-    } else if (lbl == "-H") {
-        if (sel.empty()) { app->set_warning("Select atom(s) first"); return; }
-        std::string cmd = ":dh";
-        for (int i : sel) cmd += " " + std::to_string(i);
-        app->execute_command(cmd);
-    } else if (lbl == "Del") {
-        if (sel.empty()) { app->set_warning("Select atom(s) first"); return; }
-        std::string cmd = ":del";
-        for (int i : sel) cmd += " " + std::to_string(i);
-        app->execute_command(cmd);
-    } else if (lbl == "Inv") {
-        if (sel.empty()) { app->set_warning("Select a stereocenter"); return; }
-        app->execute_command(":inv " + std::to_string(sel[0]));
-    } else if (lbl == "Bond") {
-        if (sel.size() != 2) { app->set_warning("Select exactly 2 atoms"); return; }
-        app->execute_command(":b " + std::to_string(sel[0]) + " " + std::to_string(sel[1]));
-    } else if (lbl == "Edit") {
-        // Prefill the command bar with the geometry command for the current selection,
-        // cursor ready for the value (e.g. ":a 1 2 3 "). Precise value entry through the
-        // same command path; +/- keys still nudge interactively.
-        if (sel.size() < 2 || sel.size() > 4) {
-            app->set_warning("Select 2-4 atoms for geometry edit");
-            return;
-        }
-        const char* verb = (sel.size() == 2) ? "d" : (sel.size() == 3) ? "a" : "t";
-        std::string cmd = verb;
-        for (int i : sel) cmd += " " + std::to_string(i);
-        cmd += " ";  // ready for the value
-        app->cmdbar_->activate_command_with(cmd);
-    }
+void App::prefill_geometry(const std::vector<int>& sel) {
+    // Edit button: prefill the command bar with the geometry command for the current
+    // selection (e.g. ":a 1 2 3 "), cursor ready for the value - same command path as
+    // typing; the +/- keys still nudge interactively.
+    if (sel.size() < 2 || sel.size() > 4) return;
+    const char* verb = (sel.size() == 2) ? "d" : (sel.size() == 3) ? "a" : "t";
+    std::string cmd = verb;
+    for (int i : sel) cmd += " " + std::to_string(i);
+    cmd += " ";  // ready for the value
+    cmdbar_->activate_command_with(cmd);
 }
 
 }  // namespace xyzedit
