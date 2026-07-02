@@ -40,6 +40,11 @@ public:
     int file_idx = -1;
 
     bool merge_pending = false;
+    bool swap_pending = false;   // armed by :swap X (no selection); click atoms to change element
+    int swap_element = 0;        // target Z while swap_pending
+
+    // A single bare atom of swap_element (empty if none) - the swap-mode preview.
+    Molecule swap_preview() const;
     std::optional<int> last_merge_start;
     std::optional<int> last_merge_end;
 

@@ -485,6 +485,8 @@ void X11App::handle_key(XKeyEvent& ev) {
         } else {
             selection_.clear();
             merge_pending = false;
+            swap_pending = false;
+            swap_element = 0;
             update_selection_info();
         }
     } else if (len == 1 && text[0] == ':') {
