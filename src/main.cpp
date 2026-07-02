@@ -7,7 +7,7 @@
 int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "-h") == 0 || std::strcmp(argv[i], "--help") == 0) {
-            std::puts(xyzedit::CLI_HELP);
+            std::puts(xyzedit::cli_help().c_str());
             return 0;
         }
     }

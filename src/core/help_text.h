@@ -1,5 +1,9 @@
 #pragma once
 
+#include <string>
+
+#include "core/commands.h"
+
 namespace xyzedit {
 
 struct HelpSection {
@@ -112,51 +116,42 @@ inline HelpLayout compute_help_layout(int avail_w, int avail_h) {
     return {body_sz, head_sz, body_sz + 3, head_sz + 4, col_w};
 }
 
-inline const char* CLI_HELP =
-    "xyzedit - lightweight molecular editor for XYZ files\n"
-    "\n"
-    "Usage: xyzedit [options] [file.xyz]\n"
-    "\n"
-    "Options:\n"
-    "  -h, --help    Show this help\n"
-    "  -d            Dark theme (default)\n"
-    "  -l            Light theme\n"
-    "\n"
-    "Commands:\n"
-    "  :d i j [val]      Distance (query or set)\n"
-    "  :a i j k [val]    Angle\n"
-    "  :t i j k l [val]  Torsion\n"
-    "  :b [i j]          Toggle bond (uses selection if no args)\n"
-    "  :bonds            Re-detect all bonds from geometry (VDW thresholds)\n"
-    "  :s i [i...]       Select (:s 1-5, :s *, :s none)\n"
-    "  :swap sym [i]     Swap element in place\n"
-    "  :ah [i...]        Add hydrogen\n"
-    "  :dh [i...]        Remove hydrogen\n"
-    "  :del [i...] | *   Delete atoms\n"
-    "  :atom sym [i]     Generate saturated atom fragment\n"
-    "  :smi SMILES       Load SMILES fragment\n"
-    "  :f name|help|clear Load/list/clear XYZ fragment\n"
-    "  :h [i]            Set hot atom / cycle expendable H\n"
-    "  :m [i]            Merge fragment at atom\n"
-    "  :inv [center [idx1 idx2]]  Invert stereocenter (auto-pick or swap given groups)\n"
-    "  :o [all] [gfn2] [c=N] [m=N] [l=level]  Optimize\n"
-    "  :err              Show last optimization error\n"
-    "  :w [file]  :e file  Save / Open\n"
-    "  :n [N] / :p [N]   Next/prev frame or file (step N, default 1)\n"
-    "  :j N              Jump to frame N (1-based, within current file)\n"
-    "  @:                Repeat last command\n"
-    "  :q / :q! / :wq    Quit\n"
-    "\n"
-    "Keys:\n"
-    "  :         Command mode\n"
-    "  Esc       Clear / cancel\n"
-    "  + -       Nudge distance/angle/torsion\n"
-    "  g / G     Grow / shrink selection\n"
-    "  1 2         Zoom in/out\n"
-    "  3 4       Font size\n"
-    "  n b l     Toggle numbers/bonds/lengths\n"
-    "  Ctrl+Z/Y  Undo/redo\n"
-    "  R-drag or Shift+L-drag  Box-select\n"
-    "  L/M-drag  Rotate\n";
+// CLI help for -h/--help. The command list is generated from the command registry
+// (command_help_block) so it can never fall out of sync with the parser.
+inline std::string cli_help() {
+    // Same alignment as command_help_block() for the non-parser extras below.
+    auto extra = [](const std::string& usage, const std::string& help) {
+        std::string line = "  " + usage;
+        if (line.size() < 38) line.append(38 - line.size(), ' ');
+        else line += "  ";
+        return line + help + "\n";
+    };
+    return
+        "xyzedit - lightweight molecular editor for XYZ files\n"
+        "\n"
+        "Usage: xyzedit [options] [file.xyz]\n"
+        "\n"
+        "Options:\n"
+        "  -h, --help    Show this help\n"
+        "  -d            Dark theme (default)\n"
+        "  -l            Light theme\n"
+        "\n"
+        "Commands:\n"
+        + command_help_block()
+        + extra(":err", "Show last optimization error")
+        + extra("@:", "Repeat last command") +
+        "\n"
+        "Keys:\n"
+        "  :         Command mode\n"
+        "  Esc       Clear / cancel\n"
+        "  + -       Nudge distance/angle/torsion\n"
+        "  g / G     Grow / shrink selection\n"
+        "  1 2       Zoom in/out\n"
+        "  3 4       Font size\n"
+        "  n b l     Toggle numbers/bonds/lengths\n"
+        "  Ctrl+Z/Y  Undo/redo\n"
+        "  R-drag or Shift+L-drag  Box-select\n"
+        "  L/M-drag  Rotate\n";
+}
 
 }  // namespace xyzedit

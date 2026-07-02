@@ -7,6 +7,50 @@ using namespace xyzedit;
 TEST_CASE("Parse :q") {
     REQUIRE(parse_command("q").type == CmdType::QUIT);
     REQUIRE(parse_command("quit").type == CmdType::QUIT);
+    // q! and wq inject a marker arg
+    auto force = parse_command("q!");
+    REQUIRE(force.type == CmdType::QUIT);
+    REQUIRE(force.args.size() == 1);
+    REQUIRE(force.args[0] == "!");
+    auto wq = parse_command("wq");
+    REQUIRE(wq.type == CmdType::QUIT);
+    REQUIRE(wq.args.size() == 1);
+    REQUIRE(wq.args[0] == "wq");
+}
+
+TEST_CASE("Parse edit commands - strict args (registry)") {
+    // :swap sym [i]
+    REQUIRE(parse_command("swap C").error.empty());
+    REQUIRE(parse_command("swap C 1").error.empty());
+    REQUIRE_FALSE(parse_command("swap").error.empty());        // needs a symbol
+    REQUIRE_FALSE(parse_command("swap C x").error.empty());    // non-int index
+    REQUIRE_FALSE(parse_command("swap C 1 2").error.empty());  // too many
+
+    // :atom sym [i]
+    REQUIRE(parse_command("atom Mn").error.empty());
+    REQUIRE_FALSE(parse_command("atom").error.empty());
+    REQUIRE_FALSE(parse_command("atom C 1 2").error.empty());
+
+    // :h / :hh [i]
+    REQUIRE(parse_command("h").error.empty());
+    REQUIRE(parse_command("h 1").error.empty());
+    REQUIRE(parse_command("hot 1").type == CmdType::HOT);
+    REQUIRE_FALSE(parse_command("h x").error.empty());
+    REQUIRE_FALSE(parse_command("h 1 2").error.empty());
+    REQUIRE(parse_command("hh 1").error.empty());
+    REQUIRE_FALSE(parse_command("hh x").error.empty());
+
+    // :m [i]
+    REQUIRE(parse_command("m").error.empty());
+    REQUIRE(parse_command("merge 3").type == CmdType::MERGE);
+    REQUIRE_FALSE(parse_command("m x").error.empty());
+    REQUIRE_FALSE(parse_command("m 1 2").error.empty());
+
+    // no-arg-constraint commands
+    REQUIRE(parse_command("ah").type == CmdType::ADD_H);
+    REQUIRE(parse_command("smi c1ccccc1").type == CmdType::SMILES);
+    REQUIRE(parse_command("o all gfn2").type == CmdType::OPT);
+    REQUIRE(parse_command("f benzene").type == CmdType::FRAG);
 }
 
 TEST_CASE("Parse :w") {
