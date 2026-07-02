@@ -100,16 +100,37 @@ public:
     }
 };
 
+// Draggable divider between the main viewport and the sidebar. Draws a subtle
+// grip line so the user can see it is draggable.
+class Splitter : public Fl_Box {
+public:
+    App* app = nullptr;
+    Splitter(int x, int y, int w, int h) : Fl_Box(x, y, w, h) {}
+    int handle(int e) override {
+        switch (e) {
+            case FL_ENTER: fl_cursor(FL_CURSOR_WE); return 1;
+            case FL_LEAVE: fl_cursor(FL_CURSOR_DEFAULT); return 1;
+            case FL_PUSH:  return 1;
+            case FL_DRAG:  if (app) app->set_sidebar_ratio_from_x(Fl::event_x()); return 1;
+            default:       return Fl_Box::handle(e);
+        }
+    }
+    void draw() override {
+        fl_rectf(x(), y(), w(), h(), theme::fl_rgb(theme::BG_PANEL));
+        fl_color(theme::fl_rgb(theme::BG_TOOLBAR));
+        int cx = x() + w() / 2;
+        fl_line(cx, y(), cx, y() + h());
+    }
+};
+
 App::App(int argc, char** argv) {
     std::string theme_name = "dark";
-    std::string scheme = "gleam";  // FLTK widget scheme: base | plastic | gtk+ | gleam
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "-l") == 0) theme_name = "light";
         else if (std::strcmp(argv[i], "-d") == 0) theme_name = "dark";
-        else if (std::strcmp(argv[i], "-scheme") == 0 && i + 1 < argc) scheme = argv[++i];
     }
     theme::apply(theme_name);
-    Fl::scheme(scheme.c_str());    // widget look; override with -scheme <name>
+    Fl::scheme("gtk+");            // minimal effect on our flat UI; mainly tabs/scrollbars
     Fl::visible_focus(0);          // no dotted focus rectangles on buttons
 
     auto* win = new AppWindow(900, 700, "xyzedit");
@@ -118,13 +139,20 @@ App::App(int argc, char** argv) {
     window_->color(theme::fl_rgb(theme::BG_PANEL));
     window_->callback(window_cb, this);
 
+    constexpr int SPLIT_W = 5;
     int vy = 0;
     int vh = 700 - CMDBAR_H;
-    int sw = static_cast<int>(900 * SIDEBAR_RATIO);
-    int vw = 900 - sw;
+    int sw = static_cast<int>(900 * sidebar_ratio_);
+    int vw = 900 - sw;         // splitter x = right edge of the viewport
+    int sx = vw + SPLIT_W;     // sidebar content x
+    int ssw = sw - SPLIT_W;    // sidebar content width
     viewport_ = new MolViewport(0, vy, vw, vh);
     viewport_->callback(viewport_cb, this);
     viewport_->set_host(this);  // route viewport key actions through the shared keymap
+
+    auto* sp = new Splitter(vw, vy, SPLIT_W, vh);
+    sp->app = this;
+    splitter_ = sp;
 
     // Sidebar column: a tabbed panel (Fragment / Files / Help) on top so the help is
     // only shown when wanted, and a persistent edit-button strip along the bottom.
@@ -135,7 +163,7 @@ App::App(int argc, char** argv) {
     int body_h = tabs_h - TABH;
     int tools_y = vy + tabs_h;
 
-    sidebar_tabs_ = new Fl_Tabs(vw, vy, sw, tabs_h);
+    sidebar_tabs_ = new Fl_Tabs(sx, vy, ssw, tabs_h);
     sidebar_tabs_->box(FL_FLAT_BOX);
     sidebar_tabs_->color(theme::fl_rgb(theme::BG_TOOLBAR));          // tab-bar background
     sidebar_tabs_->selection_color(theme::fl_rgb(theme::BG_PANEL));  // active tab / body
@@ -143,15 +171,15 @@ App::App(int argc, char** argv) {
     sidebar_tabs_->labelsize(12);
     {
         // Fragment tab (the loaded fragment / fragment list).
-        frag_panel_ = new FragPanel(vw, body_y, sw, body_h, resolve_data_dir("data/fragments"));
+        frag_panel_ = new FragPanel(sx, body_y, ssw, body_h, resolve_data_dir("data/fragments"));
         frag_panel_->label("Fragment");
         frag_panel_->set_host(this);
 
         // Files tab: discover .xyz files (populated from the filesystem).
-        tab_files_ = new Fl_Group(vw, body_y, sw, body_h, "Files");
+        tab_files_ = new Fl_Group(sx, body_y, ssw, body_h, "Files");
         tab_files_->box(FL_FLAT_BOX);
         tab_files_->color(theme::fl_rgb(theme::BG_PANEL));
-        file_browser_ = new Fl_Browser(vw + 3, body_y + 3, sw - 6, body_h - 6);
+        file_browser_ = new Fl_Browser(sx + 3, body_y + 3, ssw - 6, body_h - 6);
         file_browser_->box(FL_FLAT_BOX);
         file_browser_->color(theme::fl_rgb(theme::BG_VIEWPORT));
         file_browser_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
@@ -159,19 +187,23 @@ App::App(int argc, char** argv) {
         file_browser_->textfont(FL_COURIER);
         file_browser_->textsize(12);
         file_browser_->format_char(0);  // treat text literally (filenames may contain '@')
+        file_browser_->scrollbar.box(FL_FLAT_BOX);
+        file_browser_->scrollbar.slider(FL_FLAT_BOX);
+        file_browser_->scrollbar.color(theme::fl_rgb(theme::BG_PANEL));
+        file_browser_->scrollbar.selection_color(theme::fl_rgb(theme::BG_TOOLBAR));
         file_browser_->callback(file_browser_cb, this);
         tab_files_->end();
 
         // Help tab (the command/key cheat sheet).
-        help_box_ = new HelpBox(vw, body_y, sw, body_h);
+        help_box_ = new HelpBox(sx, body_y, ssw, body_h);
         help_box_->label("Help");
     }
     sidebar_tabs_->end();
     sidebar_tabs_->value(frag_panel_);  // default to the Fragment tab
 
-    // Persistent edit-button strip along the bottom of the sidebar. Flat buttons
-    // (no scheme gloss) that highlight on press.
-    tools_ = new Fl_Group(vw, tools_y, sw, TOOLS_H);
+    // Persistent edit-button strip along the bottom of the sidebar. Rounded-flat
+    // buttons (smooth via 1.4 AA, no gloss) that highlight on press.
+    tools_ = new Fl_Group(sx, tools_y, ssw, TOOLS_H);
     tools_->box(FL_FLAT_BOX);
     tools_->color(theme::fl_rgb(theme::BG_PANEL));
     {
@@ -186,8 +218,8 @@ App::App(int argc, char** argv) {
         };
         for (const auto& tb : TOOLBAR) {
             auto* b = new Fl_Button(0, 0, 10, 10, tb.label);
-            b->box(FL_FLAT_BOX);
-            b->down_box(FL_FLAT_BOX);
+            b->box(FL_RFLAT_BOX);
+            b->down_box(FL_RFLAT_BOX);
             b->color(theme::fl_rgb(theme::BG_TOOLBAR));
             b->selection_color(theme::fl_rgb(theme::SELECTION_COLOR));
             b->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
@@ -198,7 +230,7 @@ App::App(int argc, char** argv) {
         }
     }
     tools_->end();
-    layout_toolbar(vw, tools_y, sw);
+    layout_toolbar(sx, tools_y, ssw);
 
     cmdbar_ = new CommandBar(0, 700 - CMDBAR_H, 900, CMDBAR_H);
     cmdbar_->set_fragments_dir(resolve_data_dir("data/fragments"));
@@ -208,12 +240,9 @@ App::App(int argc, char** argv) {
     window_->size_range(600, 400);
     window_->end();
 
-    // Collect all file args (skip flags and the -scheme value)
+    // Collect all file args (skip flags)
     for (int i = 1; i < argc; ++i) {
-        if (argv[i][0] == '-') {
-            if (std::strcmp(argv[i], "-scheme") == 0) ++i;  // skip its value
-            continue;
-        }
+        if (argv[i][0] == '-') continue;
         input_files.emplace_back(argv[i]);
     }
     if (!input_files.empty()) {
@@ -407,23 +436,34 @@ void App::layout_toolbar(int x, int y, int w) {
 
 void App::relayout() {
     int W = window_->w(), H = window_->h();
-    constexpr int TOOLS_H = 28, TABH = 24;
-    int sw = static_cast<int>(W * SIDEBAR_RATIO);
+    constexpr int TOOLS_H = 28, TABH = 24, SPLIT_W = 5;
+    int sw = static_cast<int>(W * sidebar_ratio_);
     int vw = W - sw, vh = H - CMDBAR_H;
+    int sx = vw + SPLIT_W, ssw = sw - SPLIT_W;
 
     int tabs_h = vh - TOOLS_H;
     int body_y = TABH, body_h = tabs_h - TABH;
     int tools_y = tabs_h;
 
     viewport_->resize(0, 0, vw, vh);
-    sidebar_tabs_->resize(vw, 0, sw, tabs_h);
-    frag_panel_->resize(vw, body_y, sw, body_h);
-    tab_files_->resize(vw, body_y, sw, body_h);
-    file_browser_->resize(vw + 3, body_y + 3, sw - 6, body_h - 6);
-    help_box_->resize(vw, body_y, sw, body_h);
-    tools_->resize(vw, tools_y, sw, TOOLS_H);
-    layout_toolbar(vw, tools_y, sw);
+    splitter_->resize(vw, 0, SPLIT_W, vh);
+    sidebar_tabs_->resize(sx, 0, ssw, tabs_h);
+    frag_panel_->resize(sx, body_y, ssw, body_h);
+    tab_files_->resize(sx, body_y, ssw, body_h);
+    file_browser_->resize(sx + 3, body_y + 3, ssw - 6, body_h - 6);
+    help_box_->resize(sx, body_y, ssw, body_h);
+    tools_->resize(sx, tools_y, ssw, TOOLS_H);
+    layout_toolbar(sx, tools_y, ssw);
     cmdbar_->resize(0, H - CMDBAR_H, W, CMDBAR_H);
+}
+
+void App::set_sidebar_ratio_from_x(int mouse_x) {
+    int W = window_->w();
+    if (W <= 0) return;
+    double r = static_cast<double>(W - mouse_x) / static_cast<double>(W);
+    sidebar_ratio_ = std::clamp(r, 0.18, 0.6);
+    relayout();
+    window_->redraw();
 }
 
 void App::load_file_browser(const std::string& dir) {

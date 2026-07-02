@@ -34,6 +34,11 @@ FragPanel::FragPanel(int x, int y, int w, int h, const std::string& fragments_di
     frag_list_->selection_color(theme::fl_rgb(theme::SELECTION_COLOR));
     frag_list_->textsize(12);
     frag_list_->callback(frag_list_cb, this);
+    // Flat scrollbar (no scheme gradient on the thumb).
+    frag_list_->scrollbar.box(FL_FLAT_BOX);
+    frag_list_->scrollbar.slider(FL_FLAT_BOX);
+    frag_list_->scrollbar.color(theme::fl_rgb(theme::BG_PANEL));
+    frag_list_->scrollbar.selection_color(theme::fl_rgb(theme::BG_TOOLBAR));
 
     tile_->end();
     resizable(tile_);
@@ -75,11 +80,17 @@ void FragPanel::draw() {
     const int vx = frag_view_->x(), vy = frag_view_->y();
     const int vw = frag_view_->w(), vh = frag_view_->h();
 
+    // Subtle divider between the viewer and the fragment list, so the drag point is visible.
+    fl_color(theme::fl_rgb(theme::BG_TOOLBAR));
+    fl_line(x() + 2, vy + vh, x() + w() - 2, vy + vh);
+
     if (host_->merge_pending && !host_->fragment.empty()) {
-        // Plain-text merge banner across the top of the viewer.
+        // Plain-text merge banner across the top of the viewer, clipped to the panel.
+        fl_push_clip(vx, vy, vw, 18);
         fl_font(FL_COURIER_BOLD, 11);
         fl_color(theme::fl_rgb(theme::SELECTION_COLOR));
-        fl_draw("MERGE: click atom in main mol - Esc to exit", vx + 6, vy + 12);
+        fl_draw("MERGE - click main mol (Esc)", vx + 6, vy + 12);
+        fl_pop_clip();
     }
 
     if (host_->fragment.empty()) {

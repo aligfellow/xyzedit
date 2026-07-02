@@ -63,11 +63,16 @@ private:
     Fl_Group* tab_files_ = nullptr;
     Fl_Browser* file_browser_ = nullptr;
     Fl_Widget* help_box_ = nullptr;
+    Fl_Widget* splitter_ = nullptr;     // draggable viewport|sidebar divider
     CommandBar* cmdbar_ = nullptr;
     std::string browse_dir_;            // directory currently shown in the Files tab
+    double sidebar_ratio_ = SIDEBAR_RATIO;  // sidebar fraction of the window width
 
     bool pending_at_repeat_ = false;
 
+public:
+    void set_sidebar_ratio_from_x(int mouse_x);  // called by the splitter while dragging
+private:
     void layout_toolbar(int x, int y, int w);  // lay the 6 buttons out as one row spanning w
     void load_file_browser(const std::string& dir);
     static void file_browser_cb(Fl_Widget* w, void* data);
