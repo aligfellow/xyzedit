@@ -14,6 +14,7 @@
 #include "core/math3d.h"
 #include "core/paths.h"
 #include "core/selection.h"
+#include "core/settings.h"
 #include "core/string_utils.h"
 #ifdef HAS_RDKIT
 #include "core/smiles.h"
@@ -84,6 +85,9 @@ bool AppHost::dispatch_action(InputAction action) {
 
         case InputAction::FontInc: view.font_scale = std::min(constants::kFontScaleMax, view.font_scale + constants::kFontScaleStep); redraw(); return true;
         case InputAction::FontDec: view.font_scale = std::max(constants::kFontScaleMin, view.font_scale - constants::kFontScaleStep); redraw(); return true;
+
+        case InputAction::AtomBigger:  settings().atom_scale = std::min(3.0, settings().atom_scale + 0.1); redraw(); return true;
+        case InputAction::AtomSmaller: settings().atom_scale = std::max(0.3, settings().atom_scale - 0.1); redraw(); return true;
 
         case InputAction::GrowSelection:   { auto s = grow_selection(mol, get_selection(),  1); set_selection(s); on_selection_changed(); return true; }
         case InputAction::ShrinkSelection: { auto s = grow_selection(mol, get_selection(), -1); set_selection(s); on_selection_changed(); return true; }
@@ -347,6 +351,19 @@ AppHost::ClickResult AppHost::handle_atom_click(int picked_idx) {
         return {ClickAction::PLACED, "Placed fragment"};
     }
 
+    // Swap mode: click an atom to change its element in place. Stays armed.
+    if (swap_pending && picked_idx >= 0 && swap_element > 0) {
+        if (!edits_allowed()) return {};
+        if (picked_idx >= mol.size()) return {};
+        push_undo();
+        mol.atoms[picked_idx].Z = swap_element;
+        mol.atoms[picked_idx].symbol = element_symbol(swap_element);
+        mol.modified = true;
+        redraw(); update_title();
+        return {ClickAction::MERGED,
+                "Swapped atom " + std::to_string(picked_idx) + " -> " + element_symbol(swap_element)};
+    }
+
     // Auto-merge: click atom to merge
     if (merge_pending && picked_idx >= 0) {
         if (!edits_allowed()) return {};
@@ -425,10 +442,14 @@ void AppHost::execute_command(const std::string& cmd_str) {
     input.erase(0, input.find_first_not_of(" \t"));
     if (!input.empty() && input[0] == ':') input = input.substr(1);
 
-    // :err — show last optimization error
     std::string trimmed = input;
     while (!trimmed.empty() && (trimmed.back() == ' ' || trimmed.back() == '\t'))
         trimmed.pop_back();
+
+    // Bare ':' is a shorthand for :help.
+    if (trimmed.empty()) { set_status(command_summary()); on_help(); return; }
+
+    // :err — show last optimization error
     if (trimmed == "err" || trimmed == "error") {
         if (opt.last_error_detail.empty()) set_warning("No detailed error available");
         else set_status("Error: " + opt.last_error_detail.substr(0, 120));
@@ -472,6 +493,7 @@ void AppHost::execute_command(const std::string& cmd_str) {
         case CmdType::OPT:     cmd_opt(cmd); break;
         case CmdType::HELP:
             set_status(command_summary());
+            on_help();
             break;
         default:
             set_warning("Not implemented");
@@ -570,6 +592,31 @@ void AppHost::cmd_delete(const Command& cmd) {
 }
 
 void AppHost::cmd_bond(const Command& cmd) {
+    // :b i *  — clear every bond on atom i, or restore the last cleared set (toggle).
+    if (cmd.args.size() == 2 && cmd.args[1] == "*") {
+        int i;
+        if (!parse_int_strict(cmd.args[0], i) || i < 0 || i >= mol.size()) {
+            set_warning("Invalid atom index"); return;
+        }
+        std::vector<int> neigh = mol.adj[i];
+        if (!neigh.empty()) {
+            for (int n : neigh) mol.remove_bond(i, n);
+            unbonded_atom_ = i;
+            unbonded_neighbors_ = neigh;
+            set_status("Cleared " + std::to_string(neigh.size()) + " bonds on atom " + std::to_string(i));
+        } else if (unbonded_atom_ == i && !unbonded_neighbors_.empty()) {
+            for (int n : unbonded_neighbors_) if (n >= 0 && n < mol.size()) mol.add_bond(i, n);
+            unbonded_neighbors_.clear();
+            unbonded_atom_ = -1;
+            set_status("Restored bonds on atom " + std::to_string(i));
+        } else {
+            set_status("Atom " + std::to_string(i) + " has no bonds");
+        }
+        redraw();
+        update_title();
+        return;
+    }
+
     int i, j;
     if (cmd.args.size() == 2) {
         if (!parse_int_strict(cmd.args[0], i) || !parse_int_strict(cmd.args[1], j)) {
@@ -682,7 +729,19 @@ void AppHost::cmd_change(const Command& cmd) {
     int Z = element_number(sym);
     if (Z == 0) { set_warning("Unknown element: " + sym); return; }
     auto targets = resolve_targets(cmd, 1);
-    if (targets.empty()) { set_warning("Select atom(s) or give index"); return; }
+
+    // No target (no selection / no index): arm swap mode - click atoms to change
+    // them to this element. swap_preview() then shows a single atom of it.
+    if (targets.empty()) {
+        swap_element = Z;
+        swap_pending = true;
+        merge_pending = false;
+        on_fragment_changed();
+        set_status("Swap mode: click atoms to change to " + sym + " (Esc to exit)");
+        return;
+    }
+
+    // Immediate in-place swap of the given/selected atoms.
     for (int idx : targets) {
         if (idx >= 0 && idx < mol.size()) {
             mol.atoms[idx].Z = Z;
@@ -692,6 +751,12 @@ void AppHost::cmd_change(const Command& cmd) {
     mol.modified = true;
     redraw(); update_title();
     set_status(":swap " + sym);
+}
+
+Molecule AppHost::swap_preview() const {
+    Molecule m;
+    if (swap_element > 0) m.add_atom(swap_element, 0.0, 0.0, 0.0);
+    return m;
 }
 
 void AppHost::cmd_hot(const Command& cmd) {

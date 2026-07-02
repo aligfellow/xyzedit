@@ -9,6 +9,15 @@
 
 namespace xyzedit {
 
+// Fl_Input::position() was renamed to insert_position() in FLTK 1.4.
+static inline void set_caret(Fl_Input* in, int pos) {
+#if FL_MAJOR_VERSION > 1 || (FL_MAJOR_VERSION == 1 && FL_MINOR_VERSION >= 4)
+    in->insert_position(pos);
+#else
+    in->position(pos);
+#endif
+}
+
 // Custom input that forwards Up/Down/Escape to parent CommandBar
 class CmdInput : public Fl_Input {
 public:
@@ -67,8 +76,29 @@ CommandBar::CommandBar(int x, int y, int w, int h) : Fl_Group(x, y, w, h) {
     resizable(status_);
 }
 
+void CommandBar::retheme() {
+    color(theme::fl_rgb(theme::BG_CMDBAR));
+    status_->color(theme::fl_rgb(theme::BG_CMDBAR));
+    status_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    input_->color(theme::fl_rgb(theme::BG_CMDBAR));
+    input_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    input_->cursor_color(theme::fl_rgb(theme::TEXT_PRIMARY));
+    info_->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
+    redraw();
+}
+
+// Truncate to the box width with an ellipsis; the full text stays in the tooltip.
+static std::string fit_label(const std::string& text, int maxw) {
+    fl_font(FL_COURIER, 16);
+    if (maxw <= 0 || fl_width(text.c_str()) <= maxw) return text;
+    std::string t = text;
+    while (!t.empty() && fl_width((t + "...").c_str()) > maxw) t.pop_back();
+    return t + "...";
+}
+
 void CommandBar::set_status(const std::string& text) {
-    status_->copy_label(text.c_str());
+    if (command_active_) cancel_command();  // surface the message over a half-typed ':'
+    status_->copy_label(fit_label(text, status_->w() - 8).c_str());
     status_->copy_tooltip(text.c_str());
     status_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     status_->redraw();
@@ -80,7 +110,8 @@ void CommandBar::set_info(const std::string& text) {
 }
 
 void CommandBar::set_warning(const std::string& text) {
-    status_->copy_label(text.c_str());
+    if (command_active_) cancel_command();
+    status_->copy_label(fit_label(text, status_->w() - 8).c_str());
     status_->copy_tooltip(text.c_str());
     status_->labelcolor(theme::fl_rgb(0xFF4444));
     status_->redraw();
@@ -91,7 +122,7 @@ void CommandBar::activate_command() {
     hist_pos_ = -1;
     status_->hide();
     input_->value(":");
-    input_->position(1);  // TODO: use insert_position() when conda-forge has fltk>=1.4.0
+    set_caret(input_, 1);
     input_->show();
     input_->take_focus();
     redraw();
@@ -103,7 +134,7 @@ void CommandBar::activate_command_with(const std::string& text) {
     status_->hide();
     std::string val = ":" + text;
     input_->value(val.c_str());
-    input_->position(static_cast<int>(val.size()));
+    set_caret(input_, static_cast<int>(val.size()));
     input_->show();
     input_->take_focus();
     redraw();
@@ -143,7 +174,7 @@ void CommandBar::history_up() {
     }
     std::string val = ":" + history_[hist_pos_];
     input_->value(val.c_str());
-    input_->position(static_cast<int>(val.size()));
+    set_caret(input_, static_cast<int>(val.size()));
 }
 
 void CommandBar::history_down() {
@@ -152,11 +183,11 @@ void CommandBar::history_down() {
         ++hist_pos_;
         std::string val = ":" + history_[hist_pos_];
         input_->value(val.c_str());
-        input_->position(static_cast<int>(val.size()));
+        set_caret(input_, static_cast<int>(val.size()));
     } else {
         hist_pos_ = -1;
         input_->value(":");
-        input_->position(1);
+        set_caret(input_, 1);
     }
 }
 
@@ -194,7 +225,7 @@ int CommandBar::handle(int event) {
                         tab_idx_ = (tab_idx_ + 1) % static_cast<int>(matches.size());
                         std::string completed = ":" + verb + " " + matches[tab_idx_];
                         input_->value(completed.c_str());
-                        input_->position(static_cast<int>(completed.size()));
+                        set_caret(input_, static_cast<int>(completed.size()));
                     }
                     return 1;
                 }

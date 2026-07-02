@@ -2,6 +2,8 @@
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
+#include <FL/Fl_Menu_Bar.H>
+#include <FL/Fl_Native_File_Chooser.H>
 #include <FL/fl_ask.H>
 #include <FL/fl_draw.H>
 
@@ -11,57 +13,12 @@
 #include <iostream>
 
 #include "core/constants.h"
-#include "core/fragments.h"
-#include "core/help_text.h"
 #include "core/paths.h"
 #include "core/selection.h"
+#include "core/settings.h"
 #include "gui/theme.h"
 
 namespace xyzedit {
-
-// Help box that renders HELP_SECTIONS in columns, adapting to available space
-class HelpBox : public Fl_Widget {
-public:
-    HelpBox(int x, int y, int w, int h) : Fl_Widget(x, y, w, h) {}
-    void draw() override {
-        fl_rectf(x(), y(), w(), h(), theme::fl_rgb(theme::BG_STATUSBAR));
-
-        auto L = compute_help_layout(w(), h() - 8);
-        int max_y = y() + h() - 2;
-        int base_x = x() + 6;
-        int hx = base_x;
-        int hy = y() + L.head_sz + 2;
-        int col = 0;
-
-        auto next_col = [&]() {
-            if (col == 0) { col = 1; hx = base_x + L.col_w; hy = y() + L.head_sz + 2; }
-        };
-
-        uint32_t body_col = ((theme::TEXT_PRIMARY & 0xFEFEFE) >> 1) +
-                            ((theme::TEXT_DIM & 0xFEFEFE) >> 1);
-
-        const auto& sections = help_model();
-        for (size_t s = 0; s < sections.size(); ++s) {
-            if (s > 0) hy += 3;
-            if (hy + L.head_line_h + L.line_h > max_y) next_col();
-            if (hy + L.head_line_h > max_y) continue;
-
-            fl_font(FL_COURIER_BOLD, L.head_sz);
-            fl_color(theme::fl_rgb(theme::TEXT_PRIMARY));
-            fl_draw(sections[s].heading.c_str(), hx, hy);
-            hy += L.head_line_h;
-
-            fl_font(FL_COURIER, L.body_sz);
-            fl_color(theme::fl_rgb(body_col));
-            for (const auto& line : sections[s].lines) {
-                if (hy + L.line_h > max_y) next_col();
-                if (hy + L.line_h > max_y) break;
-                fl_draw(line.c_str(), hx + 4, hy);
-                hy += L.line_h;
-            }
-        }
-    }
-};
 
 class AppWindow : public Fl_Double_Window {
 public:
@@ -97,13 +54,40 @@ public:
     }
 };
 
-App::App(int argc, char** argv) {
-    std::string theme_name = "dark";
-    for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "-l") == 0) theme_name = "light";
-        else if (std::strcmp(argv[i], "-d") == 0) theme_name = "dark";
+// Draggable divider between the main viewport and the sidebar. Draws a subtle
+// grip line so the user can see it is draggable.
+class Splitter : public Fl_Box {
+public:
+    App* app = nullptr;
+    Splitter(int x, int y, int w, int h) : Fl_Box(x, y, w, h) {}
+    int handle(int e) override {
+        switch (e) {
+            case FL_ENTER: fl_cursor(FL_CURSOR_WE); return 1;
+            case FL_LEAVE: fl_cursor(FL_CURSOR_DEFAULT); return 1;
+            case FL_PUSH:  return 1;
+            case FL_DRAG:  if (app) app->set_sidebar_ratio_from_x(Fl::event_x()); return 1;
+            default:       return Fl_Box::handle(e);
+        }
     }
-    theme::apply(theme_name);
+    void draw() override {
+        fl_rectf(x(), y(), w(), h(), theme::fl_rgb(theme::BG_PANEL));
+        fl_color(theme::fl_rgb(theme::BG_TOOLBAR));
+        int cx = x() + w() / 2;
+        fl_line(cx, y(), cx, y() + h());
+    }
+};
+
+App::App(int argc, char** argv) {
+    load_settings();               // ~/.config/xyzedit/config (atom size, theme, ...)
+    theme_name_ = settings().theme;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "-l") == 0) theme_name_ = "light";
+        else if (std::strcmp(argv[i], "-d") == 0) theme_name_ = "dark";
+    }
+    settings().theme = theme_name_;
+    theme::apply(theme_name_);
+    Fl::scheme("gtk+");            // minimal effect on our flat UI; mainly tabs/scrollbars
+    Fl::visible_focus(0);          // no dotted focus rectangles on buttons
 
     auto* win = new AppWindow(900, 700, "xyzedit");
     win->app = this;
@@ -111,54 +95,32 @@ App::App(int argc, char** argv) {
     window_->color(theme::fl_rgb(theme::BG_PANEL));
     window_->callback(window_cb, this);
 
-    int vy = 0;
-    int vh = 700 - CMDBAR_H;
-    int sw = static_cast<int>(900 * SIDEBAR_RATIO);
-    int vw = 900 - sw;
+    constexpr int MENU_H = 26;
+    constexpr int SPLIT_W = 5;
+    build_menu();  // menubar_ across the top (0,0,900,MENU_H)
+
+    int vy = MENU_H;
+    int vh = 700 - MENU_H - CMDBAR_H;
+    int sw = static_cast<int>(900 * sidebar_ratio_);
+    int vw = 900 - sw;         // splitter x = right edge of the viewport
+    int sx = vw + SPLIT_W;     // sidebar content x
+    int ssw = sw - SPLIT_W;    // sidebar content width
     viewport_ = new MolViewport(0, vy, vw, vh);
     viewport_->callback(viewport_cb, this);
     viewport_->set_host(this);  // route viewport key actions through the shared keymap
 
-    // Sidebar: FragPanel (40%) + toolbar (28px) + help (fills rest)
-    constexpr int TOOLS_H = 28;
-    int frag_h = static_cast<int>(vh * FRAG_HEIGHT_RATIO);
-    frag_panel_ = new FragPanel(vw, vy, sw, frag_h, resolve_data_dir("data/fragments"));
-    frag_panel_->set_host(this);
+    auto* sp = new Splitter(vw, vy, SPLIT_W, vh);
+    sp->app = this;
+    splitter_ = sp;
 
-    int tools_y = vy + frag_h;
-    tools_ = new Fl_Group(vw, tools_y, sw, TOOLS_H);
-    tools_->box(FL_FLAT_BOX);
-    tools_->color(theme::fl_rgb(theme::BG_TOOLBAR));
-    {
-        // Toolbar buttons as data: one row of equal-width columns spanning the sidebar.
-        struct ToolButton { const char* label; const char* tip; };
-        static const ToolButton TOOLBAR[] = {
-            {"+H",   "Add hydrogen to selection (:ah)"},
-            {"-H",   "Remove hydrogen from selection (:dh)"},
-            {"Del",  "Delete selected atoms (:del)"},
-            {"Inv",  "Invert stereocenter at first selected atom (:inv)"},
-            {"Bond", "Toggle bond between 2 selected atoms (:b)"},
-            {"Edit", "Set distance/angle/torsion of 2-4 selected atoms"},
-        };
-        for (const auto& tb : TOOLBAR) {
-            auto* b = new Fl_Button(0, 0, 10, 10, tb.label);
-            b->box(FL_ROUNDED_BOX);
-            b->down_box(FL_ROUNDED_BOX);
-            b->color(theme::fl_rgb(theme::BG_TOOLBAR));
-            b->selection_color(theme::fl_rgb(theme::SELECTION_COLOR));
-            b->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-            b->labelsize(11);
-            b->tooltip(tb.tip);
-            b->callback(btn_cb, this);
-            tool_buttons_.push_back(b);
-        }
-    }
-    tools_->end();
-    layout_toolbar(vw, tools_y, sw);
-
-    int help_y = tools_y + TOOLS_H;
-    int help_h = vh - frag_h - TOOLS_H;
-    help_box_ = new HelpBox(vw, help_y, sw, help_h);
+    // Sidebar: single menu-driven panel + edit-button strip, self-contained.
+    sidebar_ = new Sidebar(sx, vy, ssw, vh, this, resolve_data_dir("data/fragments"),
+                           [this] { viewport_->redraw(); },                  // live pref change
+                           [this](const std::string& t) { set_theme(t); },   // theme switch
+                           [this] { menu_open(); },
+                           [this] { execute_command(":w"); },
+                           [this] { menu_save_as(); },
+                           [this] { execute_command(":q"); });
 
     cmdbar_ = new CommandBar(0, 700 - CMDBAR_H, 900, CMDBAR_H);
     cmdbar_->set_fragments_dir(resolve_data_dir("data/fragments"));
@@ -170,13 +132,14 @@ App::App(int argc, char** argv) {
 
     // Collect all file args (skip flags)
     for (int i = 1; i < argc; ++i) {
-        if (argv[i][0] != '-') input_files.emplace_back(argv[i]);
+        if (argv[i][0] == '-') continue;
+        input_files.emplace_back(argv[i]);
     }
     if (!input_files.empty()) {
         file_idx = 0;
         open_file(input_files[0]);
     } else {
-        set_status("xyzedit - :e file to open, :help for commands");
+        set_status("xyzedit - File > Open, or :e file / :help");
     }
 }
 
@@ -194,7 +157,7 @@ int App::run() {
 void App::set_status(const std::string& s) { cmdbar_->set_status(s); }
 void App::set_warning(const std::string& s) { cmdbar_->set_warning(s); }
 ViewState& App::get_view() { return viewport_->view; }
-void App::do_redraw() { viewport_->redraw(); frag_panel_->redraw(); }  // keep the merge banner in sync
+void App::do_redraw() { viewport_->redraw(); sidebar_->frag_panel()->redraw(); }  // keep the merge banner in sync
 
 void App::update_title() {
     std::string title = "xyzedit";
@@ -263,14 +226,23 @@ void App::handle_escape() {
         clear_selection();
         update_selection_info();
         merge_pending = false;
-        frag_panel_->redraw();  // clear the merge banner
+        swap_pending = false;
+        swap_element = 0;
+        sidebar_->frag_panel()->mode_changed();  // clear banner + un-highlight mode buttons
     }
 }
-void App::on_fragment_loaded() { frag_panel_->load_fragment_view(); }
-void App::on_fragment_changed() { frag_panel_->refresh_view(); }
+void App::on_fragment_loaded() {
+    sidebar_->frag_panel()->load_fragment_view();
+    sidebar_->show_fragment();  // surface the fragment when one is loaded
+}
+void App::on_fragment_changed() { sidebar_->frag_panel()->refresh_view(); }
 void App::on_frame_changed() { viewport_->set_molecule(&mol); }
-void App::on_selection_changed() { update_selection_info(); }
-void App::on_view_changed() { frag_panel_->set_show_numbers(viewport_->view.show_numbers); }
+void App::on_selection_changed() {
+    update_selection_info();
+    sidebar_->refresh_geometry_editor(viewport_->selection);
+}
+void App::on_view_changed() { sidebar_->set_show_numbers(viewport_->view.show_numbers); }
+void App::on_help() { sidebar_->show_help(); }
 
 bool App::confirm_overwrite_multiframe() {
     return fl_choice("This file has %d frames. Saving will overwrite with single frame.\n"
@@ -334,35 +306,102 @@ void App::start_optimization(bool optimize_all, XtbMethod method, int charge, in
 
 // --- Layout ---
 
-void App::layout_toolbar(int x, int y, int w) {
-    constexpr int TOOLS_H = 28;
-    const int n = static_cast<int>(tool_buttons_.size());
-    if (n == 0) return;
-    const int margin = 4, gap = 2;
-    int bw = std::max(1, (w - 2 * margin - (n - 1) * gap) / n);
-    int bx = x + margin;
-    for (int i = 0; i < n; ++i) {
-        int right = (i == n - 1) ? (x + w - margin) : (bx + bw);  // last column fills the remainder
-        tool_buttons_[i]->resize(bx, y + 3, right - bx, TOOLS_H - 6);
-        bx = right + gap;
-    }
-}
-
 void App::relayout() {
     int W = window_->w(), H = window_->h();
-    constexpr int TOOLS_H = 28;
-    int sw = static_cast<int>(W * SIDEBAR_RATIO);
-    int vw = W - sw, vh = H - CMDBAR_H;
-    int frag_h = std::max(static_cast<int>(vh * 0.4), 100);
-    int tools_y = frag_h;
-    int help_y = tools_y + TOOLS_H;
+    constexpr int SPLIT_W = 5, MENU_H = 26;
+    int sw = static_cast<int>(W * sidebar_ratio_);
+    int vw = W - sw;
+    int vy = MENU_H, vh = H - MENU_H - CMDBAR_H;
+    int sx = vw + SPLIT_W, ssw = sw - SPLIT_W;
 
-    viewport_->resize(0, 0, vw, vh);
-    frag_panel_->resize(vw, 0, sw, frag_h);
-    tools_->resize(vw, tools_y, sw, TOOLS_H);
-    layout_toolbar(vw, tools_y, sw);
-    help_box_->resize(vw, help_y, sw, vh - frag_h - TOOLS_H);
+    menubar_->resize(0, 0, W, MENU_H);
+    viewport_->resize(0, vy, vw, vh);
+    splitter_->resize(vw, vy, SPLIT_W, vh);
+    sidebar_->resize(sx, vy, ssw, vh);   // Sidebar lays out its own children
     cmdbar_->resize(0, H - CMDBAR_H, W, CMDBAR_H);
+}
+
+void App::set_sidebar_ratio_from_x(int mouse_x) {
+    int W = window_->w();
+    if (W <= 0) return;
+    double r = static_cast<double>(W - mouse_x) / static_cast<double>(W);
+    sidebar_ratio_ = std::clamp(r, 0.18, 0.6);
+    relayout();
+    window_->redraw();
+}
+
+// --- Menu bar -----------------------------------------------------------------
+
+void App::build_menu() {
+    menubar_ = new Fl_Menu_Bar(0, 0, 900, 26);
+    menubar_->box(FL_FLAT_BOX);
+    menubar_->color(theme::fl_rgb(theme::BG_TOOLBAR));
+    menubar_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    menubar_->textsize(13);
+
+    // Bare top-level items: each opens its panel in the sidebar (all interaction
+    // flows through the sidebar). Quit and About are the two direct actions.
+    menubar_->add("File",        FL_COMMAND + 'o', menu_cb, this);
+    menubar_->add("View",        0,                menu_cb, this);
+    menubar_->add("Fragment",    0,                menu_cb, this);
+    menubar_->add("Optimise",    0,                menu_cb, this);
+    menubar_->add("Preferences", 0,                menu_cb, this);
+    menubar_->add("Help",        0,                menu_cb, this);
+    menubar_->add("About",       0,                menu_cb, this);
+}
+
+void App::menu_cb(Fl_Widget* w, void* data) {
+    auto* app = static_cast<App*>(data);
+    const Fl_Menu_Item* mi = static_cast<Fl_Menu_Bar*>(w)->mvalue();
+    if (!mi || !mi->label()) return;
+    std::string label = mi->label();
+    if (label == "File")              app->sidebar_->show_files();
+    else if (label == "View")         app->sidebar_->show_view();
+    else if (label == "Fragment")     app->sidebar_->show_fragment();
+    else if (label == "Optimise")     app->sidebar_->show_optimise();
+    else if (label == "Preferences")  app->sidebar_->show_prefs();
+    else if (label == "Help")         app->sidebar_->show_help();
+    else if (label == "About")        app->sidebar_->show_about();
+}
+
+void App::menu_open() {
+    Fl_Native_File_Chooser fc;
+    fc.title("Open XYZ file");
+    fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
+    fc.filter("XYZ files\t*.xyz");
+    if (fc.show() == 0 && fc.filename() && fc.filename()[0])
+        execute_command(std::string(":e ") + fc.filename());
+}
+
+void App::menu_save_as() {
+    Fl_Native_File_Chooser fc;
+    fc.title("Save XYZ as");
+    fc.type(Fl_Native_File_Chooser::BROWSE_SAVE_FILE);
+    fc.filter("XYZ files\t*.xyz");
+    fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM);
+    if (fc.show() == 0 && fc.filename() && fc.filename()[0])
+        execute_command(std::string(":w ") + fc.filename());
+}
+
+// --- Live theming -------------------------------------------------------------
+
+void App::set_theme(const std::string& name) {
+    theme_name_ = name;
+    settings().theme = name;
+    theme::apply(name);
+    retheme();
+    save_settings();  // deliberate choice from the menu -> persist
+}
+
+void App::retheme() {
+    // Widgets that cache their colours must be re-set; those that read the theme
+    // globals at draw time (viewport, help, fragment overlays) just need a redraw.
+    window_->color(theme::fl_rgb(theme::BG_PANEL));
+    menubar_->color(theme::fl_rgb(theme::BG_TOOLBAR));
+    menubar_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    sidebar_->retheme();
+    cmdbar_->retheme();
+    window_->redraw();
 }
 
 std::vector<int> App::current_partial_scope() const { return viewport_->selection; }
@@ -399,7 +438,7 @@ void App::viewport_cb(Fl_Widget*, void* data) {
             app->set_status(result.message);
             break;
         case ClickAction::SELECTION_CHANGED:
-            app->update_selection_info();
+            app->on_selection_changed();  // also refreshes the geometry editor
             break;
         case ClickAction::NONE:
             break;
@@ -415,46 +454,5 @@ void App::window_cb(Fl_Widget*, void* data) {
     app->window_->hide();
 }
 
-void App::btn_cb(Fl_Widget* w, void* data) {
-    auto* app = static_cast<App*>(data);
-    std::string lbl = w->label() ? w->label() : "";
-    auto& sel = app->viewport_->selection;
-
-    if (lbl == "+H") {
-        if (sel.empty()) { app->set_warning("Select atom(s) first"); return; }
-        std::string cmd = ":ah";
-        for (int i : sel) cmd += " " + std::to_string(i);
-        app->execute_command(cmd);
-    } else if (lbl == "-H") {
-        if (sel.empty()) { app->set_warning("Select atom(s) first"); return; }
-        std::string cmd = ":dh";
-        for (int i : sel) cmd += " " + std::to_string(i);
-        app->execute_command(cmd);
-    } else if (lbl == "Del") {
-        if (sel.empty()) { app->set_warning("Select atom(s) first"); return; }
-        std::string cmd = ":del";
-        for (int i : sel) cmd += " " + std::to_string(i);
-        app->execute_command(cmd);
-    } else if (lbl == "Inv") {
-        if (sel.empty()) { app->set_warning("Select a stereocenter"); return; }
-        app->execute_command(":inv " + std::to_string(sel[0]));
-    } else if (lbl == "Bond") {
-        if (sel.size() != 2) { app->set_warning("Select exactly 2 atoms"); return; }
-        app->execute_command(":b " + std::to_string(sel[0]) + " " + std::to_string(sel[1]));
-    } else if (lbl == "Edit") {
-        // Prefill the command bar with the geometry command for the current selection,
-        // cursor ready for the value (e.g. ":a 1 2 3 "). Precise value entry through the
-        // same command path; +/- keys still nudge interactively.
-        if (sel.size() < 2 || sel.size() > 4) {
-            app->set_warning("Select 2-4 atoms for geometry edit");
-            return;
-        }
-        const char* verb = (sel.size() == 2) ? "d" : (sel.size() == 3) ? "a" : "t";
-        std::string cmd = verb;
-        for (int i : sel) cmd += " " + std::to_string(i);
-        cmd += " ";  // ready for the value
-        app->cmdbar_->activate_command_with(cmd);
-    }
-}
 
 }  // namespace xyzedit

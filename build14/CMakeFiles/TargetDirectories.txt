@@ -1,0 +1,7 @@
+/home/ali/Documents/Codes/xyzedit/build14/CMakeFiles/xyzedit_core.dir
+/home/ali/Documents/Codes/xyzedit/build14/CMakeFiles/xyzedit.dir
+/home/ali/Documents/Codes/xyzedit/build14/CMakeFiles/xyzedit-gui.dir
+/home/ali/Documents/Codes/xyzedit/build14/CMakeFiles/xyzedit_tests.dir
+/home/ali/Documents/Codes/xyzedit/build14/CMakeFiles/test.dir
+/home/ali/Documents/Codes/xyzedit/build14/CMakeFiles/edit_cache.dir
+/home/ali/Documents/Codes/xyzedit/build14/CMakeFiles/rebuild_cache.dir

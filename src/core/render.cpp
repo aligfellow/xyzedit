@@ -6,12 +6,58 @@
 
 #include "core/constants.h"
 #include "core/elements.h"
+#include "core/settings.h"
 
 namespace xyzedit {
 
+// HLS-based shading like xyzrender: lighten shifts hue toward yellow (60 deg),
+// raises lightness, lowers saturation; darken shifts toward blue (240) the other
+// way. Gives atoms a spherical highlight/shadow without leaving the colour space.
+static void rgb_to_hls(double r, double g, double b, double& h, double& l, double& s) {
+    double mx = std::max({r, g, b}), mn = std::min({r, g, b});
+    l = (mx + mn) / 2.0;
+    if (mx == mn) { h = s = 0.0; return; }
+    double d = mx - mn;
+    s = l > 0.5 ? d / (2.0 - mx - mn) : d / (mx + mn);
+    if (mx == r)      h = (g - b) / d + (g < b ? 6.0 : 0.0);
+    else if (mx == g) h = (b - r) / d + 2.0;
+    else              h = (r - g) / d + 4.0;
+    h *= 60.0;
+}
+static double hue2rgb(double p, double q, double t) {
+    if (t < 0) t += 1; if (t > 1) t -= 1;
+    if (t < 1.0 / 6) return p + (q - p) * 6 * t;
+    if (t < 1.0 / 2) return q;
+    if (t < 2.0 / 3) return p + (q - p) * (2.0 / 3 - t) * 6;
+    return p;
+}
+static void hls_to_rgb(double h, double l, double s, double& r, double& g, double& b) {
+    h /= 360.0;
+    if (s == 0) { r = g = b = l; return; }
+    double q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    double p = 2 * l - q;
+    r = hue2rgb(p, q, h + 1.0 / 3); g = hue2rgb(p, q, h); b = hue2rgb(p, q, h - 1.0 / 3);
+}
+static void shade(unsigned char& r, unsigned char& g, unsigned char& b,
+                  double strength, bool lighten) {
+    double h, l, s;
+    rgb_to_hls(r / 255.0, g / 255.0, b / 255.0, h, l, s);
+    const double target_hue = lighten ? 60.0 : 240.0;
+    double d = std::fmod((target_hue - h + 180.0), 360.0) - 180.0;
+    h = std::fmod(h + d * 0.2 * strength + 360.0, 360.0);
+    if (lighten) { l = l + 0.2 * strength * (1 - l); s = s * (1 - 0.2 * strength); }
+    else         { l = std::max(0.0, l * (1 - 0.2 * strength * 3));
+                   s = s + (1 - s) * 0.2 * strength; }
+    double rr, gg, bb;
+    hls_to_rgb(h, std::clamp(l, 0.0, 1.0), std::clamp(s, 0.0, 1.0), rr, gg, bb);
+    r = static_cast<unsigned char>(std::clamp(rr, 0.0, 1.0) * 255);
+    g = static_cast<unsigned char>(std::clamp(gg, 0.0, 1.0) * 255);
+    b = static_cast<unsigned char>(std::clamp(bb, 0.0, 1.0) * 255);
+}
+
 static void fog_color(uint32_t base_rgb, double z_norm, uint32_t bg,
                       unsigned char& r, unsigned char& g, unsigned char& b) {
-    double fog = std::clamp(1.0 - z_norm, 0.0, 1.0) * constants::kFogOpacity;
+    double fog = std::clamp((1.0 - z_norm) * constants::kFogOpacity * settings().fog_strength, 0.0, 1.0);
     unsigned char br = (base_rgb >> 16) & 0xFF;
     unsigned char bg_c = (base_rgb >> 8) & 0xFF;
     unsigned char bb = base_rgb & 0xFF;
@@ -89,7 +135,8 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
 
                 double avg_z = (ai.sz + aj.sz - 2 * min_z) / (2 * z_range);
                 unsigned char r, g, b;
-                fog_color(0xC0C0C0, avg_z, bg_color, r, g, b);
+                uint32_t bond_rgb = settings().bond_color ? settings().bond_color : 0x808080;
+                fog_color(bond_rgb, avg_z, bg_color, r, g, b);
                 double bond_sz = (ai.sz + aj.sz) / 2.0;
                 scene.bonds.push_back({ai.sx + dx * fi, ai.sy + dy * fi,
                                        aj.sx - dx * fj, aj.sy - dy * fj,
@@ -106,13 +153,21 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
     for (int oi = 0; oi < mol.size(); ++oi) {
         const auto& da = draw_atoms[oi];
         double scale = (da.Z == 1) ? constants::kAtomScaleH : constants::kAtomScaleHeavy;
-        double radius = vdw_radius(da.Z) * zoom * scale;
+        double radius = vdw_radius(da.Z) * zoom * scale * settings().atom_scale;
         if (radius < constants::kMinAtomRadius) radius = constants::kMinAtomRadius;
 
         double z_norm = (da.sz - min_z) / z_range;
         uint32_t base_color = cpk_color(da.Z);
         unsigned char r, g, b;
         fog_color(base_color, z_norm, bg_color, r, g, b);
+
+        // Spherical shading: highlight (centre) and shadow (edge) from the fogged base.
+        unsigned char hr = r, hg = g, hb = b, sr = r, sg = g, sb = b;
+        double grad = settings().gradient_strength;
+        if (grad > 0.0) {
+            shade(hr, hg, hb, grad, /*lighten=*/true);
+            shade(sr, sg, sb, grad, /*lighten=*/false);
+        }
 
         int ring = 0;
         if (is_selected(da.idx)) {
@@ -131,7 +186,7 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
             lbl = std::to_string(da.idx);
         }
         scene.atoms.push_back({da.idx, da.sx, da.sy, da.sz, radius, r, g, b, ring,
-                               lbl, lr, lg, lb, lsz});
+                               lbl, lr, lg, lb, lsz, hr, hg, hb, sr, sg, sb});
     }
 
     // Build unified draw order (back to front by z-depth)

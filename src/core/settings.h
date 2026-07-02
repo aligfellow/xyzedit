@@ -1,0 +1,35 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+namespace xyzedit {
+
+// User-tweakable appearance settings (persisted to the config file). These are
+// deliberately separate from the CPK atom palette and the base16 chrome theme.
+struct RenderSettings {
+    double atom_scale = 1.25;        // multiplies the VDW-derived atom radius
+    double bond_width = 3.0;         // bond line width, px
+    double outline_width = 1.75;     // atom outline width, px
+    double fog_strength = 1.0;       // depth fog, 0 = off .. ~2 = strong
+    double gradient_strength = 0.2;  // 0 = flat atoms, >0 = spherical shading
+    uint32_t bond_color = 0x808080;  // 0xRRGGBB bond colour (grey by default)
+    std::string theme = "dark";      // base16 chrome theme: dark | light
+};
+
+// The single global settings instance (read by build_scene and the frontends).
+RenderSettings& settings();
+
+// Cross-platform config file path:
+//   Linux:   $XDG_CONFIG_HOME/xyzedit/config  or  ~/.config/xyzedit/config
+//   macOS:   ~/.config/xyzedit/config          (kept consistent with Linux)
+//   Windows: %APPDATA%\xyzedit\config
+std::string config_file_path();
+
+// Load the config file into settings() (missing file / keys keep defaults).
+void load_settings();
+
+// Write settings() to the config file (creating the directory if needed).
+void save_settings();
+
+}  // namespace xyzedit

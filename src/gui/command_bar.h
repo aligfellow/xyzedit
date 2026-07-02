@@ -14,6 +14,9 @@ class CommandBar : public Fl_Group {
 public:
     CommandBar(int x, int y, int w, int h);
 
+    // Re-apply theme colours after a live theme change.
+    void retheme();
+
     // Status text (left side)
     void set_status(const std::string& text);
 

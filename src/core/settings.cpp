@@ -1,0 +1,83 @@
+#include "core/settings.h"
+
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+namespace fs = std::filesystem;
+
+namespace xyzedit {
+
+RenderSettings& settings() {
+    static RenderSettings s;
+    return s;
+}
+
+static std::string config_dir() {
+#if defined(_WIN32)
+    const char* appdata = std::getenv("APPDATA");
+    std::string base = (appdata && appdata[0]) ? appdata : ".";
+    return base + "\\xyzedit";
+#else
+    // Linux and macOS: honour XDG_CONFIG_HOME, else ~/.config (consistent everywhere).
+    const char* xdg = std::getenv("XDG_CONFIG_HOME");
+    if (xdg && xdg[0]) return std::string(xdg) + "/xyzedit";
+    const char* home = std::getenv("HOME");
+    std::string h = (home && home[0]) ? home : ".";
+    return h + "/.config/xyzedit";
+#endif
+}
+
+std::string config_file_path() {
+    return (fs::path(config_dir()) / "config").string();
+}
+
+static std::string trim(const std::string& s) {
+    size_t a = s.find_first_not_of(" \t\r\n");
+    if (a == std::string::npos) return "";
+    size_t b = s.find_last_not_of(" \t\r\n");
+    return s.substr(a, b - a + 1);
+}
+
+void load_settings() {
+    std::ifstream f(config_file_path());
+    if (!f) return;
+    RenderSettings& s = settings();
+    std::string line;
+    while (std::getline(f, line)) {
+        line = trim(line);
+        if (line.empty() || line[0] == '#' || line[0] == ';') continue;
+        size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        std::string key = trim(line.substr(0, eq));
+        std::string val = trim(line.substr(eq + 1));
+        try {
+            if (key == "atom_scale")            s.atom_scale = std::stod(val);
+            else if (key == "bond_width")       s.bond_width = std::stod(val);
+            else if (key == "outline_width")    s.outline_width = std::stod(val);
+            else if (key == "fog_strength")     s.fog_strength = std::stod(val);
+            else if (key == "gradient_strength") s.gradient_strength = std::stod(val);
+            else if (key == "bond_color")       s.bond_color = std::stoul(val, nullptr, 0);
+            else if (key == "theme")            s.theme = val;
+        } catch (...) { /* ignore malformed values */ }
+    }
+}
+
+void save_settings() {
+    std::error_code ec;
+    fs::create_directories(config_dir(), ec);
+    std::ofstream f(config_file_path());
+    if (!f) return;
+    const RenderSettings& s = settings();
+    f << "# xyzedit config\n"
+      << "theme = " << s.theme << "\n"
+      << "atom_scale = " << s.atom_scale << "\n"
+      << "bond_width = " << s.bond_width << "\n"
+      << "outline_width = " << s.outline_width << "\n"
+      << "fog_strength = " << s.fog_strength << "\n"
+      << "gradient_strength = " << s.gradient_strength << "\n"
+      << "bond_color = " << s.bond_color << "  # 0 = default grey, else decimal 0xRRGGBB\n";
+}
+
+}  // namespace xyzedit

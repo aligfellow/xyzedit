@@ -40,6 +40,11 @@ public:
     int file_idx = -1;
 
     bool merge_pending = false;
+    bool swap_pending = false;   // armed swap: click atoms to change them to swap_element
+    int swap_element = 0;        // target Z while swap_pending
+    Molecule swap_preview() const;  // single bare atom of swap_element (empty if none)
+    int unbonded_atom_ = -1;             // last atom cleared by :b i * (for toggle-rebond)
+    std::vector<int> unbonded_neighbors_;
     std::optional<int> last_merge_start;
     std::optional<int> last_merge_end;
 
@@ -64,6 +69,7 @@ public:
     virtual void on_frame_changed() {}     // frame navigation — reset view
     virtual void on_selection_changed() {} // selection changed via a shared action — refresh info
     virtual void on_view_changed() {}      // view toggles changed — sync dependent widgets
+    virtual void on_help() {}              // :help — surface the help (e.g. Help sidebar tab)
 
     // --- Layout constants (shared by both frontends) ---
     static constexpr int CMDBAR_H = 34;

@@ -13,11 +13,13 @@ struct RenderAtom {
     int idx;
     double sx, sy, sz;        // screen x, y; z for depth sorting
     double radius;
-    unsigned char r, g, b;    // fogged CPK color
+    unsigned char r, g, b;    // fogged CPK color (flat / gradient mid-tone)
     int ring_type;            // 0=none, 1=gold selection, 2=red expendable
     std::string label;        // atom index label (empty if not showing)
     unsigned char lr, lg, lb; // label color
     int label_size;
+    unsigned char hr, hg, hb; // gradient highlight (centre) - toward yellow
+    unsigned char sr, sg, sb; // gradient shadow (edge) - toward blue
 };
 
 // A renderable bond line.

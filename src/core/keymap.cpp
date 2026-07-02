@@ -26,6 +26,8 @@ InputAction map_key(const KeyEvent& ev) {
         case 'l': return InputAction::ToggleLengths;
         case '4': return InputAction::FontInc;
         case '3': return InputAction::FontDec;
+        case '6': return InputAction::AtomBigger;
+        case '5': return InputAction::AtomSmaller;
         case 'g': return InputAction::GrowSelection;
         case 'G': return InputAction::ShrinkSelection;
         case '+':
