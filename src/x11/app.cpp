@@ -32,6 +32,23 @@
 
 namespace xyzedit {
 
+// Translate an X11 key event into the toolkit-neutral KeyEvent used by map_key.
+static KeyEvent x11_key_event(KeySym ks, const char* text, int len, bool ctrl) {
+    KeyEvent ev;
+    ev.ctrl = ctrl;
+    switch (ks) {
+        case XK_Up:    ev.special = SpecialKey::Up;    return ev;
+        case XK_Down:  ev.special = SpecialKey::Down;  return ev;
+        case XK_Left:  ev.special = SpecialKey::Left;  return ev;
+        case XK_Right: ev.special = SpecialKey::Right; return ev;
+        default: break;
+    }
+    if (len == 1 && static_cast<unsigned char>(text[0]) >= 32 &&
+        static_cast<unsigned char>(text[0]) < 127)
+        ev.ch = text[0];
+    return ev;
+}
+
 X11App::X11App(int argc, char** argv) {
     std::string theme_name = "dark";
     for (int i = 1; i < argc; ++i) {
@@ -475,43 +492,13 @@ void X11App::handle_key(XKeyEvent& ev) {
         cmd_active_ = true;
         cmd_cursor_ = 0;
         hist_pos_ = -1;
-    } else if (ks == XK_Up)    { view_.rotation = Mat3::rotation_x(-constants::kRotationStep) * view_.rotation; }
-    else if (ks == XK_Down)  { view_.rotation = Mat3::rotation_x(constants::kRotationStep) * view_.rotation; }
-    else if (ks == XK_Left)  { view_.rotation = Mat3::rotation_y(-constants::kRotationStep) * view_.rotation; }
-    else if (ks == XK_Right) { view_.rotation = Mat3::rotation_y(constants::kRotationStep) * view_.rotation; }
-    else if (!ctrl && len == 1 && text[0] >= 32 && text[0] < 127) {
-        char c = text[0];
-        if (c == 'w') view_.pan_y -= constants::kPanStep;
-        else if (c == 'a') view_.pan_x -= constants::kPanStep;
-        else if (c == 's') view_.pan_y += constants::kPanStep;
-        else if (c == 'd') view_.pan_x += constants::kPanStep;
-        else if (c == 'n') { view_.show_numbers = !view_.show_numbers; }
-        else if (c == 'b') { view_.show_bonds = !view_.show_bonds; }
-        else if (c == 'l') { view_.show_lengths = !view_.show_lengths; }
-        else if (c == '[') { view_.font_scale = std::max(constants::kFontScaleMin, view_.font_scale - constants::kFontScaleStep); }
-        else if (c == ']') { view_.font_scale = std::min(constants::kFontScaleMax, view_.font_scale + constants::kFontScaleStep); }
-        // Zoom: 1 (in) / 2 (out). Layout-independent, unlike / \ (issue #12).
-        else if (c == '1') { view_.zoom *= constants::kScrollZoomIn; view_.zoom = std::clamp(view_.zoom, constants::kZoomMin, constants::kZoomMax); }
-        else if (c == '2') { view_.zoom *= constants::kScrollZoomOut; view_.zoom = std::clamp(view_.zoom, constants::kZoomMin, constants::kZoomMax); }
-        else if (c == 'z') {
-            std::cout << mol.size() << "\n" << filepath << "\n";
-            for (auto& a : mol.atoms)
-                std::cout << a.symbol << "    " << a.x << "    " << a.y << "    " << a.z << "\n";
-            std::cout << std::flush;
-            set_status("XYZ printed to stdout");
-        }
-        else if (c == 'g') {
-            selection_ = grow_selection(mol, selection_, 1);
-            update_selection_info();
-        }
-        else if (c == 'G') {
-            selection_ = grow_selection(mol, selection_, -1);
-            update_selection_info();
-        }
-        else if (c == 'h') { set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | 1/2 zoom | wasd pan | n b l z"); }
-        else if (c == '+' || c == '-') {
-            double sign = (c == '+') ? 1.0 : -1.0;
-            nudge_geometry(selection_, sign);
+    } else {
+        // Shared view/interaction keys via the keymap (same binding table as FLTK).
+        KeyEvent kev = x11_key_event(ks, text, len, ctrl);
+        if (InputAction a = map_key(kev); a != InputAction::NoAction) {
+            dispatch_action(a);
+        } else if (!ctrl && len == 1 && text[0] == 'h') {
+            set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | 1/2 zoom | wasd pan | n b l z");
         }
     }
     if (ctrl) {

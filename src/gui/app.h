@@ -36,6 +36,8 @@ public:
     void on_fragment_loaded() override;
     void on_fragment_changed() override;
     void on_frame_changed() override;
+    void on_selection_changed() override;
+    void on_view_changed() override;
 
     // Window-level key handling
     bool is_command_active() const;

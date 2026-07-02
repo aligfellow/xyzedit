@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <iostream>
 
 #include "core/commands.h"
 #include "core/constants.h"
@@ -12,6 +13,7 @@
 #include "core/hydrogens.h"
 #include "core/math3d.h"
 #include "core/paths.h"
+#include "core/selection.h"
 #include "core/string_utils.h"
 #ifdef HAS_RDKIT
 #include "core/smiles.h"
@@ -57,6 +59,49 @@ void AppHost::do_redo() {
 bool AppHost::edits_allowed() {
     if (!opt.running) return true;
     set_warning("Optimization running - please wait");
+    return false;
+}
+
+bool AppHost::dispatch_action(InputAction action) {
+    ViewState& view = get_view();
+    switch (action) {
+        case InputAction::RotateUp:    view.rotation = Mat3::rotation_x(-constants::kRotationStep) * view.rotation; redraw(); return true;
+        case InputAction::RotateDown:  view.rotation = Mat3::rotation_x( constants::kRotationStep) * view.rotation; redraw(); return true;
+        case InputAction::RotateLeft:  view.rotation = Mat3::rotation_y(-constants::kRotationStep) * view.rotation; redraw(); return true;
+        case InputAction::RotateRight: view.rotation = Mat3::rotation_y( constants::kRotationStep) * view.rotation; redraw(); return true;
+
+        case InputAction::PanUp:    view.pan_y -= constants::kPanStep; redraw(); return true;
+        case InputAction::PanDown:  view.pan_y += constants::kPanStep; redraw(); return true;
+        case InputAction::PanLeft:  view.pan_x -= constants::kPanStep; redraw(); return true;
+        case InputAction::PanRight: view.pan_x += constants::kPanStep; redraw(); return true;
+
+        case InputAction::ZoomIn:  view.zoom = std::clamp(view.zoom * constants::kScrollZoomIn,  constants::kZoomMin, constants::kZoomMax); redraw(); return true;
+        case InputAction::ZoomOut: view.zoom = std::clamp(view.zoom * constants::kScrollZoomOut, constants::kZoomMin, constants::kZoomMax); redraw(); return true;
+
+        case InputAction::ToggleNumbers: view.show_numbers = !view.show_numbers; on_view_changed(); redraw(); return true;
+        case InputAction::ToggleBonds:   view.show_bonds   = !view.show_bonds;   redraw(); return true;
+        case InputAction::ToggleLengths: view.show_lengths = !view.show_lengths; redraw(); return true;
+
+        case InputAction::FontInc: view.font_scale = std::min(constants::kFontScaleMax, view.font_scale + constants::kFontScaleStep); redraw(); return true;
+        case InputAction::FontDec: view.font_scale = std::max(constants::kFontScaleMin, view.font_scale - constants::kFontScaleStep); redraw(); return true;
+
+        case InputAction::GrowSelection:   { auto s = grow_selection(mol, get_selection(),  1); set_selection(s); on_selection_changed(); return true; }
+        case InputAction::ShrinkSelection: { auto s = grow_selection(mol, get_selection(), -1); set_selection(s); on_selection_changed(); return true; }
+
+        case InputAction::NudgePlus:  if (nudge_geometry(get_selection(),  1.0)) redraw(); return true;
+        case InputAction::NudgeMinus: if (nudge_geometry(get_selection(), -1.0)) redraw(); return true;
+
+        case InputAction::DumpXyz:
+            std::cout << mol.size() << "\n" << filepath << "\n";
+            for (const auto& at : mol.atoms)
+                std::cout << at.symbol << "    " << at.x << "    " << at.y << "    " << at.z << "\n";
+            std::cout << std::flush;
+            set_status("XYZ printed to stdout");
+            return true;
+
+        case InputAction::NoAction:
+            return false;
+    }
     return false;
 }
 

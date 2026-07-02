@@ -6,6 +6,7 @@
 
 #include "core/commands.h"
 #include "core/history.h"
+#include "core/keymap.h"
 #include "core/molecule.h"
 #include "core/opt_state.h"
 #include "core/view_state.h"
@@ -61,6 +62,8 @@ public:
     virtual void on_fragment_loaded() {}   // new fragment data — reset viewport
     virtual void on_fragment_changed() {}  // hot atom changed — update selection display
     virtual void on_frame_changed() {}     // frame navigation — reset view
+    virtual void on_selection_changed() {} // selection changed via a shared action — refresh info
+    virtual void on_view_changed() {}      // view toggles changed — sync dependent widgets
 
     // --- Layout constants (shared by both frontends) ---
     static constexpr int CMDBAR_H = 34;
@@ -69,6 +72,9 @@ public:
 
     // --- Shared logic ---
     void execute_command(const std::string& cmd_str);
+    // Perform a shared view/interaction action (from a key or button). Returns true
+    // if handled. The single place these gestures are implemented for both frontends.
+    bool dispatch_action(InputAction action);
     void push_undo();
     void do_undo();
     void do_redo();

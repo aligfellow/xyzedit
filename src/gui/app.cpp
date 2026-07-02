@@ -116,6 +116,7 @@ App::App(int argc, char** argv) {
     int vw = 900 - sw;
     viewport_ = new MolViewport(0, vy, vw, vh);
     viewport_->callback(viewport_cb, this);
+    viewport_->set_host(this);  // route viewport key actions through the shared keymap
 
     // Sidebar: FragPanel (40%) + toolbar (28px) + help (fills rest)
     constexpr int TOOLS_H = 28;
@@ -216,48 +217,30 @@ void App::repeat_last_command() {
     if (last.empty()) { set_warning("No previous command"); return; }
     execute_command(last);
 }
-bool App::handle_app_key(int key, const char* text, bool shift) {
-    if (opt.running) {
-        set_warning("Optimization running - please wait");
-        return true;
-    }
+bool App::handle_app_key(int key, const char* text, bool /*shift*/) {
+    // '@' arms a command-repeat; it is frontend-specific and checked first.
     if (text && text[0] == '@') {
         pending_at_repeat_ = true;
         set_status("@ - press : to repeat last command");
         return true;
     }
     pending_at_repeat_ = false;
-    if (key == 'n') { viewport_->view.show_numbers = !viewport_->view.show_numbers; viewport_->redraw(); frag_panel_->set_show_numbers(viewport_->view.show_numbers); return true; }
-    if (key == 'b') { viewport_->view.show_bonds = !viewport_->view.show_bonds; viewport_->redraw(); return true; }
-    if (key == 'l') { viewport_->view.show_lengths = !viewport_->view.show_lengths; viewport_->redraw(); return true; }
-    if (key == '[') { viewport_->view.font_scale = std::max(constants::kFontScaleMin, viewport_->view.font_scale - constants::kFontScaleStep); viewport_->redraw(); return true; }
-    if (key == ']') { viewport_->view.font_scale = std::min(constants::kFontScaleMax, viewport_->view.font_scale + constants::kFontScaleStep); viewport_->redraw(); return true; }
-    if (key == 'g') {
-        int dir = shift ? -1 : 1;
-        viewport_->selection = grow_selection(mol, viewport_->selection, dir);
-        viewport_->redraw();
-        update_selection_info();
+
+    // Shared view/interaction keys via the keymap (works even during optimization,
+    // matching the viewport keys; edit actions self-guard via edits_allowed()).
+    KeyEvent ev = fltk_key_event(key, text, false);
+    if (InputAction action = map_key(ev); action != InputAction::NoAction) {
+        dispatch_action(action);
+        return true;
+    }
+
+    // Frontend-specific keys below.
+    if (opt.running) {
+        set_warning("Optimization running - please wait");
         return true;
     }
     if (key == 'h') {
         set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | 1/2 zoom | wasd pan | n b l z");
-        return true;
-    }
-    if (key == 'z') {
-        std::cout << mol.size() << "\n" << filepath << "\n";
-        for (auto& a : mol.atoms)
-            std::cout << a.symbol << "    " << a.x << "    " << a.y << "    " << a.z << "\n";
-        std::cout << std::flush;
-        set_status("XYZ printed to stdout");
-        return true;
-    }
-    if (text && (text[0] == '+' || text[0] == '-')) {
-        double sign = (text[0] == '+') ? 1.0 : -1.0;
-        if (nudge_geometry(viewport_->selection, sign)) redraw();
-        return true;
-    }
-    if (key == '=' ) {
-        if (nudge_geometry(viewport_->selection, 1.0)) redraw();
         return true;
     }
     return false;
@@ -277,6 +260,8 @@ void App::handle_escape() {
 void App::on_fragment_loaded() { frag_panel_->load_fragment_view(); }
 void App::on_fragment_changed() { frag_panel_->refresh_view(); }
 void App::on_frame_changed() { viewport_->set_molecule(&mol); }
+void App::on_selection_changed() { update_selection_info(); }
+void App::on_view_changed() { frag_panel_->set_show_numbers(viewport_->view.show_numbers); }
 
 bool App::confirm_overwrite_multiframe() {
     return fl_choice("This file has %d frames. Saving will overwrite with single frame.\n"

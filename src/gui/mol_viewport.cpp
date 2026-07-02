@@ -6,12 +6,30 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/app_host.h"
 #include "core/constants.h"
 #include "core/elements.h"
 #include "core/selection.h"
 #include "gui/theme.h"
 
 namespace xyzedit {
+
+KeyEvent fltk_key_event(int fl_key, const char* fl_text, bool ctrl) {
+    KeyEvent ev;
+    ev.ctrl = ctrl;
+    switch (fl_key) {
+        case FL_Up:    ev.special = SpecialKey::Up;    return ev;
+        case FL_Down:  ev.special = SpecialKey::Down;  return ev;
+        case FL_Left:  ev.special = SpecialKey::Left;  return ev;
+        case FL_Right: ev.special = SpecialKey::Right; return ev;
+        default: break;
+    }
+    // Use the typed text so shifted letters (e.g. 'G') and layout-correct chars are used.
+    if (fl_text && static_cast<unsigned char>(fl_text[0]) >= 32 &&
+        static_cast<unsigned char>(fl_text[0]) < 127)
+        ev.ch = fl_text[0];
+    return ev;
+}
 
 MolViewport::MolViewport(int x, int y, int w, int h) : Fl_Widget(x, y, w, h, "") {}
 
@@ -262,28 +280,14 @@ int MolViewport::handle(int event) {
             return 1;
 
         case FL_KEYBOARD: {
-            int key = Fl::event_key();
+            // Route view/interaction keys through the shared keymap + host dispatch, so
+            // the FLTK and X11 frontends share one binding table. Keys that map to no
+            // action (':' , '@', 'h', Ctrl chords) bubble up to AppWindow::handle.
+            if (!host_) return 0;
             bool ctrl = (Fl::event_state() & FL_CTRL) != 0;
-
-            // Arrow keys -> rotate molecule
-            if (key == FL_Up) { view.rotation = Mat3::rotation_x(-constants::kRotationStep) * view.rotation; redraw(); return 1; }
-            if (key == FL_Down) { view.rotation = Mat3::rotation_x(constants::kRotationStep) * view.rotation; redraw(); return 1; }
-            if (key == FL_Left) { view.rotation = Mat3::rotation_y(-constants::kRotationStep) * view.rotation; redraw(); return 1; }
-            if (key == FL_Right) { view.rotation = Mat3::rotation_y(constants::kRotationStep) * view.rotation; redraw(); return 1; }
-
-            // WASD -> pan
-            if (!ctrl) {
-                if (key == 'w') { view.pan_y -= constants::kPanStep; redraw(); return 1; }
-                if (key == 'a') { view.pan_x -= constants::kPanStep; redraw(); return 1; }
-                if (key == 's') { view.pan_y += constants::kPanStep; redraw(); return 1; }
-                if (key == 'd') { view.pan_x += constants::kPanStep; redraw(); return 1; }
-            }
-
-            // Zoom: 1 (in) / 2 (out). Number-row keys are layout-independent, unlike
-            // / \ which move per layout and collide with +/- nudge on non-US ones (#12).
-            if (key == '1') { view.zoom *= constants::kScrollZoomIn; view.zoom = std::clamp(view.zoom, constants::kZoomMin, constants::kZoomMax); redraw(); return 1; }
-            if (key == '2') { view.zoom *= constants::kScrollZoomOut; view.zoom = std::clamp(view.zoom, constants::kZoomMin, constants::kZoomMax); redraw(); return 1; }
-
+            KeyEvent ev = fltk_key_event(Fl::event_key(), Fl::event_text(), ctrl);
+            InputAction action = map_key(ev);
+            if (action != InputAction::NoAction) return host_->dispatch_action(action) ? 1 : 0;
             return 0;  // let unhandled keys bubble up to AppWindow
         }
 
