@@ -121,9 +121,10 @@ Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& f
                                 std::move(on_save_as), std::move(on_quit));
     view_panel_ = new ViewPanel(x, py, w, ph, host_);
     prefs_ = new PreferencesPanel(x, py, w, ph, std::move(on_pref_change), std::move(on_set_theme));
+    optimise_panel_ = new OptimisePanel(x, py, w, ph, host_);
     help_box_ = new HelpBox(x, py, w, ph);
     about_box_ = new AboutBox(x, py, w, ph);
-    panels_ = {frag_panel_, file_panel_, view_panel_, prefs_, help_box_, about_box_};
+    panels_ = {frag_panel_, file_panel_, view_panel_, optimise_panel_, prefs_, help_box_, about_box_};
 
     tools_ = new Fl_Group(x, y + h - TOOLS_H, w, TOOLS_H);
     tools_->box(FL_FLAT_BOX);
@@ -179,6 +180,7 @@ void Sidebar::show_help()     { show_panel(help_box_,   "Help"); }
 void Sidebar::show_prefs()    { show_panel(prefs_,      "Preferences"); }
 void Sidebar::show_view()     { view_panel_->sync(); show_panel(view_panel_, "View"); }
 void Sidebar::show_files()    { show_panel(file_panel_, "Files"); }
+void Sidebar::show_optimise() { show_panel(optimise_panel_, "Optimise"); }
 void Sidebar::show_about()    { show_panel(about_box_, "About"); }
 
 void Sidebar::resize(int x, int y, int w, int h) {
@@ -274,6 +276,7 @@ void Sidebar::retheme() {
     prefs_->retheme();
     view_panel_->retheme();
     file_panel_->retheme();
+    optimise_panel_->retheme();
     geo_->retheme();
     redraw();
 }

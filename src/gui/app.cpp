@@ -343,6 +343,7 @@ void App::build_menu() {
     menubar_->add("File",        FL_COMMAND + 'o', menu_cb, this);
     menubar_->add("View",        0,                menu_cb, this);
     menubar_->add("Fragment",    0,                menu_cb, this);
+    menubar_->add("Optimise",    0,                menu_cb, this);
     menubar_->add("Preferences", 0,                menu_cb, this);
     menubar_->add("Help",        0,                menu_cb, this);
     menubar_->add("About",       0,                menu_cb, this);
@@ -356,6 +357,7 @@ void App::menu_cb(Fl_Widget* w, void* data) {
     if (label == "File")              app->sidebar_->show_files();
     else if (label == "View")         app->sidebar_->show_view();
     else if (label == "Fragment")     app->sidebar_->show_fragment();
+    else if (label == "Optimise")     app->sidebar_->show_optimise();
     else if (label == "Preferences")  app->sidebar_->show_prefs();
     else if (label == "Help")         app->sidebar_->show_help();
     else if (label == "About")        app->sidebar_->show_about();
