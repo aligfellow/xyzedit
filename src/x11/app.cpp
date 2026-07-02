@@ -490,9 +490,9 @@ void X11App::handle_key(XKeyEvent& ev) {
         else if (c == 'l') { view_.show_lengths = !view_.show_lengths; }
         else if (c == '[') { view_.font_scale = std::max(constants::kFontScaleMin, view_.font_scale - constants::kFontScaleStep); }
         else if (c == ']') { view_.font_scale = std::min(constants::kFontScaleMax, view_.font_scale + constants::kFontScaleStep); }
-        // Zoom: 1/2 (layout-independent, primary) or / \ (US keyboards). See issue #12.
-        else if (c == '1' || c == '/') { view_.zoom *= constants::kScrollZoomIn; view_.zoom = std::clamp(view_.zoom, constants::kZoomMin, constants::kZoomMax); }
-        else if (c == '2' || c == '\\') { view_.zoom *= constants::kScrollZoomOut; view_.zoom = std::clamp(view_.zoom, constants::kZoomMin, constants::kZoomMax); }
+        // Zoom: 1 (in) / 2 (out). Layout-independent, unlike / \ (issue #12).
+        else if (c == '1') { view_.zoom *= constants::kScrollZoomIn; view_.zoom = std::clamp(view_.zoom, constants::kZoomMin, constants::kZoomMax); }
+        else if (c == '2') { view_.zoom *= constants::kScrollZoomOut; view_.zoom = std::clamp(view_.zoom, constants::kZoomMin, constants::kZoomMax); }
         else if (c == 'z') {
             std::cout << mol.size() << "\n" << filepath << "\n";
             for (auto& a : mol.atoms)
