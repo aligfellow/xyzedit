@@ -51,6 +51,7 @@ struct CommandSpec {
     std::vector<std::string> verbs;  // verbs[0] is the canonical form; the rest are aliases
     std::string usage;               // e.g. ":d i j [value]"
     std::string help;                // one-line description
+    std::string group;               // sidebar help section: "Geometry" | "Edit" | "Fragment" | "File"
 };
 
 const std::vector<CommandSpec>& command_specs();

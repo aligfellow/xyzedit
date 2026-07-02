@@ -36,6 +36,7 @@ TEST_CASE("registry - covers every distinct CmdType (none NONE)") {
         REQUIRE(!spec.verbs.empty());
         REQUIRE(!spec.usage.empty());
         REQUIRE(!spec.help.empty());
+        REQUIRE(!spec.group.empty());
     }
     // One spec per type, and one type per spec.
     REQUIRE(types.size() == command_specs().size());

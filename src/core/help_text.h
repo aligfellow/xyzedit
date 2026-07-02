@@ -1,95 +1,83 @@
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
 #include <string>
+#include <vector>
 
 #include "core/commands.h"
 
 namespace xyzedit {
 
 struct HelpSection {
-    const char* heading;
-    const char* lines[12];  // null-terminated
+    std::string heading;
+    std::vector<std::string> lines;
 };
 
-inline constexpr HelpSection HELP_SECTIONS[] = {
-    {"Geometry", {
-        ":d i j [val]",
-        "  distance",
-        ":a i j k [val]",
-        "  angle",
-        ":t i j k l [val]",
-        "  torsion",
-        "+/- nudge",
-        "  sel d/a/t",
-        nullptr}},
-    {"Edit", {
-        ":b [i j]  bond",
-        ":bonds  re-detect",
-        ":swap sym [i]",
-        "  swap element",
-        ":ah / :dh [i..]",
-        "  add / remove H",
-        ":del [i..] | *",
-        "  delete",
-        ":s i.. | * | none",
-        "  toggle selection",
-        ":inv [c [i j]] invert",
-        nullptr}},
-    {"Fragment", {
-        ":atom sym [i]",
-        "  saturated atom",
-        ":smi SMILES",
-        "  fragment SMI",
-        ":f name|help|clear",
-        "  load XYZ lib",
-        ":h [i] hot",
-        ":m [i] merge",
-        nullptr}},
-    {"File / Optimize", {
-        ":w [f] save",
-        ":e f  open",
-        ":q :q! :wq quit",
-        ":n [N] :p [N] next/prev",
-        ":j N  jump to frame",
-        "@:  repeat last cmd",
-        ":o [all] [gfn2]",
-        "  [c=N] [m=N]",
-        "  [l=tight|loose]",
-        ":err  show error",
-        nullptr}},
-    {"Keys", {
-        "R/Shift+L",
-        "  box-select",
-        "L/M drag  rotate",
-        "g/G  grow/shrink",
-        "  selection",
-        "1 2  zoom",
-        "3 4  font",
-        "n l  atom#/len",
-        "Ctrl+Z/Y un/redo",
-        nullptr}},
-};
+// Wrap a compact usage string to <= width chars, continuations indented by two, so
+// a long usage (e.g. :o) doesn't force the whole sidebar font tiny.
+inline std::vector<std::string> wrap_help(const std::string& s, std::size_t width = 17) {
+    std::vector<std::string> out;
+    std::string line;
+    std::size_t i = 0;
+    while (i < s.size()) {
+        std::size_t sp = s.find(' ', i);
+        std::string word = s.substr(i, sp == std::string::npos ? std::string::npos : sp - i);
+        i = (sp == std::string::npos) ? s.size() : sp + 1;
+        if (word.empty()) continue;
+        std::string cand = line.empty() ? word : line + " " + word;
+        std::size_t indent = out.empty() ? 0 : 2;
+        if (indent + cand.size() > width && !line.empty()) {
+            out.push_back(out.empty() ? line : "  " + line);
+            line = word;
+        } else {
+            line = cand;
+        }
+    }
+    if (!line.empty()) out.push_back(out.empty() ? line : "  " + line);
+    if (out.empty()) out.push_back(s);
+    return out;
+}
 
-inline constexpr int HELP_SECTION_COUNT = sizeof(HELP_SECTIONS) / sizeof(HELP_SECTIONS[0]);
+// Sidebar help, generated from the command registry (grouped) plus a static
+// key/mouse-gesture section. Single source of truth with the parser.
+inline const std::vector<HelpSection>& help_model() {
+    static const std::vector<HelpSection> model = [] {
+        std::vector<HelpSection> m;
+        static const char* kGroups[] = {"Geometry", "Edit", "Fragment", "File"};
+        for (const char* g : kGroups) {
+            HelpSection sec;
+            sec.heading = g;
+            for (const auto& spec : command_specs()) {
+                if (spec.group != g) continue;
+                for (auto& l : wrap_help(spec.usage)) sec.lines.push_back(l);
+            }
+            m.push_back(std::move(sec));
+        }
+        m.push_back({"Keys", {
+            "arrows rotate", "wasd pan",
+            "1 2 zoom", "3 4 font",
+            "+ - nudge", "g G grow/shrink",
+            "n b l toggle", "z dump xyz",
+            "@: repeat", "Ctrl+Z/Y undo",
+            "R/Shift+L box", "L/M-drag rotate",
+        }});
+        return m;
+    }();
+    return model;
+}
 
 inline int help_total_lines() {
     int n = 0;
-    for (int s = 0; s < HELP_SECTION_COUNT; ++s) {
-        n += 2;
-        for (int j = 0; HELP_SECTIONS[s].lines[j]; ++j) n++;
-    }
+    for (const auto& sec : help_model()) n += 2 + static_cast<int>(sec.lines.size());
     return n;
 }
 
 inline int help_max_line_chars() {
-    int max_len = 0;
-    for (int s = 0; s < HELP_SECTION_COUNT; ++s)
-        for (int j = 0; HELP_SECTIONS[s].lines[j]; ++j) {
-            int len = 0;
-            for (const char* p = HELP_SECTIONS[s].lines[j]; *p; ++p) len++;
-            if (len > max_len) max_len = len;
-        }
-    return max_len;
+    std::size_t max_len = 0;
+    for (const auto& sec : help_model())
+        for (const auto& l : sec.lines) max_len = std::max(max_len, l.size());
+    return static_cast<int>(max_len);
 }
 
 // Shared layout for both renderers (both use monospace / courier).

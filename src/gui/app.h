@@ -55,11 +55,13 @@ private:
     MolViewport* viewport_ = nullptr;
     FragPanel* frag_panel_ = nullptr;
     Fl_Group* tools_ = nullptr;
+    std::vector<Fl_Button*> tool_buttons_;
     Fl_Widget* help_box_ = nullptr;
     CommandBar* cmdbar_ = nullptr;
 
     bool pending_at_repeat_ = false;
 
+    void layout_toolbar(int x, int y, int w);  // lay the 6 buttons out as one row spanning w
     void update_selection_info();
     std::vector<int> current_partial_scope() const;
     static void opt_anim_cb(void* data);

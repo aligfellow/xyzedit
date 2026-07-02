@@ -245,7 +245,8 @@ void X11App::draw_help_panel(int vw, int sw, int fh, int vh) {
         if (col == 0) { col = 1; hx = base_hx + L.col_w; hy = help_top; }
     };
 
-    for (int s = 0; s < HELP_SECTION_COUNT; ++s) {
+    const auto& sections = help_model();
+    for (size_t s = 0; s < sections.size(); ++s) {
         if (s > 0) hy += 3;
         if (hy + L.head_line_h + L.line_h > help_max_y) next_col();
         if (hy + L.head_line_h > help_max_y) continue;
@@ -253,18 +254,16 @@ void X11App::draw_help_panel(int vw, int sw, int fh, int vh) {
         win_.set_font(L.head_sz, true);
         XSetForeground(win_.dpy(), win_.gc(), head_col);
         XDrawString(win_.dpy(), win_.buf(), win_.gc(), hx, hy,
-                    HELP_SECTIONS[s].heading,
-                    static_cast<int>(strlen(HELP_SECTIONS[s].heading)));
+                    sections[s].heading.c_str(), static_cast<int>(sections[s].heading.size()));
         hy += L.head_line_h;
 
         win_.set_font(L.body_sz, false);
         XSetForeground(win_.dpy(), win_.gc(), body_col);
-        for (int j = 0; HELP_SECTIONS[s].lines[j]; ++j) {
+        for (const auto& line : sections[s].lines) {
             if (hy + L.line_h > help_max_y) next_col();
             if (hy + L.line_h > help_max_y) break;
             XDrawString(win_.dpy(), win_.buf(), win_.gc(), hx + 4, hy,
-                        HELP_SECTIONS[s].lines[j],
-                        static_cast<int>(strlen(HELP_SECTIONS[s].lines[j])));
+                        line.c_str(), static_cast<int>(line.size()));
             hy += L.line_h;
         }
     }
@@ -279,7 +278,7 @@ void X11App::draw_command_bar() {
     } else {
         left = status_text_;
     }
-    draw_cmdbar(win_, {0, H - CMDBAR_H, W, CMDBAR_H}, colors::BG_STATUSBAR,
+    draw_cmdbar(win_, {0, H - CMDBAR_H, W, CMDBAR_H}, colors::BG_CMDBAR,
                 left, info_text_, is_warning_ && !cmd_active_);
 }
 
