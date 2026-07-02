@@ -140,7 +140,6 @@ App::App(int argc, char** argv) {
 
 App::~App() {
     Fl::remove_timeout(opt_anim_cb, this);
-    save_settings();  // persist appearance tweaks (atom size, theme, ...)
 }
 
 int App::run() {
@@ -388,6 +387,7 @@ void App::set_theme(const std::string& name) {
     settings().theme = name;
     theme::apply(name);
     retheme();
+    save_settings();  // deliberate choice from the menu -> persist
 }
 
 void App::retheme() {

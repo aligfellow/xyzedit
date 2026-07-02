@@ -70,7 +70,7 @@ X11App::X11App(int argc, char** argv) {
     }
 }
 
-X11App::~X11App() { save_settings(); }
+X11App::~X11App() = default;  // X11 only reads the config; edit it by hand to persist
 
 int X11App::run() {
     if (!win_.open(900, 700, "xyzedit")) {
