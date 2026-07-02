@@ -81,14 +81,13 @@ constexpr int TOOLS_H = 52;   // two rows of edit buttons
 }  // namespace
 
 Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& fragments_dir,
-                 std::function<void(const std::vector<int>&)> on_edit_geometry,
                  std::function<void()> on_pref_change,
                  std::function<void(const std::string&)> on_set_theme,
                  std::function<void()> on_open,
                  std::function<void()> on_save,
                  std::function<void()> on_save_as,
                  std::function<void()> on_quit)
-    : Fl_Group(x, y, w, h), host_(host), on_edit_geometry_(std::move(on_edit_geometry)) {
+    : Fl_Group(x, y, w, h), host_(host) {
     box(FL_FLAT_BOX);
     color(theme::fl_rgb(theme::BG_PANEL));
 
@@ -142,6 +141,9 @@ Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& f
         }
     }
     tools_->end();
+
+    geo_ = new GeometryEditor(x, y + h - TOOLS_H, w, 28, host_);
+    geo_->hide();
     end();
 
     show_panel(frag_panel_, "Fragment");
@@ -172,13 +174,36 @@ void Sidebar::resize(int x, int y, int w, int h) {
 }
 
 void Sidebar::layout_children() {
+    constexpr int GEO_H = 28;
     int gx = x(), gy = y(), gw = w(), gh = h();
+    int geo_h = geo_active_ ? GEO_H : 0;
     int py = gy + HEADER_H;
-    int ph = gh - HEADER_H - TOOLS_H;
+    int ph = gh - HEADER_H - TOOLS_H - geo_h;
     header_->resize(gx, gy, gw, HEADER_H);
     for (Fl_Widget* p : panels_) p->resize(gx, py, gw, ph);
-    tools_->resize(gx, gy + gh - TOOLS_H, gw, TOOLS_H);
+    tools_->resize(gx, py + ph, gw, TOOLS_H);
+    geo_->resize(gx, py + ph + TOOLS_H, gw, GEO_H);
     layout_tools();
+}
+
+void Sidebar::show_geometry_editor(const std::vector<int>& sel) {
+    geo_->set_target(sel);
+    geo_active_ = true;
+    geo_->show();
+    layout_children();
+    redraw();
+}
+
+void Sidebar::refresh_geometry_editor(const std::vector<int>& sel) {
+    if (!geo_active_) return;
+    if (sel.size() >= 2 && sel.size() <= 4) {
+        geo_->set_target(sel);
+    } else {
+        geo_active_ = false;
+        geo_->hide();
+        layout_children();
+        redraw();
+    }
 }
 
 void Sidebar::layout_tools() {
@@ -217,7 +242,7 @@ void Sidebar::btn_cb(Fl_Widget* w, void* data) {
     else if (lbl == "Bond") { if (need(sel.size() == 2, "Select exactly 2 atoms"))
         sb->host_->execute_command(":b " + std::to_string(sel[0]) + " " + std::to_string(sel[1])); }
     else if (lbl == "Edit") { if (need(sel.size() >= 2 && sel.size() <= 4, "Select 2-4 atoms for geometry edit"))
-        sb->on_edit_geometry_(sel); }
+        sb->show_geometry_editor(sel); }
     else if (lbl == "Grow") sb->host_->dispatch_action(InputAction::GrowSelection);
     else if (lbl == "Shrink") sb->host_->dispatch_action(InputAction::ShrinkSelection);
 }
@@ -236,6 +261,7 @@ void Sidebar::retheme() {
     prefs_->retheme();
     view_panel_->retheme();
     file_panel_->retheme();
+    geo_->retheme();
     redraw();
 }
 

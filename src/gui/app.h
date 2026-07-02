@@ -66,7 +66,6 @@ private:
 
 public:
     void set_sidebar_ratio_from_x(int mouse_x);  // called by the splitter while dragging
-    void prefill_geometry(const std::vector<int>& sel);  // Edit button -> command bar
 private:
     void build_menu();
     void set_theme(const std::string& name);     // live theme switch

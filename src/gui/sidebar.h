@@ -10,6 +10,7 @@
 
 #include "gui/file_panel.h"
 #include "gui/frag_panel.h"
+#include "gui/geometry_editor.h"
 #include "gui/preferences.h"
 #include "gui/view_panel.h"
 
@@ -23,7 +24,6 @@ class AppHost;
 class Sidebar : public Fl_Group {
 public:
     Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& fragments_dir,
-            std::function<void(const std::vector<int>&)> on_edit_geometry,
             std::function<void()> on_pref_change,
             std::function<void(const std::string&)> on_set_theme,
             std::function<void()> on_open,
@@ -33,6 +33,7 @@ public:
 
     void retheme();
     FragPanel* frag_panel() { return frag_panel_; }
+    void refresh_geometry_editor(const std::vector<int>& sel);  // re-target or hide on selection change
 
     void show_fragment();
     void show_help();
@@ -46,7 +47,6 @@ public:
 
 private:
     AppHost* host_ = nullptr;
-    std::function<void(const std::vector<int>&)> on_edit_geometry_;
 
     Fl_Box* header_ = nullptr;
     FragPanel* frag_panel_ = nullptr;
@@ -59,8 +59,11 @@ private:
 
     Fl_Group* tools_ = nullptr;
     std::vector<Fl_Button*> buttons_;
+    GeometryEditor* geo_ = nullptr;
+    bool geo_active_ = false;
 
     void show_panel(Fl_Widget* panel, const char* title);
+    void show_geometry_editor(const std::vector<int>& sel);
     void layout_children();
     void layout_tools();
     static void btn_cb(Fl_Widget* w, void* data);

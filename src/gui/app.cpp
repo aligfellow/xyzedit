@@ -115,7 +115,6 @@ App::App(int argc, char** argv) {
 
     // Sidebar: single menu-driven panel + edit-button strip, self-contained.
     sidebar_ = new Sidebar(sx, vy, ssw, vh, this, resolve_data_dir("data/fragments"),
-                           [this](const std::vector<int>& sel) { prefill_geometry(sel); },
                            [this] { viewport_->redraw(); },                  // live pref change
                            [this](const std::string& t) { set_theme(t); },   // theme switch
                            [this] { menu_open(); },
@@ -237,7 +236,10 @@ void App::on_fragment_loaded() {
 }
 void App::on_fragment_changed() { sidebar_->frag_panel()->refresh_view(); }
 void App::on_frame_changed() { viewport_->set_molecule(&mol); }
-void App::on_selection_changed() { update_selection_info(); }
+void App::on_selection_changed() {
+    update_selection_info();
+    sidebar_->refresh_geometry_editor(viewport_->selection);
+}
 void App::on_view_changed() { sidebar_->set_show_numbers(viewport_->view.show_numbers); }
 void App::on_help() { sidebar_->show_help(); }
 
@@ -449,16 +451,5 @@ void App::window_cb(Fl_Widget*, void* data) {
     app->window_->hide();
 }
 
-void App::prefill_geometry(const std::vector<int>& sel) {
-    // Edit button: prefill the command bar with the geometry command for the current
-    // selection (e.g. ":a 1 2 3 "), cursor ready for the value - same command path as
-    // typing; the +/- keys still nudge interactively.
-    if (sel.size() < 2 || sel.size() > 4) return;
-    const char* verb = (sel.size() == 2) ? "d" : (sel.size() == 3) ? "a" : "t";
-    std::string cmd = verb;
-    for (int i : sel) cmd += " " + std::to_string(i);
-    cmd += " ";  // ready for the value
-    cmdbar_->activate_command_with(cmd);
-}
 
 }  // namespace xyzedit
