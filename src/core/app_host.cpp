@@ -421,9 +421,10 @@ void AppHost::execute_command(const std::string& cmd_str) {
         case CmdType::SELECT:  cmd_select(cmd); break;
         case CmdType::NEXT:    cmd_next(cmd); break;
         case CmdType::PREV:    cmd_prev(cmd); break;
+        case CmdType::JUMP:    cmd_jump(cmd); break;
         case CmdType::OPT:     cmd_opt(cmd); break;
         case CmdType::HELP:
-            set_status(":d :a :t :b :s :swap :ah :dh :del :atom :smi :f :h :hh :m :inv :o :err :w :e :n :p :q");
+            set_status(":d :a :t :b :s :swap :ah :dh :del :atom :smi :f :h :hh :m :inv :o :err :w :e :n :p :j :q");
             break;
         default:
             set_warning("Not implemented");
@@ -932,6 +933,28 @@ void AppHost::cmd_prev(const Command& cmd) {
     if (has_frames) set_warning("First frame");
     else if (input_files.size() > 1) set_warning("First file");
     else set_warning("Not a multi-frame file");
+}
+
+void AppHost::cmd_jump(const Command& cmd) {
+    const bool has_frames = frame_idx && !frames.empty();
+    if (!has_frames) { set_warning("Not a multi-frame file"); return; }
+    int n = 1;
+    parse_int_strict(cmd.args[0], n);  // validated in parser; >= 1
+    int last = static_cast<int>(frames.size()) - 1;
+    int target = std::clamp(n - 1, 0, last);  // N is 1-based (matches "Frame X/Y")
+    if (target == *frame_idx) {
+        char buf[64]; snprintf(buf, sizeof(buf), "Frame %d/%d", *frame_idx + 1, total_frames);
+        set_status(buf);
+        return;
+    }
+    *frame_idx = target;
+    mol = frames[*frame_idx];
+    history.clear();
+    last_merge_start.reset(); last_merge_end.reset();
+    on_frame_changed();
+    update_title();
+    char buf[64]; snprintf(buf, sizeof(buf), "Frame %d/%d", *frame_idx + 1, total_frames);
+    set_status(buf);
 }
 
 void AppHost::cmd_opt(const Command& cmd) {

@@ -27,6 +27,7 @@ enum class CmdType {
     SELECT,        // :s i [i...], :s 1-5, :s 1,3,8
     NEXT,          // :n
     PREV,          // :p
+    JUMP,          // :j N - jump to absolute frame N (1-based)
     OPT,           // :opt/:o [all] [gfn2] [c=N] [m=N]
     FRAG,          // :f [name|help|clear]
     HELP,          // :help

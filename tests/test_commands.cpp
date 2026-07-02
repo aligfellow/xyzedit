@@ -57,6 +57,25 @@ TEST_CASE("Parse :n / :p - optional step count") {
     REQUIRE_FALSE(parse_command("p y").error.empty());
 }
 
+TEST_CASE("Parse :j - absolute frame jump") {
+    // Requires exactly one positive integer
+    auto j = parse_command("j 72");
+    REQUIRE(j.type == CmdType::JUMP);
+    REQUIRE(j.error.empty());
+    REQUIRE(j.args.size() == 1);
+    REQUIRE(j.args[0] == "72");
+    REQUIRE(parse_command("jump 1").error.empty());
+    REQUIRE(parse_command("j 1").type == CmdType::JUMP);
+
+    // Bad args are rejected
+    REQUIRE_FALSE(parse_command("j").error.empty());      // missing N
+    REQUIRE_FALSE(parse_command("j 0").error.empty());    // zero (1-based)
+    REQUIRE_FALSE(parse_command("j -1").error.empty());   // negative
+    REQUIRE_FALSE(parse_command("j x").error.empty());    // non-integer
+    REQUIRE_FALSE(parse_command("j 2.5").error.empty());  // non-integer
+    REQUIRE_FALSE(parse_command("j 1 2").error.empty());  // too many
+}
+
 TEST_CASE("Parse :d - strict args") {
     // Query: exactly 2 int args
     auto cmd = parse_command("d 3 4");

@@ -131,7 +131,8 @@ Options:
 | `:err` | Show last full error message (GUI) |
 | `:w [file]` | Save |
 | `:e file` | Open |
-| `:n` / `:p` (or `:N`) | Next/prev frame; falls through to next/previous file at a boundary |
+| `:n [N]` / `:p [N]` (or `:N`) | Next/prev frame (step N, default 1); falls through to next/previous file at a boundary |
+| `:j N` | Jump to frame N (1-based, within the current file) |
 | `@:` | Repeat last command |
 | `:q` | Quit (`:q!` force, `:wq` save+quit) |
 
