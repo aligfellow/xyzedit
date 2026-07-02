@@ -16,6 +16,7 @@
 #include "core/paths.h"
 #include "core/selection.h"
 #include "core/settings.h"
+#include "gui/preferences.h"
 #include "gui/theme.h"
 
 namespace xyzedit {
@@ -335,9 +336,10 @@ void App::build_menu() {
 
     menubar_->add("View/Dark theme",  0, menu_cb, this, FL_MENU_RADIO | (theme_name_ == "dark"  ? FL_MENU_VALUE : 0));
     menubar_->add("View/Light theme", 0, menu_cb, this, FL_MENU_RADIO | (theme_name_ == "light" ? FL_MENU_VALUE : 0));
-    menubar_->add("View/Atom numbers", 0, menu_cb, this, FL_MENU_TOGGLE | FL_MENU_DIVIDER);
+    menubar_->add("View/Atom numbers", 0, menu_cb, this, FL_MENU_TOGGLE);
     menubar_->add("View/Bonds",        0, menu_cb, this, FL_MENU_TOGGLE | FL_MENU_VALUE);
-    menubar_->add("View/Bond lengths", 0, menu_cb, this, FL_MENU_TOGGLE);
+    menubar_->add("View/Bond lengths", 0, menu_cb, this, FL_MENU_TOGGLE | FL_MENU_DIVIDER);
+    menubar_->add("View/Preferences...", 0, menu_cb, this);
 
     menubar_->add("Help/Commands", 0, menu_cb, this);
     menubar_->add("Help/About",    0, menu_cb, this);
@@ -357,6 +359,7 @@ void App::menu_cb(Fl_Widget* w, void* data) {
     else if (label == "Atom numbers")  app->dispatch_action(InputAction::ToggleNumbers);
     else if (label == "Bonds")         app->dispatch_action(InputAction::ToggleBonds);
     else if (label == "Bond lengths")  app->dispatch_action(InputAction::ToggleLengths);
+    else if (label == "Preferences...") app->menu_preferences();
     else if (label == "Commands")      app->sidebar_->show_help_tab();
     else if (label == "About")         fl_message("xyzedit\n\nA lightweight, vim-style molecular XYZ editor.\n\nby Alister S. Goodfellow");
 }
@@ -368,6 +371,15 @@ void App::menu_open() {
     fc.filter("XYZ files\t*.xyz");
     if (fc.show() == 0 && fc.filename() && fc.filename()[0])
         execute_command(std::string(":e ") + fc.filename());
+}
+
+void App::menu_preferences() {
+    if (!prefs_) {
+        prefs_ = new PreferencesDialog(
+            [this] { viewport_->redraw(); },                     // live appearance change
+            [this](const std::string& t) { set_theme(t); });     // theme switch
+    }
+    prefs_->show();
 }
 
 void App::menu_save_as() {

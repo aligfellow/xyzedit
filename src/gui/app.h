@@ -14,6 +14,8 @@
 
 namespace xyzedit {
 
+class PreferencesDialog;
+
 class App : public AppHost {
 public:
     App(int argc, char** argv);
@@ -58,6 +60,7 @@ private:
     Sidebar* sidebar_ = nullptr;
     Fl_Widget* splitter_ = nullptr;     // draggable viewport|sidebar divider
     CommandBar* cmdbar_ = nullptr;
+    PreferencesDialog* prefs_ = nullptr;
     double sidebar_ratio_ = SIDEBAR_RATIO;  // sidebar fraction of the window width
     std::string theme_name_ = "dark";
 
@@ -72,6 +75,7 @@ private:
     void retheme();                              // re-apply theme colours to widgets
     void menu_open();
     void menu_save_as();
+    void menu_preferences();
     static void menu_cb(Fl_Widget* w, void* data);
     void update_selection_info();
     std::vector<int> current_partial_scope() const;
