@@ -87,8 +87,18 @@ void CommandBar::retheme() {
     redraw();
 }
 
+// Truncate to the box width with an ellipsis; the full text stays in the tooltip.
+static std::string fit_label(const std::string& text, int maxw) {
+    fl_font(FL_COURIER, 16);
+    if (maxw <= 0 || fl_width(text.c_str()) <= maxw) return text;
+    std::string t = text;
+    while (!t.empty() && fl_width((t + "...").c_str()) > maxw) t.pop_back();
+    return t + "...";
+}
+
 void CommandBar::set_status(const std::string& text) {
-    status_->copy_label(text.c_str());
+    if (command_active_) cancel_command();  // surface the message over a half-typed ':'
+    status_->copy_label(fit_label(text, status_->w() - 8).c_str());
     status_->copy_tooltip(text.c_str());
     status_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     status_->redraw();
@@ -100,7 +110,8 @@ void CommandBar::set_info(const std::string& text) {
 }
 
 void CommandBar::set_warning(const std::string& text) {
-    status_->copy_label(text.c_str());
+    if (command_active_) cancel_command();
+    status_->copy_label(fit_label(text, status_->w() - 8).c_str());
     status_->copy_tooltip(text.c_str());
     status_->labelcolor(theme::fl_rgb(0xFF4444));
     status_->redraw();
