@@ -20,6 +20,7 @@ inline constexpr HelpSection HELP_SECTIONS[] = {
         nullptr}},
     {"Edit", {
         ":b [i j]  bond",
+        ":bonds  re-detect",
         ":swap sym [i]",
         "  swap element",
         ":ah / :dh [i..]",
@@ -126,6 +127,7 @@ inline const char* CLI_HELP =
     "  :a i j k [val]    Angle\n"
     "  :t i j k l [val]  Torsion\n"
     "  :b [i j]          Toggle bond (uses selection if no args)\n"
+    "  :bonds            Re-detect all bonds from geometry (VDW thresholds)\n"
     "  :s i [i...]       Select (:s 1-5, :s *, :s none)\n"
     "  :swap sym [i]     Swap element in place\n"
     "  :ah [i...]        Add hydrogen\n"

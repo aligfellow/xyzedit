@@ -327,7 +327,7 @@ static bool is_edit_command(const Command& cmd) {
            cmd.type == CmdType::DELETE || cmd.type == CmdType::BOND ||
            cmd.type == CmdType::ADD_ATOM || cmd.type == CmdType::ADD_H ||
            cmd.type == CmdType::DEL_H || cmd.type == CmdType::CHANGE ||
-           cmd.type == CmdType::INVERT;
+           cmd.type == CmdType::INVERT || cmd.type == CmdType::REDETECT;
 }
 
 struct OptArgs {
@@ -422,9 +422,10 @@ void AppHost::execute_command(const std::string& cmd_str) {
         case CmdType::NEXT:    cmd_next(cmd); break;
         case CmdType::PREV:    cmd_prev(cmd); break;
         case CmdType::JUMP:    cmd_jump(cmd); break;
+        case CmdType::REDETECT: cmd_redetect(cmd); break;
         case CmdType::OPT:     cmd_opt(cmd); break;
         case CmdType::HELP:
-            set_status(":d :a :t :b :s :swap :ah :dh :del :atom :smi :f :h :hh :m :inv :o :err :w :e :n :p :j :q");
+            set_status(":d :a :t :b :bonds :s :swap :ah :dh :del :atom :smi :f :h :hh :m :inv :o :err :w :e :n :p :j :q");
             break;
         default:
             set_warning("Not implemented");
@@ -537,6 +538,14 @@ void AppHost::cmd_bond(const Command& cmd) {
     else { mol.add_bond(i, j); set_status("Bond added"); }
     redraw();
     update_title();
+}
+
+void AppHost::cmd_redetect(const Command& cmd) {
+    (void)cmd;
+    mol.detect_bonds();  // rebuild the bond graph from geometry (VDW thresholds)
+    redraw();
+    update_title();
+    set_status("Bonds re-detected");
 }
 
 void AppHost::cmd_add_atom(const Command& cmd) {

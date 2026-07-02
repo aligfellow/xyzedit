@@ -114,6 +114,7 @@ Options:
 | `:a i j k [val]` | Angle |
 | `:t i j k l [val]` | Torsion |
 | `:b [i j]` | Toggle bond (uses selection if no args) |
+| `:bonds` | Re-detect all bonds from geometry (VDW thresholds) |
 | `:s i [i...]` | Toggle selection (`:s 1-5`, `:s 1,3,8`, `:s *`, `:s none`) |
 | `:swap sym [i]` | Swap element in place (bonds unchanged) |
 | `:ah [i...]` | Add hydrogen |

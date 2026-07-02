@@ -98,6 +98,14 @@ TEST_CASE("Parse :d - strict args") {
     REQUIRE_FALSE(parse_command("d 3 4 abc").error.empty());     // non-number value
 }
 
+TEST_CASE("Parse :bonds - re-detect") {
+    REQUIRE(parse_command("bonds").type == CmdType::REDETECT);
+    REQUIRE(parse_command("bonds").error.empty());
+    REQUIRE(parse_command("redetect").type == CmdType::REDETECT);
+    REQUIRE(parse_command("redetect").error.empty());
+    REQUIRE_FALSE(parse_command("bonds 1").error.empty());  // takes no args
+}
+
 TEST_CASE("Parse :a - strict args") {
     REQUIRE(parse_command("a 1 2 3").error.empty());
     REQUIRE(parse_command("a 1 2 3 120").error.empty());
