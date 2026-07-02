@@ -255,6 +255,40 @@ TEST_CASE("Set torsion - reference atom in rotated ring refused") {
     REQUIRE(result.msg.find("ring") != std::string::npos);
 }
 
+TEST_CASE("Downstream trees overlap for ring neighbours (invert guard premise)") {
+    // The :inv overlap guard refuses when two substituent trees around a centre
+    // share atoms. Verify the premise: neighbours joined in a ring produce
+    // overlapping downstream() sets, while independent substituents do not (#14).
+    SECTION("ring neighbours overlap") {
+        // Centre 0 with ring 0-1-2 (1 and 2 bonded to each other and to 0).
+        Molecule mol;
+        mol.add_atom(6, 0, 0, 0);    // 0 (centre)
+        mol.add_atom(6, 1, 0, 0);    // 1
+        mol.add_atom(6, 0.5, 1, 0);  // 2
+        mol.add_bond(0, 1);
+        mol.add_bond(0, 2);
+        mol.add_bond(1, 2);
+        auto a = mol.downstream(0, 1), b = mol.downstream(0, 2);
+        bool overlap = std::any_of(b.begin(), b.end(),
+            [&](int x) { return std::find(a.begin(), a.end(), x) != a.end(); });
+        REQUIRE(overlap);
+    }
+    SECTION("independent substituents do not overlap") {
+        // Centre 0 with four separate terminal substituents.
+        Molecule mol;
+        mol.add_atom(6, 0, 0, 0);     // 0 (centre)
+        mol.add_atom(1, 1, 0, 0);     // 1
+        mol.add_atom(1, -1, 0, 0);    // 2
+        mol.add_atom(1, 0, 1, 0);     // 3
+        mol.add_atom(1, 0, -1, 0);    // 4
+        for (int n = 1; n <= 4; ++n) mol.add_bond(0, n);
+        auto a = mol.downstream(0, 1), b = mol.downstream(0, 2);
+        bool overlap = std::any_of(b.begin(), b.end(),
+            [&](int x) { return std::find(a.begin(), a.end(), x) != a.end(); });
+        REQUIRE_FALSE(overlap);
+    }
+}
+
 TEST_CASE("Centroid") {
     Molecule mol;
     mol.add_atom(6, 0, 0, 0);

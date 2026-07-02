@@ -73,6 +73,21 @@ TEST_CASE("Parse :b - strict args") {
     REQUIRE_FALSE(parse_command("b x 1").error.empty());
 }
 
+TEST_CASE("Parse :inv - strict args") {
+    // 0, 1, or 3 integer args are accepted
+    REQUIRE(parse_command("inv").type == CmdType::INVERT);
+    REQUIRE(parse_command("inv").error.empty());
+    REQUIRE(parse_command("inv 0").error.empty());
+    REQUIRE(parse_command("invert 0").error.empty());
+    REQUIRE(parse_command("inv 0 1 2").error.empty());        // center + two groups
+
+    // Errors
+    REQUIRE_FALSE(parse_command("inv 0 1").error.empty());     // 2 args rejected
+    REQUIRE_FALSE(parse_command("inv 0 1 2 3").error.empty());  // 4 args rejected
+    REQUIRE_FALSE(parse_command("inv x").error.empty());       // non-integer
+    REQUIRE_FALSE(parse_command("inv 0 1 x").error.empty());   // non-integer group
+}
+
 TEST_CASE("Parse :del") {
     REQUIRE(parse_command("del").error.empty());       // delete selection
     REQUIRE(parse_command("del 0 1 2").error.empty()); // delete specific
