@@ -202,19 +202,24 @@ void Sidebar::resize(int x, int y, int w, int h) {
 }
 
 namespace {
-constexpr int BTN_H = 26, BTN_GAP = 3, BTN_PAD = 4, GEO_H = 28;
+constexpr int GEO_H = 28;
+// Gentle relaxation: gap/pad/height grow a little with the column width, not in
+// proportion - just more breathing room at larger sizes.
+int btn_gap(int gw) { return std::clamp(3 + (gw - 160) / 90, 3, 8); }
+int btn_pad(int gw) { return btn_gap(gw) + 1; }
+int btn_h(int gw)   { return std::clamp(24 + (gw - 160) / 70, 24, 32); }
 }  // namespace
 
 // Choose a column count so buttons stay a comfortable size and fill the width.
 int Sidebar::tool_cols(int gw) const {
-    return std::clamp((gw - 2 * BTN_PAD) / 56, 2, 4);
+    return std::clamp((gw - 2 * btn_pad(gw)) / 56, 2, 4);
 }
 
 int Sidebar::tools_height(int gw) const {
     int n = static_cast<int>(buttons_.size());
     int cols = tool_cols(gw);
     int rows = std::max((n + cols - 1) / cols, 1);
-    return 2 * BTN_PAD + rows * BTN_H + (rows - 1) * BTN_GAP;
+    return 2 * btn_pad(gw) + rows * btn_h(gw) + (rows - 1) * btn_gap(gw);
 }
 
 void Sidebar::layout_children() {
@@ -246,12 +251,12 @@ void Sidebar::layout_tools() {
     if (n == 0) return;
     int gx = tools_->x(), gy = tools_->y(), gw = tools_->w();
     int cols = tool_cols(gw);
-    int bw = (gw - 2 * BTN_PAD - (cols - 1) * BTN_GAP) / cols;
-    int fs = std::clamp(std::min(bw / 3, BTN_H / 2 + 2), 10, 15);
+    int gap = btn_gap(gw), pad = btn_pad(gw), bh = btn_h(gw);
+    int bw = (gw - 2 * pad - (cols - 1) * gap) / cols;
+    int fs = std::clamp(std::min(bw / 3, bh / 2 + 2), 10, 15);
     for (int i = 0; i < n; ++i) {
         int r = i / cols, c = i % cols;
-        buttons_[i]->resize(gx + BTN_PAD + c * (bw + BTN_GAP),
-                            gy + BTN_PAD + r * (BTN_H + BTN_GAP), bw, BTN_H);
+        buttons_[i]->resize(gx + pad + c * (bw + gap), gy + pad + r * (bh + gap), bw, bh);
         buttons_[i]->labelsize(fs);
     }
 }
