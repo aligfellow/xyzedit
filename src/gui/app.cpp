@@ -169,10 +169,11 @@ App::App(int argc, char** argv) {
     sidebar_tabs_->end();
     sidebar_tabs_->value(frag_panel_);  // default to the Fragment tab
 
-    // Persistent edit-button strip along the bottom of the sidebar.
+    // Persistent edit-button strip along the bottom of the sidebar. Flat buttons
+    // (no scheme gloss) that highlight on press.
     tools_ = new Fl_Group(vw, tools_y, sw, TOOLS_H);
     tools_->box(FL_FLAT_BOX);
-    tools_->color(theme::fl_rgb(theme::BG_TOOLBAR));
+    tools_->color(theme::fl_rgb(theme::BG_PANEL));
     {
         struct ToolButton { const char* label; const char* tip; };
         static const ToolButton TOOLBAR[] = {
@@ -185,8 +186,8 @@ App::App(int argc, char** argv) {
         };
         for (const auto& tb : TOOLBAR) {
             auto* b = new Fl_Button(0, 0, 10, 10, tb.label);
-            b->box(FL_UP_BOX);
-            b->down_box(FL_DOWN_BOX);
+            b->box(FL_FLAT_BOX);
+            b->down_box(FL_FLAT_BOX);
             b->color(theme::fl_rgb(theme::BG_TOOLBAR));
             b->selection_color(theme::fl_rgb(theme::SELECTION_COLOR));
             b->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
