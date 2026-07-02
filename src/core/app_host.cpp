@@ -14,6 +14,7 @@
 #include "core/math3d.h"
 #include "core/paths.h"
 #include "core/selection.h"
+#include "core/settings.h"
 #include "core/string_utils.h"
 #ifdef HAS_RDKIT
 #include "core/smiles.h"
@@ -84,6 +85,9 @@ bool AppHost::dispatch_action(InputAction action) {
 
         case InputAction::FontInc: view.font_scale = std::min(constants::kFontScaleMax, view.font_scale + constants::kFontScaleStep); redraw(); return true;
         case InputAction::FontDec: view.font_scale = std::max(constants::kFontScaleMin, view.font_scale - constants::kFontScaleStep); redraw(); return true;
+
+        case InputAction::AtomBigger:  settings().atom_scale = std::min(3.0, settings().atom_scale + 0.1); redraw(); return true;
+        case InputAction::AtomSmaller: settings().atom_scale = std::max(0.3, settings().atom_scale - 0.1); redraw(); return true;
 
         case InputAction::GrowSelection:   { auto s = grow_selection(mol, get_selection(),  1); set_selection(s); on_selection_changed(); return true; }
         case InputAction::ShrinkSelection: { auto s = grow_selection(mol, get_selection(), -1); set_selection(s); on_selection_changed(); return true; }

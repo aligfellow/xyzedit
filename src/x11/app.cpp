@@ -24,6 +24,7 @@
 #include "core/paths.h"
 #include "core/render.h"
 #include "core/selection.h"
+#include "core/settings.h"
 #include "core/xyz_io.h"
 #ifdef HAS_RDKIT
 #include "core/smiles.h"
@@ -50,11 +51,13 @@ static KeyEvent x11_key_event(KeySym ks, const char* text, int len, bool ctrl) {
 }
 
 X11App::X11App(int argc, char** argv) {
-    std::string theme_name = "dark";
+    load_settings();
+    std::string theme_name = settings().theme;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "-l") == 0) theme_name = "light";
         else if (std::strcmp(argv[i], "-d") == 0) theme_name = "dark";
     }
+    settings().theme = theme_name;
     colors::apply(theme_name);
 
     // Find file arg (skip flags)
@@ -67,7 +70,7 @@ X11App::X11App(int argc, char** argv) {
     }
 }
 
-X11App::~X11App() = default;
+X11App::~X11App() { save_settings(); }
 
 int X11App::run() {
     if (!win_.open(900, 700, "xyzedit")) {

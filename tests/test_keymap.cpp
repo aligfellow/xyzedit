@@ -37,6 +37,8 @@ TEST_CASE("map_key - zoom is 1/2, font is 3/4 (number row, layout-independent)")
     REQUIRE(ch('2') == InputAction::ZoomOut);
     REQUIRE(ch('3') == InputAction::FontDec);
     REQUIRE(ch('4') == InputAction::FontInc);
+    REQUIRE(ch('5') == InputAction::AtomSmaller);
+    REQUIRE(ch('6') == InputAction::AtomBigger);
     REQUIRE(ch('/') == InputAction::NoAction);   // removed (#12)
     REQUIRE(ch('\\') == InputAction::NoAction);
     REQUIRE(ch('[') == InputAction::NoAction);   // moved to 3/4

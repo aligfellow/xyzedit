@@ -6,6 +6,7 @@
 
 #include "core/constants.h"
 #include "core/elements.h"
+#include "core/settings.h"
 
 namespace xyzedit {
 
@@ -106,7 +107,7 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
     for (int oi = 0; oi < mol.size(); ++oi) {
         const auto& da = draw_atoms[oi];
         double scale = (da.Z == 1) ? constants::kAtomScaleH : constants::kAtomScaleHeavy;
-        double radius = vdw_radius(da.Z) * zoom * scale;
+        double radius = vdw_radius(da.Z) * zoom * scale * settings().atom_scale;
         if (radius < constants::kMinAtomRadius) radius = constants::kMinAtomRadius;
 
         double z_norm = (da.sz - min_z) / z_range;

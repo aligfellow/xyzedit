@@ -15,6 +15,7 @@
 #include "core/constants.h"
 #include "core/paths.h"
 #include "core/selection.h"
+#include "core/settings.h"
 #include "gui/theme.h"
 
 namespace xyzedit {
@@ -77,11 +78,13 @@ public:
 };
 
 App::App(int argc, char** argv) {
-    theme_name_ = "dark";
+    load_settings();               // ~/.config/xyzedit/config (atom size, theme, ...)
+    theme_name_ = settings().theme;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "-l") == 0) theme_name_ = "light";
         else if (std::strcmp(argv[i], "-d") == 0) theme_name_ = "dark";
     }
+    settings().theme = theme_name_;
     theme::apply(theme_name_);
     Fl::scheme("gtk+");            // minimal effect on our flat UI; mainly tabs/scrollbars
     Fl::visible_focus(0);          // no dotted focus rectangles on buttons
@@ -137,6 +140,7 @@ App::App(int argc, char** argv) {
 
 App::~App() {
     Fl::remove_timeout(opt_anim_cb, this);
+    save_settings();  // persist appearance tweaks (atom size, theme, ...)
 }
 
 int App::run() {
@@ -381,6 +385,7 @@ void App::menu_save_as() {
 
 void App::set_theme(const std::string& name) {
     theme_name_ = name;
+    settings().theme = name;
     theme::apply(name);
     retheme();
 }
