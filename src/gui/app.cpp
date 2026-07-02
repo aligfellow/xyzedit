@@ -433,11 +433,18 @@ void App::btn_cb(Fl_Widget* w, void* data) {
         if (sel.size() != 2) { app->set_warning("Select exactly 2 atoms"); return; }
         app->execute_command(":b " + std::to_string(sel[0]) + " " + std::to_string(sel[1]));
     } else if (lbl == "Edit") {
-        if (sel.size() >= 2 && sel.size() <= 4) {
-            app->set_status(app->format_geometry(sel) + "  |  +/- to nudge");
-        } else {
+        // Prefill the command bar with the geometry command for the current selection,
+        // cursor ready for the value (e.g. ":a 1 2 3 "). Precise value entry through the
+        // same command path; +/- keys still nudge interactively.
+        if (sel.size() < 2 || sel.size() > 4) {
             app->set_warning("Select 2-4 atoms for geometry edit");
+            return;
         }
+        const char* verb = (sel.size() == 2) ? "d" : (sel.size() == 3) ? "a" : "t";
+        std::string cmd = verb;
+        for (int i : sel) cmd += " " + std::to_string(i);
+        cmd += " ";  // ready for the value
+        app->cmdbar_->activate_command_with(cmd);
     }
 }
 
