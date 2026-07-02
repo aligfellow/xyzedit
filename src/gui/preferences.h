@@ -1,8 +1,7 @@
 #pragma once
 
-#include <FL/Fl_Box.H>
 #include <FL/Fl_Choice.H>
-#include <FL/Fl_Grid.H>
+#include <FL/Fl_Group.H>
 #include <FL/Fl_Slider.H>
 #include <FL/Fl_Value_Input.H>
 
@@ -14,20 +13,23 @@ namespace xyzedit {
 
 class AppHost;
 
-// Appearance preferences as an Fl_Grid: label / slider / value per row, plus
-// theme + bond-colour choosers and Save. The grid handles all responsive sizing.
-class PreferencesPanel : public Fl_Grid {
+// Appearance preferences, embedded as a sidebar tab. Each numeric setting is a
+// slider paired with an editable value box; changes apply live (on_change) and
+// persist with Save. Also a theme + bond-colour chooser.
+class PreferencesPanel : public Fl_Group {
 public:
     PreferencesPanel(int x, int y, int w, int h, AppHost* host,
                      std::function<void()> on_change,
                      std::function<void(const std::string&)> on_set_theme);
+
     void retheme();
+    void resize(int x, int y, int w, int h) override;
 
 private:
     struct Row {
         Fl_Slider* slider;
         Fl_Value_Input* input;
-        double* target;
+        double* target;  // settings field or view.font_scale
     };
 
     AppHost* host_ = nullptr;
@@ -35,12 +37,12 @@ private:
     std::function<void(const std::string&)> on_set_theme_;
 
     std::vector<Row> rows_;
-    std::vector<Fl_Box*> labels_;
     Fl_Choice* theme_ = nullptr;
     Fl_Choice* bond_color_ = nullptr;
 
-    void add_row(int row, const char* label, double lo, double hi, double* target, double def);
+    void add_row(const char* label, double lo, double hi, double* target, double def);
     void apply_all();
+    void layout_children();
     static void slider_cb(Fl_Widget*, void* data);
     static void input_cb(Fl_Widget*, void* data);
     static void theme_cb(Fl_Widget*, void* data);
