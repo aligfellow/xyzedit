@@ -59,7 +59,7 @@ inline constexpr HelpSection HELP_SECTIONS[] = {
         "L/M drag  rotate",
         "g/G  grow/shrink",
         "  selection",
-        "1/2 or /\\ zoom",
+        "1 2  zoom",
         "[ ] font",
         "n l  atom#/len",
         "Ctrl+Z/Y un/redo",
@@ -152,7 +152,7 @@ inline const char* CLI_HELP =
     "  Esc       Clear / cancel\n"
     "  + -       Nudge distance/angle/torsion\n"
     "  g / G     Grow / shrink selection\n"
-    "  1 2         Zoom in/out (or / \\ on US keyboards)\n"
+    "  1 2         Zoom in/out\n"
     "  [ ]       Font size\n"
     "  n b l     Toggle numbers/bonds/lengths\n"
     "  Ctrl+Z/Y  Undo/redo\n"

@@ -240,7 +240,7 @@ bool App::handle_app_key(int key, const char* text, bool shift) {
         return true;
     }
     if (key == 'h') {
-        set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | /\\ zoom | wasd pan | n b l z");
+        set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | 1/2 zoom | wasd pan | n b l z");
         return true;
     }
     if (key == 'z') {
