@@ -30,6 +30,9 @@ public:
     // Sync atom index display with main viewport
     void set_show_numbers(bool v) { frag_view_->view.show_numbers = v; frag_view_->redraw(); }
 
+    // Re-apply theme colours after a live theme change.
+    void retheme();
+
     void draw() override;
 
 private:

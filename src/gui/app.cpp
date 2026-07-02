@@ -2,11 +2,11 @@
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
-#include <FL/Fl_Browser.H>
+#include <FL/Fl_Menu_Bar.H>
+#include <FL/Fl_Native_File_Chooser.H>
 #include <FL/Fl_Tabs.H>
 #include <FL/fl_ask.H>
 #include <FL/fl_draw.H>
-#include <filesystem>
 
 #include <algorithm>
 #include <cstdio>
@@ -124,12 +124,12 @@ public:
 };
 
 App::App(int argc, char** argv) {
-    std::string theme_name = "dark";
+    theme_name_ = "dark";
     for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "-l") == 0) theme_name = "light";
-        else if (std::strcmp(argv[i], "-d") == 0) theme_name = "dark";
+        if (std::strcmp(argv[i], "-l") == 0) theme_name_ = "light";
+        else if (std::strcmp(argv[i], "-d") == 0) theme_name_ = "dark";
     }
-    theme::apply(theme_name);
+    theme::apply(theme_name_);
     Fl::scheme("gtk+");            // minimal effect on our flat UI; mainly tabs/scrollbars
     Fl::visible_focus(0);          // no dotted focus rectangles on buttons
 
@@ -139,9 +139,12 @@ App::App(int argc, char** argv) {
     window_->color(theme::fl_rgb(theme::BG_PANEL));
     window_->callback(window_cb, this);
 
+    constexpr int MENU_H = 26;
     constexpr int SPLIT_W = 5;
-    int vy = 0;
-    int vh = 700 - CMDBAR_H;
+    build_menu();  // menubar_ across the top (0,0,900,MENU_H)
+
+    int vy = MENU_H;
+    int vh = 700 - MENU_H - CMDBAR_H;
     int sw = static_cast<int>(900 * sidebar_ratio_);
     int vw = 900 - sw;         // splitter x = right edge of the viewport
     int sx = vw + SPLIT_W;     // sidebar content x
@@ -154,8 +157,8 @@ App::App(int argc, char** argv) {
     sp->app = this;
     splitter_ = sp;
 
-    // Sidebar column: a tabbed panel (Fragment / Files / Help) on top so the help is
-    // only shown when wanted, and a persistent edit-button strip along the bottom.
+    // Sidebar column: a tabbed panel (Fragment / Help) on top, and a persistent
+    // edit-button strip along the bottom.
     constexpr int TOOLS_H = 28;
     constexpr int TABH = 24;  // Fl_Tabs label row height
     int tabs_h = vh - TOOLS_H;
@@ -174,25 +177,6 @@ App::App(int argc, char** argv) {
         frag_panel_ = new FragPanel(sx, body_y, ssw, body_h, resolve_data_dir("data/fragments"));
         frag_panel_->label("Fragment");
         frag_panel_->set_host(this);
-
-        // Files tab: discover .xyz files (populated from the filesystem).
-        tab_files_ = new Fl_Group(sx, body_y, ssw, body_h, "Files");
-        tab_files_->box(FL_FLAT_BOX);
-        tab_files_->color(theme::fl_rgb(theme::BG_PANEL));
-        file_browser_ = new Fl_Browser(sx + 3, body_y + 3, ssw - 6, body_h - 6);
-        file_browser_->box(FL_FLAT_BOX);
-        file_browser_->color(theme::fl_rgb(theme::BG_VIEWPORT));
-        file_browser_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-        file_browser_->selection_color(theme::fl_rgb(theme::SELECTION_COLOR));
-        file_browser_->textfont(FL_COURIER);
-        file_browser_->textsize(12);
-        file_browser_->format_char(0);  // treat text literally (filenames may contain '@')
-        file_browser_->scrollbar.box(FL_FLAT_BOX);
-        file_browser_->scrollbar.slider(FL_FLAT_BOX);
-        file_browser_->scrollbar.color(theme::fl_rgb(theme::BG_PANEL));
-        file_browser_->scrollbar.selection_color(theme::fl_rgb(theme::BG_TOOLBAR));
-        file_browser_->callback(file_browser_cb, this);
-        tab_files_->end();
 
         // Help tab (the command/key cheat sheet).
         help_box_ = new HelpBox(sx, body_y, ssw, body_h);
@@ -249,17 +233,8 @@ App::App(int argc, char** argv) {
         file_idx = 0;
         open_file(input_files[0]);
     } else {
-        set_status("xyzedit - :e file to open, :help for commands");
+        set_status("xyzedit - File > Open, or :e file / :help");
     }
-
-    // Seed the Files tab with the directory of the opened file (or the cwd).
-    std::string start_dir = ".";
-    if (!input_files.empty()) {
-        std::error_code ec;
-        auto p = std::filesystem::path(input_files[0]).parent_path();
-        if (!p.empty()) start_dir = p.string();
-    }
-    load_file_browser(start_dir);
 }
 
 App::~App() {
@@ -436,21 +411,21 @@ void App::layout_toolbar(int x, int y, int w) {
 
 void App::relayout() {
     int W = window_->w(), H = window_->h();
-    constexpr int TOOLS_H = 28, TABH = 24, SPLIT_W = 5;
+    constexpr int TOOLS_H = 28, TABH = 24, SPLIT_W = 5, MENU_H = 26;
     int sw = static_cast<int>(W * sidebar_ratio_);
-    int vw = W - sw, vh = H - CMDBAR_H;
+    int vw = W - sw;
+    int vy = MENU_H, vh = H - MENU_H - CMDBAR_H;
     int sx = vw + SPLIT_W, ssw = sw - SPLIT_W;
 
     int tabs_h = vh - TOOLS_H;
-    int body_y = TABH, body_h = tabs_h - TABH;
-    int tools_y = tabs_h;
+    int body_y = vy + TABH, body_h = tabs_h - TABH;
+    int tools_y = vy + tabs_h;
 
-    viewport_->resize(0, 0, vw, vh);
-    splitter_->resize(vw, 0, SPLIT_W, vh);
-    sidebar_tabs_->resize(sx, 0, ssw, tabs_h);
+    menubar_->resize(0, 0, W, MENU_H);
+    viewport_->resize(0, vy, vw, vh);
+    splitter_->resize(vw, vy, SPLIT_W, vh);
+    sidebar_tabs_->resize(sx, vy, ssw, tabs_h);
     frag_panel_->resize(sx, body_y, ssw, body_h);
-    tab_files_->resize(sx, body_y, ssw, body_h);
-    file_browser_->resize(sx + 3, body_y + 3, ssw - 6, body_h - 6);
     help_box_->resize(sx, body_y, ssw, body_h);
     tools_->resize(sx, tools_y, ssw, TOOLS_H);
     layout_toolbar(sx, tools_y, ssw);
@@ -466,53 +441,93 @@ void App::set_sidebar_ratio_from_x(int mouse_x) {
     window_->redraw();
 }
 
-void App::load_file_browser(const std::string& dir) {
-    namespace fs = std::filesystem;
-    std::error_code ec;
-    std::string d = dir.empty() ? "." : dir;
-    if (!fs::is_directory(d, ec)) d = ".";
-    browse_dir_ = fs::absolute(d, ec).lexically_normal().string();
+// --- Menu bar -----------------------------------------------------------------
 
-    // Line 1 is the current-folder header (not selectable); then "../", sub-dirs, then
-    // .xyz files - directories carry a trailing '/', files do not.
-    file_browser_->clear();
-    file_browser_->add((browse_dir_ + "/").c_str());
-    file_browser_->add("../");
-    std::vector<std::string> dirs, files;
-    for (const auto& e : fs::directory_iterator(browse_dir_, ec)) {
-        std::string name = e.path().filename().string();
-        if (name.empty() || name[0] == '.') continue;  // skip hidden
-        if (e.is_directory(ec)) dirs.push_back(name + "/");
-        else if (e.path().extension() == ".xyz") files.push_back(name);
-    }
-    std::sort(dirs.begin(), dirs.end());
-    std::sort(files.begin(), files.end());
-    for (const auto& s : dirs) file_browser_->add(s.c_str());
-    for (const auto& s : files) file_browser_->add(s.c_str());
-    file_browser_->redraw();
+void App::build_menu() {
+    menubar_ = new Fl_Menu_Bar(0, 0, 900, 26);
+    menubar_->box(FL_FLAT_BOX);
+    menubar_->color(theme::fl_rgb(theme::BG_TOOLBAR));
+    menubar_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    menubar_->textsize(13);
+
+    menubar_->add("File/Open...",    FL_COMMAND + 'o', menu_cb, this);
+    menubar_->add("File/Save",       FL_COMMAND + 's', menu_cb, this);
+    menubar_->add("File/Save As...", 0,                menu_cb, this, FL_MENU_DIVIDER);
+    menubar_->add("File/Quit",       FL_COMMAND + 'q', menu_cb, this);
+
+    menubar_->add("View/Dark theme",  0, menu_cb, this, FL_MENU_RADIO | (theme_name_ == "dark"  ? FL_MENU_VALUE : 0));
+    menubar_->add("View/Light theme", 0, menu_cb, this, FL_MENU_RADIO | (theme_name_ == "light" ? FL_MENU_VALUE : 0));
+    menubar_->add("View/Atom numbers", 0, menu_cb, this, FL_MENU_TOGGLE | FL_MENU_DIVIDER);
+    menubar_->add("View/Bonds",        0, menu_cb, this, FL_MENU_TOGGLE | FL_MENU_VALUE);
+    menubar_->add("View/Bond lengths", 0, menu_cb, this, FL_MENU_TOGGLE);
+
+    menubar_->add("Help/Commands", 0, menu_cb, this);
+    menubar_->add("Help/About",    0, menu_cb, this);
 }
 
-void App::file_browser_cb(Fl_Widget* w, void* data) {
+void App::menu_cb(Fl_Widget* w, void* data) {
     auto* app = static_cast<App*>(data);
-    auto* fb = static_cast<Fl_Browser*>(w);
-    if (Fl::event_clicks() == 0) return;  // act on double-click only
-    int line = fb->value();
-    if (line <= 1) return;  // line 1 is the folder header
-    const char* t = fb->text(line);
-    if (!t) return;
-    namespace fs = std::filesystem;
-    std::string entry = t;
-    if (entry == "../") { app->load_file_browser(fs::path(app->browse_dir_).parent_path().string()); return; }
-    bool is_dir = !entry.empty() && entry.back() == '/';
-    if (is_dir) entry.pop_back();
-    fs::path target = (fs::path(app->browse_dir_) / entry).lexically_normal();
-    if (is_dir) {
-        app->load_file_browser(target.string());
-    } else {
-        app->execute_command(":e " + target.string());
-        app->sidebar_tabs_->value(app->frag_panel_);  // back to Fragment after opening
-        app->sidebar_tabs_->redraw();
+    const Fl_Menu_Item* mi = static_cast<Fl_Menu_Bar*>(w)->mvalue();
+    if (!mi || !mi->label()) return;
+    std::string label = mi->label();
+    if (label == "Open...")            app->menu_open();
+    else if (label == "Save")          app->execute_command(":w");
+    else if (label == "Save As...")    app->menu_save_as();
+    else if (label == "Quit")          app->execute_command(":q");
+    else if (label == "Dark theme")    app->set_theme("dark");
+    else if (label == "Light theme")   app->set_theme("light");
+    else if (label == "Atom numbers")  app->dispatch_action(InputAction::ToggleNumbers);
+    else if (label == "Bonds")         app->dispatch_action(InputAction::ToggleBonds);
+    else if (label == "Bond lengths")  app->dispatch_action(InputAction::ToggleLengths);
+    else if (label == "Commands")    { app->sidebar_tabs_->value(app->help_box_); app->sidebar_tabs_->redraw(); }
+    else if (label == "About")         fl_message("xyzedit - a lightweight, vim-style molecular XYZ editor.");
+}
+
+void App::menu_open() {
+    Fl_Native_File_Chooser fc;
+    fc.title("Open XYZ file");
+    fc.type(Fl_Native_File_Chooser::BROWSE_FILE);
+    fc.filter("XYZ files\t*.xyz");
+    if (fc.show() == 0 && fc.filename() && fc.filename()[0])
+        execute_command(std::string(":e ") + fc.filename());
+}
+
+void App::menu_save_as() {
+    Fl_Native_File_Chooser fc;
+    fc.title("Save XYZ as");
+    fc.type(Fl_Native_File_Chooser::BROWSE_SAVE_FILE);
+    fc.filter("XYZ files\t*.xyz");
+    fc.options(Fl_Native_File_Chooser::SAVEAS_CONFIRM);
+    if (fc.show() == 0 && fc.filename() && fc.filename()[0])
+        execute_command(std::string(":w ") + fc.filename());
+}
+
+// --- Live theming -------------------------------------------------------------
+
+void App::set_theme(const std::string& name) {
+    theme_name_ = name;
+    theme::apply(name);
+    retheme();
+}
+
+void App::retheme() {
+    // Widgets that cache their colours must be re-set; those that read the theme
+    // globals at draw time (viewport, help, fragment overlays) just need a redraw.
+    window_->color(theme::fl_rgb(theme::BG_PANEL));
+    menubar_->color(theme::fl_rgb(theme::BG_TOOLBAR));
+    menubar_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    sidebar_tabs_->color(theme::fl_rgb(theme::BG_TOOLBAR));
+    sidebar_tabs_->selection_color(theme::fl_rgb(theme::BG_PANEL));
+    sidebar_tabs_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    tools_->color(theme::fl_rgb(theme::BG_PANEL));
+    for (auto* b : tool_buttons_) {
+        b->color(theme::fl_rgb(theme::BG_TOOLBAR));
+        b->selection_color(theme::fl_rgb(theme::SELECTION_COLOR));
+        b->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     }
+    frag_panel_->retheme();
+    cmdbar_->retheme();
+    window_->redraw();
 }
 
 std::vector<int> App::current_partial_scope() const { return viewport_->selection; }

@@ -76,6 +76,17 @@ CommandBar::CommandBar(int x, int y, int w, int h) : Fl_Group(x, y, w, h) {
     resizable(status_);
 }
 
+void CommandBar::retheme() {
+    color(theme::fl_rgb(theme::BG_CMDBAR));
+    status_->color(theme::fl_rgb(theme::BG_CMDBAR));
+    status_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    input_->color(theme::fl_rgb(theme::BG_CMDBAR));
+    input_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    input_->cursor_color(theme::fl_rgb(theme::TEXT_PRIMARY));
+    info_->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
+    redraw();
+}
+
 void CommandBar::set_status(const std::string& text) {
     status_->copy_label(text.c_str());
     status_->copy_tooltip(text.c_str());

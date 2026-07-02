@@ -1,9 +1,9 @@
 #pragma once
 
-#include <FL/Fl_Browser.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Group.H>
+#include <FL/Fl_Menu_Bar.H>
 #include <FL/Fl_Tabs.H>
 
 #include <memory>
@@ -55,27 +55,30 @@ public:
 
 private:
     std::unique_ptr<Fl_Double_Window> window_;
+    Fl_Menu_Bar* menubar_ = nullptr;
     MolViewport* viewport_ = nullptr;
     FragPanel* frag_panel_ = nullptr;
     Fl_Group* tools_ = nullptr;
     std::vector<Fl_Button*> tool_buttons_;
-    Fl_Tabs* sidebar_tabs_ = nullptr;   // Fragment | Files | Help
-    Fl_Group* tab_files_ = nullptr;
-    Fl_Browser* file_browser_ = nullptr;
+    Fl_Tabs* sidebar_tabs_ = nullptr;   // Fragment | Help
     Fl_Widget* help_box_ = nullptr;
     Fl_Widget* splitter_ = nullptr;     // draggable viewport|sidebar divider
     CommandBar* cmdbar_ = nullptr;
-    std::string browse_dir_;            // directory currently shown in the Files tab
     double sidebar_ratio_ = SIDEBAR_RATIO;  // sidebar fraction of the window width
+    std::string theme_name_ = "dark";
 
     bool pending_at_repeat_ = false;
 
 public:
     void set_sidebar_ratio_from_x(int mouse_x);  // called by the splitter while dragging
 private:
+    void build_menu();
+    void set_theme(const std::string& name);     // live theme switch
+    void retheme();                              // re-apply theme colours to widgets
+    void menu_open();
+    void menu_save_as();
+    static void menu_cb(Fl_Widget* w, void* data);
     void layout_toolbar(int x, int y, int w);  // lay the 6 buttons out as one row spanning w
-    void load_file_browser(const std::string& dir);
-    static void file_browser_cb(Fl_Widget* w, void* data);
     void update_selection_info();
     std::vector<int> current_partial_scope() const;
     static void opt_anim_cb(void* data);

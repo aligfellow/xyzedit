@@ -54,6 +54,16 @@ void FragPanel::populate_list() {
     for (const auto& name : names) frag_list_->add(name.c_str());
 }
 
+void FragPanel::retheme() {
+    color(theme::fl_rgb(theme::BG_PANEL));
+    frag_list_->color(theme::fl_rgb(theme::BG_VIEWPORT));
+    frag_list_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    frag_list_->selection_color(theme::fl_rgb(theme::SELECTION_COLOR));
+    frag_list_->scrollbar.color(theme::fl_rgb(theme::BG_PANEL));
+    frag_list_->scrollbar.selection_color(theme::fl_rgb(theme::BG_TOOLBAR));
+    redraw();
+}
+
 void FragPanel::load_fragment_view() {
     if (!host_) return;
     frag_view_->set_molecule(host_->fragment.empty() ? nullptr : &host_->fragment);
