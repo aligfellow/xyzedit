@@ -9,6 +9,15 @@
 
 namespace xyzedit {
 
+// Fl_Input::position() was renamed to insert_position() in FLTK 1.4.
+static inline void set_caret(Fl_Input* in, int pos) {
+#if FL_MAJOR_VERSION > 1 || (FL_MAJOR_VERSION == 1 && FL_MINOR_VERSION >= 4)
+    in->insert_position(pos);
+#else
+    in->position(pos);
+#endif
+}
+
 // Custom input that forwards Up/Down/Escape to parent CommandBar
 class CmdInput : public Fl_Input {
 public:
@@ -91,7 +100,7 @@ void CommandBar::activate_command() {
     hist_pos_ = -1;
     status_->hide();
     input_->value(":");
-    input_->position(1);  // TODO: use insert_position() when conda-forge has fltk>=1.4.0
+    set_caret(input_, 1);
     input_->show();
     input_->take_focus();
     redraw();
@@ -103,7 +112,7 @@ void CommandBar::activate_command_with(const std::string& text) {
     status_->hide();
     std::string val = ":" + text;
     input_->value(val.c_str());
-    input_->position(static_cast<int>(val.size()));
+    set_caret(input_, static_cast<int>(val.size()));
     input_->show();
     input_->take_focus();
     redraw();
@@ -143,7 +152,7 @@ void CommandBar::history_up() {
     }
     std::string val = ":" + history_[hist_pos_];
     input_->value(val.c_str());
-    input_->position(static_cast<int>(val.size()));
+    set_caret(input_, static_cast<int>(val.size()));
 }
 
 void CommandBar::history_down() {
@@ -152,11 +161,11 @@ void CommandBar::history_down() {
         ++hist_pos_;
         std::string val = ":" + history_[hist_pos_];
         input_->value(val.c_str());
-        input_->position(static_cast<int>(val.size()));
+        set_caret(input_, static_cast<int>(val.size()));
     } else {
         hist_pos_ = -1;
         input_->value(":");
-        input_->position(1);
+        set_caret(input_, 1);
     }
 }
 
@@ -194,7 +203,7 @@ int CommandBar::handle(int event) {
                         tab_idx_ = (tab_idx_ + 1) % static_cast<int>(matches.size());
                         std::string completed = ":" + verb + " " + matches[tab_idx_];
                         input_->value(completed.c_str());
-                        input_->position(static_cast<int>(completed.size()));
+                        set_caret(input_, static_cast<int>(completed.size()));
                     }
                     return 1;
                 }
