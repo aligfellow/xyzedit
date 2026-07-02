@@ -276,10 +276,15 @@ EditResult Molecule::set_distance(int i, int j, double dist) {
 }
 
 EditResult Molecule::set_angle(int i, int j, int k, double deg) {
-    if (has_bond(i, j) && in_same_ring(i, j)) {
+    if (has_bond(j, k) && in_same_ring(j, k)) {
         return {false, "Cannot adjust: atoms are in a ring"};
     }
-    if (has_bond(j, k) && in_same_ring(j, k)) {
+
+    // Only atoms downstream of k (from j) move. If the reference atom i is part of
+    // that set - e.g. i and k close a ring back through k without passing j - the
+    // rotation would move i itself and distort the ring, so refuse.
+    auto ds = downstream(j, k);
+    if (std::find(ds.begin(), ds.end(), i) != ds.end()) {
         return {false, "Cannot adjust: atoms are in a ring"};
     }
 
@@ -306,8 +311,7 @@ EditResult Molecule::set_angle(int i, int j, int k, double deg) {
 
     Mat3 rot = Mat3::rotation_axis(axis, delta_rad);
 
-    // Move downstream of k (from j)
-    auto ds = downstream(j, k);
+    // Move downstream of k (from j) - ds computed and validated above
     for (int idx : ds) {
         Vec3 p{atoms[idx].x - b.x, atoms[idx].y - b.y, atoms[idx].z - b.z};
         Vec3 rp = rot * p;
@@ -324,6 +328,13 @@ EditResult Molecule::set_torsion(int i, int j, int k, int l, double deg) {
         return {false, "Cannot adjust: atoms are in a ring"};
     }
 
+    // Only atoms downstream of k (from j) move; l legitimately does, but the fixed
+    // reference atom i must not - if i is downstream, i and k close a ring, so refuse.
+    auto ds = downstream(j, k);
+    if (std::find(ds.begin(), ds.end(), i) != ds.end()) {
+        return {false, "Cannot adjust: atoms are in a ring"};
+    }
+
     double cur = torsion(i, j, k, l);
     double delta_rad = (deg - cur) * M_PI / 180.0;
 
@@ -334,8 +345,7 @@ EditResult Molecule::set_torsion(int i, int j, int k, int l, double deg) {
 
     Mat3 rot = Mat3::rotation_axis(axis, delta_rad);
 
-    // Move downstream of k (from j)
-    auto ds = downstream(j, k);
+    // Move downstream of k (from j) - ds computed and validated above
     for (int idx : ds) {
         Vec3 p{atoms[idx].x - b.x, atoms[idx].y - b.y, atoms[idx].z - b.z};
         Vec3 rp = rot * p;

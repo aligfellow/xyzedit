@@ -172,6 +172,89 @@ TEST_CASE("Set distance - ring refused") {
     REQUIRE(result.msg.find("ring") != std::string::npos);
 }
 
+TEST_CASE("Set angle - ring atoms i-j with external k allowed") {
+    // Square ring of atoms 0-1-2-3, plus an external atom 4 bonded to ring atom 1.
+    // Angle 0-1-4: the i-j bond (0-1) is a ring bond, but the rotation is around
+    // the j-k bond (1-4), which is NOT in the ring. Only atom 4 moves, so this
+    // must be allowed (regression test for issue #15).
+    Molecule mol;
+    mol.add_atom(6, 0, 0, 0);    // 0 (ring)
+    mol.add_atom(6, 1.5, 0, 0);  // 1 (ring)
+    mol.add_atom(6, 1.5, 1.5, 0);// 2 (ring)
+    mol.add_atom(6, 0, 1.5, 0);  // 3 (ring)
+    mol.add_atom(1, 2.5, 0, 0);  // 4 (external, bonded to 1)
+
+    mol.add_bond(0, 1);
+    mol.add_bond(1, 2);
+    mol.add_bond(2, 3);
+    mol.add_bond(3, 0);
+    mol.add_bond(1, 4);
+
+    auto result = mol.set_angle(0, 1, 4, 90.0);
+    REQUIRE(result.ok);
+    REQUIRE_THAT(mol.angle(0, 1, 4), WithinAbs(90.0, 1e-6));
+}
+
+TEST_CASE("Set angle - ring j-k bond still refused") {
+    // Angle 4-0-1 where the j-k bond (0-1) is a ring bond. Rotating around it
+    // would deform the ring, so this must still be refused.
+    Molecule mol;
+    mol.add_atom(6, 0, 0, 0);    // 0 (ring)
+    mol.add_atom(6, 1.5, 0, 0);  // 1 (ring)
+    mol.add_atom(6, 1.5, 1.5, 0);// 2 (ring)
+    mol.add_atom(6, 0, 1.5, 0);  // 3 (ring)
+    mol.add_atom(1, -1.0, 0, 0); // 4 (external, bonded to 0)
+
+    mol.add_bond(0, 1);
+    mol.add_bond(1, 2);
+    mol.add_bond(2, 3);
+    mol.add_bond(3, 0);
+    mol.add_bond(0, 4);
+
+    auto result = mol.set_angle(4, 0, 1, 90.0);
+    REQUIRE_FALSE(result.ok);
+    REQUIRE(result.msg.find("ring") != std::string::npos);
+}
+
+TEST_CASE("Set angle - reference atom in rotated ring refused (i-k)") {
+    // Square ring 0-1-2-3-0. Angle i=0, j=1, k=3: the j-k pair (1-3) is NOT a bond,
+    // so the j-k ring guard does not fire, yet rotating downstream(1,3) - which loops
+    // back around the ring and contains the reference atom 0 - would move atom 0 and
+    // distort the ring. The i-in-downstream guard must catch this (regression, #15).
+    Molecule mol;
+    mol.add_atom(6, 0, 0, 0);    // 0
+    mol.add_atom(6, 1.5, 0, 0);  // 1
+    mol.add_atom(6, 1.5, 1.5, 0);// 2
+    mol.add_atom(6, 0, 1.5, 0);  // 3
+    mol.add_bond(0, 1);
+    mol.add_bond(1, 2);
+    mol.add_bond(2, 3);
+    mol.add_bond(3, 0);
+
+    REQUIRE_FALSE(mol.has_bond(1, 3));  // j-k guard cannot apply
+    auto result = mol.set_angle(0, 1, 3, 90.0);
+    REQUIRE_FALSE(result.ok);
+    REQUIRE(result.msg.find("ring") != std::string::npos);
+}
+
+TEST_CASE("Set torsion - reference atom in rotated ring refused") {
+    // Same square ring. Torsion i=0, j=1, k=3, l=2: j-k (1-3) is not a bond, but
+    // downstream(1,3) contains the fixed reference atom 0, so refuse (issue #15 dihedral).
+    Molecule mol;
+    mol.add_atom(6, 0, 0, 0);    // 0
+    mol.add_atom(6, 1.5, 0, 0);  // 1
+    mol.add_atom(6, 1.5, 1.5, 0);// 2
+    mol.add_atom(6, 0, 1.5, 0);  // 3
+    mol.add_bond(0, 1);
+    mol.add_bond(1, 2);
+    mol.add_bond(2, 3);
+    mol.add_bond(3, 0);
+
+    auto result = mol.set_torsion(0, 1, 3, 2, 90.0);
+    REQUIRE_FALSE(result.ok);
+    REQUIRE(result.msg.find("ring") != std::string::npos);
+}
+
 TEST_CASE("Centroid") {
     Molecule mol;
     mol.add_atom(6, 0, 0, 0);
