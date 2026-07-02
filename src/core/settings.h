@@ -11,7 +11,7 @@ struct RenderSettings {
     double bond_width = 2.0;         // bond line width, px
     double outline_width = 1.0;      // atom outline width, px
     double fog_strength = 1.0;       // depth fog, 0 = off .. ~2 = strong
-    double gradient_strength = 0.0;  // 0 = flat atoms, >0 = spherical shading
+    double gradient_strength = 0.6;  // 0 = flat atoms, >0 = spherical shading
     std::string theme = "dark";      // base16 chrome theme: dark | light
 };
 

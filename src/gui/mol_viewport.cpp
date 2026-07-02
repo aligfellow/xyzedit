@@ -10,6 +10,7 @@
 #include "core/constants.h"
 #include "core/elements.h"
 #include "core/selection.h"
+#include "core/settings.h"
 #include "gui/theme.h"
 
 namespace xyzedit {
@@ -103,7 +104,7 @@ void MolViewport::draw() {
     bool in_bond_mode = false;
     for (const auto& cmd : scene.draw_order) {
         if (cmd.type == DrawCommand::BOND) {
-            if (!in_bond_mode) { fl_line_style(FL_SOLID, 2); in_bond_mode = true; }
+            if (!in_bond_mode) { fl_line_style(FL_SOLID, std::max(1, static_cast<int>(settings().bond_width + 0.5))); in_bond_mode = true; }
             const auto& bd = scene.bonds[cmd.index];
             fl_color(bd.r, bd.g, bd.b);
             fl_line(static_cast<int>(bd.x1), static_cast<int>(bd.y1),
@@ -111,14 +112,47 @@ void MolViewport::draw() {
         } else {
             if (in_bond_mode) { fl_line_style(0); in_bond_mode = false; }
             const auto& ra = scene.atoms[cmd.index];
+            const double cx = ra.sx, cy = ra.sy, R = ra.radius;
 
-            // Atom fill + outline
-            fl_color(ra.r, ra.g, ra.b);
-            fl_pie(static_cast<int>(ra.sx - ra.radius), static_cast<int>(ra.sy - ra.radius),
-                   static_cast<int>(ra.radius * 2), static_cast<int>(ra.radius * 2), 0, 360);
+            // Atom fill: flat, or a radial highlight->base->shadow gradient whose
+            // bright spot is offset toward the upper-left (light from that side).
+            // Tiny atoms draw flat (gradient bands wouldn't be visible and cost draws).
+            if (settings().gradient_strength > 0.0 && R >= 3.0) {
+                const double hx = cx - 0.30 * R, hy = cy - 0.30 * R;  // highlight centre
+                const int steps = std::clamp(static_cast<int>(R / 2.5), 4, 12);  // scale with size
+                for (int k = steps; k >= 1; --k) {
+                    double f = static_cast<double>(k) / steps;  // 1 = edge .. small = centre
+                    auto lerp = [f](unsigned char a, unsigned char b, double t) {
+                        return static_cast<unsigned char>(a + t * (static_cast<int>(b) - static_cast<int>(a)));
+                    };
+                    unsigned char cr, cg, cb;
+                    if (f < 0.5) {                 // centre highlight -> base
+                        double a = f * 2.0;
+                        cr = lerp(ra.hr, ra.r, a); cg = lerp(ra.hg, ra.g, a); cb = lerp(ra.hb, ra.b, a);
+                    } else {                       // base -> edge shadow
+                        double a = (f - 0.5) * 2.0;
+                        cr = lerp(ra.r, ra.sr, a); cg = lerp(ra.g, ra.sg, a); cb = lerp(ra.b, ra.sb, a);
+                    }
+                    double ccx = cx + (1.0 - f) * (hx - cx);
+                    double ccy = cy + (1.0 - f) * (hy - cy);
+                    double rad = R * f;
+                    fl_color(cr, cg, cb);
+                    fl_pie(static_cast<int>(ccx - rad), static_cast<int>(ccy - rad),
+                           static_cast<int>(rad * 2), static_cast<int>(rad * 2), 0, 360);
+                }
+            } else {
+                fl_color(ra.r, ra.g, ra.b);
+                fl_pie(static_cast<int>(cx - R), static_cast<int>(cy - R),
+                       static_cast<int>(R * 2), static_cast<int>(R * 2), 0, 360);
+            }
+
+            // Outline
+            int ow = std::max(1, static_cast<int>(settings().outline_width + 0.5));
+            fl_line_style(FL_SOLID, ow);
             fl_color(fl_rgb_color(0, 0, 0));
-            fl_arc(static_cast<int>(ra.sx - ra.radius), static_cast<int>(ra.sy - ra.radius),
-                   static_cast<int>(ra.radius * 2), static_cast<int>(ra.radius * 2), 0, 360);
+            fl_arc(static_cast<int>(cx - R), static_cast<int>(cy - R),
+                   static_cast<int>(R * 2), static_cast<int>(R * 2), 0, 360);
+            fl_line_style(0);
 
             // Selection ring
             if (ra.ring_type > 0) {
