@@ -246,6 +246,10 @@ Command parse_command(const std::string& input) {
         cmd.type = CmdType::FRAG;
         // args[0] = fragment name, "help", or "clear". No args = list/help.
 
+    } else if (verb == "bonds" || verb == "redetect") {
+        cmd.type = CmdType::REDETECT;
+        if (!cmd.args.empty()) cmd.error = "Usage: :bonds";
+
     } else if (verb == "help") {
         cmd.type = CmdType::HELP;
 

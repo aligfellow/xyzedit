@@ -30,6 +30,7 @@ enum class CmdType {
     JUMP,          // :j N - jump to absolute frame N (1-based)
     OPT,           // :opt/:o [all] [gfn2] [c=N] [m=N]
     FRAG,          // :f [name|help|clear]
+    REDETECT,      // :bonds - rebuild bonds from geometry (VDW thresholds)
     HELP,          // :help
 };
 

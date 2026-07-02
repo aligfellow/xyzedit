@@ -109,6 +109,7 @@ private:
     void cmd_torsion(const Command& cmd);
     void cmd_delete(const Command& cmd);
     void cmd_bond(const Command& cmd);
+    void cmd_redetect(const Command& cmd);
     void cmd_add_atom(const Command& cmd);
     void cmd_add_h(const Command& cmd);
     void cmd_del_h(const Command& cmd);
