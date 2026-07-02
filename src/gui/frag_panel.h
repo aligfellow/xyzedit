@@ -1,8 +1,9 @@
 #pragma once
 
+#include <FL/Fl_Button.H>
+#include <FL/Fl_Choice.H>
 #include <FL/Fl_Group.H>
-#include <FL/Fl_Hold_Browser.H>
-#include <FL/Fl_Tile.H>
+#include <FL/Fl_Input.H>
 
 #include <string>
 
@@ -12,39 +13,40 @@ namespace xyzedit {
 
 class AppHost;  // forward declare
 
-// Fragment panel: a drag-resizable split with the fragment viewer on top and a
-// scrollable, clickable list of the predefined fragments below. Reads
-// fragment/hot_atom/expendable_h from AppHost.
+// Fragment tab: a SMILES entry, an element add/swap row, a compact fragment
+// dropdown, and the fragment viewer. `:f` with no args draws the full fragment
+// list over the viewer for keyboard users. Reads fragment/hot/expendable from AppHost.
 class FragPanel : public Fl_Group {
 public:
     FragPanel(int x, int y, int w, int h, const std::string& fragments_dir);
 
     void set_host(AppHost* host) { host_ = host; }
-
-    // Called by AppHost when new fragment data is loaded (resets viewport zoom/center)
     void load_fragment_view();
-
-    // Called by AppHost when hot atom changes (updates selection rings only)
     void refresh_view();
-
-    // Sync atom index display with main viewport
     void set_show_numbers(bool v) { frag_view_->view.show_numbers = v; frag_view_->redraw(); }
-
-    // Re-apply theme colours after a live theme change.
     void retheme();
 
     void draw() override;
+    void resize(int x, int y, int w, int h) override;
 
 private:
     AppHost* host_ = nullptr;
-    Fl_Tile* tile_ = nullptr;
-    MolViewport* frag_view_ = nullptr;
-    Fl_Hold_Browser* frag_list_ = nullptr;
     std::string fragments_dir_;
 
-    void populate_list();
+    Fl_Input* smiles_ = nullptr;
+    Fl_Choice* choice_ = nullptr;
+    Fl_Input* elem_ = nullptr;
+    Fl_Button* add_ = nullptr;
+    Fl_Button* swap_ = nullptr;
+    MolViewport* frag_view_ = nullptr;
+
+    void populate_choice();
+    void layout_children();
+    static void smiles_cb(Fl_Widget*, void* data);
+    static void choice_cb(Fl_Widget*, void* data);
+    static void add_cb(Fl_Widget*, void* data);
+    static void swap_cb(Fl_Widget*, void* data);
     static void frag_view_cb(Fl_Widget*, void* data);
-    static void frag_list_cb(Fl_Widget*, void* data);
 };
 
 }  // namespace xyzedit
