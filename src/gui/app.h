@@ -1,10 +1,13 @@
 #pragma once
 
+#include <FL/Fl_Browser.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Group.H>
+#include <FL/Fl_Tabs.H>
 
 #include <memory>
+#include <string>
 
 #include "core/app_host.h"
 #include "gui/command_bar.h"
@@ -56,12 +59,18 @@ private:
     FragPanel* frag_panel_ = nullptr;
     Fl_Group* tools_ = nullptr;
     std::vector<Fl_Button*> tool_buttons_;
+    Fl_Tabs* sidebar_tabs_ = nullptr;   // Fragment | Files | Help
+    Fl_Group* tab_files_ = nullptr;
+    Fl_Browser* file_browser_ = nullptr;
     Fl_Widget* help_box_ = nullptr;
     CommandBar* cmdbar_ = nullptr;
+    std::string browse_dir_;            // directory currently shown in the Files tab
 
     bool pending_at_repeat_ = false;
 
     void layout_toolbar(int x, int y, int w);  // lay the 6 buttons out as one row spanning w
+    void load_file_browser(const std::string& dir);
+    static void file_browser_cb(Fl_Widget* w, void* data);
     void update_selection_info();
     std::vector<int> current_partial_scope() const;
     static void opt_anim_cb(void* data);
