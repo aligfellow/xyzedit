@@ -12,6 +12,13 @@ constexpr int PAD = 8;
 constexpr int LBL = 15;   // label height above each slider
 constexpr int SLH = 20;   // slider height
 constexpr int ROWH = LBL + SLH + 8;
+
+// Predefined bond colours (label -> 0xRRGGBB; 0 = default grey).
+struct BondPreset { const char* label; uint32_t rgb; };
+constexpr BondPreset kBondPresets[] = {
+    {"auto (grey)", 0}, {"white", 0xFFFFFF}, {"silver", 0xC0C0C0},
+    {"grey", 0x808080}, {"dark", 0x404040}, {"steel", 0x4A6A8A},
+};
 }  // namespace
 
 Fl_Value_Slider* PreferencesPanel::add_slider(const char* label, double lo, double hi, double val) {
@@ -58,6 +65,21 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h,
     theme_->value(s.theme == "light" ? 1 : 0);
     theme_->callback(theme_cb, this);
 
+    bond_color_ = new Fl_Choice(0, 0, 10, SLH, "Bond colour");
+    bond_color_->align(FL_ALIGN_TOP_LEFT);
+    bond_color_->box(FL_FLAT_BOX);
+    bond_color_->color(theme::fl_rgb(theme::BG_VIEWPORT));
+    bond_color_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    bond_color_->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
+    bond_color_->labelsize(11);
+    int sel = 0;
+    for (int i = 0; i < static_cast<int>(sizeof(kBondPresets) / sizeof(kBondPresets[0])); ++i) {
+        bond_color_->add(kBondPresets[i].label);
+        if (kBondPresets[i].rgb == s.bond_color) sel = i;
+    }
+    bond_color_->value(sel);
+    bond_color_->callback(bond_color_cb, this);
+
     auto* save = new Fl_Button(0, 0, 10, 24, "Save to config");
     save->box(FL_RFLAT_BOX);
     save->color(theme::fl_rgb(theme::BG_TOOLBAR));
@@ -82,6 +104,8 @@ void PreferencesPanel::layout_children() {
         cy += ROWH;
     }
     theme_->resize(gx, cy + LBL, gw, SLH);
+    cy += ROWH;
+    bond_color_->resize(gx, cy + LBL, gw, SLH);
     cy += ROWH + 4;
     // The Save button is the last child.
     child(children() - 1)->resize(gx, cy, gw, 24);
@@ -104,6 +128,14 @@ void PreferencesPanel::theme_cb(Fl_Widget* w, void* data) {
     if (name && d->on_set_theme_) d->on_set_theme_(name);
 }
 
+void PreferencesPanel::bond_color_cb(Fl_Widget* w, void* data) {
+    auto* d = static_cast<PreferencesPanel*>(data);
+    int i = static_cast<Fl_Choice*>(w)->value();
+    if (i >= 0 && i < static_cast<int>(sizeof(kBondPresets) / sizeof(kBondPresets[0])))
+        settings().bond_color = kBondPresets[i].rgb;
+    if (d->on_change_) d->on_change_();
+}
+
 void PreferencesPanel::save_cb(Fl_Widget*, void*) {
     save_settings();
 }
@@ -117,6 +149,8 @@ void PreferencesPanel::retheme() {
     }
     theme_->color(theme::fl_rgb(theme::BG_VIEWPORT));
     theme_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    bond_color_->color(theme::fl_rgb(theme::BG_VIEWPORT));
+    bond_color_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     redraw();
 }
 

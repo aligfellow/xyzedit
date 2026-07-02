@@ -365,7 +365,7 @@ void App::menu_cb(Fl_Widget* w, void* data) {
     else if (label == "Bond lengths")  app->dispatch_action(InputAction::ToggleLengths);
     else if (label == "Preferences")   app->sidebar_->show_prefs_tab();
     else if (label == "Commands")      app->sidebar_->show_help_tab();
-    else if (label == "About")         app->sidebar_->show_help_tab();  // about lives in Help
+    else if (label == "About")         app->set_status("xyzedit - a vim-style molecular XYZ editor - by Alister S. Goodfellow");
 }
 
 void App::menu_open() {

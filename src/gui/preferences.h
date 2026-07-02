@@ -31,11 +31,13 @@ private:
     Fl_Value_Slider* fog_ = nullptr;
     Fl_Value_Slider* grad_ = nullptr;
     Fl_Choice* theme_ = nullptr;
+    Fl_Choice* bond_color_ = nullptr;
 
     Fl_Value_Slider* add_slider(const char* label, double lo, double hi, double val);
     void layout_children();
     static void changed_cb(Fl_Widget*, void* data);
     static void theme_cb(Fl_Widget*, void* data);
+    static void bond_color_cb(Fl_Widget*, void* data);
     static void save_cb(Fl_Widget*, void* data);
 };
 

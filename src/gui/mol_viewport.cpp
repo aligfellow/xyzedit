@@ -90,8 +90,10 @@ void MolViewport::draw() {
         return;
     }
 
-    double view_cx = x() + w() / 2.0 + view.pan_x;
-    double view_cy = y() + h() / 2.0 + view.pan_y;
+    // pan is applied by build_scene (via pan_x/pan_y); view_cx/cy is the un-panned
+    // centre, matching pick_atom - otherwise pan is double-counted and clicks miss.
+    double view_cx = x() + w() / 2.0;
+    double view_cy = y() + h() / 2.0;
 
     // Build scene using shared rendering pipeline
     RenderScene scene = build_scene(*mol_, view.rotation, view.zoom, view.pan_x, view.pan_y,
@@ -104,7 +106,13 @@ void MolViewport::draw() {
     bool in_bond_mode = false;
     for (const auto& cmd : scene.draw_order) {
         if (cmd.type == DrawCommand::BOND) {
-            if (!in_bond_mode) { fl_line_style(FL_SOLID, std::max(1, static_cast<int>(settings().bond_width + 0.5))); in_bond_mode = true; }
+            if (!in_bond_mode) {
+                // Scale bond width with zoom, the same way atom radius does.
+                int bw = std::max(1, static_cast<int>(
+                    settings().bond_width * view.zoom / constants::kDefaultZoom + 0.5));
+                fl_line_style(FL_SOLID, bw);
+                in_bond_mode = true;
+            }
             const auto& bd = scene.bonds[cmd.index];
             fl_color(bd.r, bd.g, bd.b);
             fl_line(static_cast<int>(bd.x1), static_cast<int>(bd.y1),
