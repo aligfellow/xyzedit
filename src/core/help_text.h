@@ -63,10 +63,6 @@ inline const std::vector<HelpSection>& help_model() {
             "@: repeat", "Ctrl+Z/Y undo",
             "R/Shift+L box", "L/M-drag rotate",
         }});
-        m.push_back({"About", {
-            "xyzedit", "vim-style XYZ editor",
-            "by Alister S. Goodfellow",
-        }});
         return m;
     }();
     return model;

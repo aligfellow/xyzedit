@@ -8,6 +8,7 @@
 
 #include "core/app_host.h"
 #include "core/help_text.h"
+#include "core/keymap.h"
 #include "gui/theme.h"
 
 namespace xyzedit {
@@ -57,6 +58,23 @@ public:
     }
 };
 
+// Name / description / author, centred.
+class AboutBox : public Fl_Widget {
+public:
+    AboutBox(int x, int y, int w, int h) : Fl_Widget(x, y, w, h) {}
+    void draw() override {
+        fl_rectf(x(), y(), w(), h(), theme::fl_rgb(theme::BG_PANEL));
+        int cy = y() + h() / 2 - 26;
+        fl_font(FL_HELVETICA_BOLD, 18);
+        fl_color(theme::fl_rgb(theme::TEXT_PRIMARY));
+        fl_draw("xyzedit", x(), cy, w(), 24, FL_ALIGN_CENTER);
+        fl_font(FL_HELVETICA, 12);
+        fl_color(theme::fl_rgb(theme::TEXT_DIM));
+        fl_draw("a vim-style molecular XYZ editor", x(), cy + 26, w(), 20, FL_ALIGN_CENTER);
+        fl_draw("by Alister S. Goodfellow", x(), cy + 48, w(), 20, FL_ALIGN_CENTER);
+    }
+};
+
 constexpr int HEADER_H = 22;
 constexpr int TOOLS_H = 52;   // two rows of edit buttons
 
@@ -92,7 +110,8 @@ Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& f
     view_panel_ = new ViewPanel(x, py, w, ph, host_);
     prefs_ = new PreferencesPanel(x, py, w, ph, std::move(on_pref_change), std::move(on_set_theme));
     help_box_ = new HelpBox(x, py, w, ph);
-    panels_ = {frag_panel_, file_panel_, view_panel_, prefs_, help_box_};
+    about_box_ = new AboutBox(x, py, w, ph);
+    panels_ = {frag_panel_, file_panel_, view_panel_, prefs_, help_box_, about_box_};
 
     tools_ = new Fl_Group(x, y + h - TOOLS_H, w, TOOLS_H);
     tools_->box(FL_FLAT_BOX);
@@ -106,6 +125,8 @@ Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& f
             {"Inv",  "Invert stereocenter at first selected atom (:inv)"},
             {"Bond", "Toggle bond between 2 selected atoms (:b)"},
             {"Edit", "Set distance/angle/torsion of 2-4 selected atoms"},
+            {"Grow", "Grow selection to bonded neighbours (g)"},
+            {"Shrink", "Shrink selection (Shift+g)"},
         };
         for (const auto& tb : TOOLBAR) {
             auto* b = new Fl_Button(0, 0, 10, 10, tb.label);
@@ -143,6 +164,7 @@ void Sidebar::show_help()     { show_panel(help_box_,   "Help"); }
 void Sidebar::show_prefs()    { show_panel(prefs_,      "Preferences"); }
 void Sidebar::show_view()     { view_panel_->sync(); show_panel(view_panel_, "View"); }
 void Sidebar::show_files()    { show_panel(file_panel_, "Files"); }
+void Sidebar::show_about()    { show_panel(about_box_, "About"); }
 
 void Sidebar::resize(int x, int y, int w, int h) {
     Fl_Group::resize(x, y, w, h);
@@ -196,6 +218,8 @@ void Sidebar::btn_cb(Fl_Widget* w, void* data) {
         sb->host_->execute_command(":b " + std::to_string(sel[0]) + " " + std::to_string(sel[1])); }
     else if (lbl == "Edit") { if (need(sel.size() >= 2 && sel.size() <= 4, "Select 2-4 atoms for geometry edit"))
         sb->on_edit_geometry_(sel); }
+    else if (lbl == "Grow") sb->host_->dispatch_action(InputAction::GrowSelection);
+    else if (lbl == "Shrink") sb->host_->dispatch_action(InputAction::ShrinkSelection);
 }
 
 void Sidebar::retheme() {

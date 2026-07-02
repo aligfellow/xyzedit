@@ -356,7 +356,7 @@ void App::menu_cb(Fl_Widget* w, void* data) {
     else if (label == "Fragment")     app->sidebar_->show_fragment();
     else if (label == "Preferences")  app->sidebar_->show_prefs();
     else if (label == "Help")         app->sidebar_->show_help();
-    else if (label == "About")        app->sidebar_->show_help();  // About lives in the Help panel
+    else if (label == "About")        app->sidebar_->show_about();
 }
 
 void App::menu_open() {

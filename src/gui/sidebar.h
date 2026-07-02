@@ -39,6 +39,7 @@ public:
     void show_prefs();
     void show_view();
     void show_files();
+    void show_about();
     void set_show_numbers(bool v) { frag_panel_->set_show_numbers(v); }
 
     void resize(int x, int y, int w, int h) override;
@@ -53,6 +54,7 @@ private:
     PreferencesPanel* prefs_ = nullptr;
     ViewPanel* view_panel_ = nullptr;
     FilePanel* file_panel_ = nullptr;
+    Fl_Widget* about_box_ = nullptr;
     std::vector<Fl_Widget*> panels_;
 
     Fl_Group* tools_ = nullptr;
