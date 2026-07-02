@@ -490,8 +490,9 @@ void X11App::handle_key(XKeyEvent& ev) {
         else if (c == 'l') { view_.show_lengths = !view_.show_lengths; }
         else if (c == '[') { view_.font_scale = std::max(constants::kFontScaleMin, view_.font_scale - constants::kFontScaleStep); }
         else if (c == ']') { view_.font_scale = std::min(constants::kFontScaleMax, view_.font_scale + constants::kFontScaleStep); }
-        else if (c == '/') { view_.zoom *= constants::kScrollZoomIn; view_.zoom = std::clamp(view_.zoom, constants::kZoomMin, constants::kZoomMax); }
-        else if (c == '\\') { view_.zoom *= constants::kScrollZoomOut; view_.zoom = std::clamp(view_.zoom, constants::kZoomMin, constants::kZoomMax); }
+        // Zoom: 1/2 (layout-independent, primary) or / \ (US keyboards). See issue #12.
+        else if (c == '1' || c == '/') { view_.zoom *= constants::kScrollZoomIn; view_.zoom = std::clamp(view_.zoom, constants::kZoomMin, constants::kZoomMax); }
+        else if (c == '2' || c == '\\') { view_.zoom *= constants::kScrollZoomOut; view_.zoom = std::clamp(view_.zoom, constants::kZoomMin, constants::kZoomMax); }
         else if (c == 'z') {
             std::cout << mol.size() << "\n" << filepath << "\n";
             for (auto& a : mol.atoms)
@@ -507,7 +508,7 @@ void X11App::handle_key(XKeyEvent& ev) {
             selection_ = grow_selection(mol, selection_, -1);
             update_selection_info();
         }
-        else if (c == 'h') { set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | /\\ zoom | wasd pan | n b l z"); }
+        else if (c == 'h') { set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | 1/2 zoom | wasd pan | n b l z"); }
         else if (c == '+' || c == '-') {
             double sign = (c == '+') ? 1.0 : -1.0;
             nudge_geometry(selection_, sign);

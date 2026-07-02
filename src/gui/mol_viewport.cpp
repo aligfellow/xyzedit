@@ -279,9 +279,11 @@ int MolViewport::handle(int event) {
                 if (key == 'd') { view.pan_x += constants::kPanStep; redraw(); return 1; }
             }
 
-            // / \ zoom
-            if (key == '/') { view.zoom *= constants::kScrollZoomIn; view.zoom = std::clamp(view.zoom, constants::kZoomMin, constants::kZoomMax); redraw(); return 1; }
-            if (key == '\\') { view.zoom *= constants::kScrollZoomOut; view.zoom = std::clamp(view.zoom, constants::kZoomMin, constants::kZoomMax); redraw(); return 1; }
+            // Zoom: 1/2 (layout-independent number row, primary) or / \ (US keyboards).
+            // The / \ keys are unreliable on non-US layouts and can collide with +/-
+            // nudge there, so the digits are the portable binding (issue #12).
+            if (key == '1' || key == '/') { view.zoom *= constants::kScrollZoomIn; view.zoom = std::clamp(view.zoom, constants::kZoomMin, constants::kZoomMax); redraw(); return 1; }
+            if (key == '2' || key == '\\') { view.zoom *= constants::kScrollZoomOut; view.zoom = std::clamp(view.zoom, constants::kZoomMin, constants::kZoomMax); redraw(); return 1; }
 
             return 0;  // let unhandled keys bubble up to AppWindow
         }
