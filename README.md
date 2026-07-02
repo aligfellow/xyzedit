@@ -31,7 +31,7 @@ git clone <repo> && cd xyzedit
 - Stereocenter inversion (`:inv`)
 - Element swap (`:swap`), atom addition (`:atom`), deletion (`:del`)
 - Undo/redo (Ctrl+Z/Y), dark/light themes (`-d`/`-l`)
-- Keyboard zoom (`/`/`\`) and mouse scroll zoom
+- Keyboard zoom (`1`/`2`, or `/`/`\` on US keyboards) and mouse scroll zoom
 - Font scaling (`[`/`]`), atom numbers (`n`), bond lengths (`l`)
 - Print XYZ to stdout (`z`)
 
@@ -96,7 +96,8 @@ Options:
 | arrows | Rotate |
 | left-drag | Box-select atoms (replace selection) |
 | right/middle-drag | Rotate |
-| `/` `\` | Zoom in/out |
+| `1` `2` | Zoom in/out (layout-independent) |
+| `/` `\` | Zoom in/out (US keyboards) |
 | scroll | Zoom |
 | `+` `-` | Nudge distance/angle/torsion |
 | `[` `]` | Font size |
