@@ -24,6 +24,39 @@ TEST_CASE("Parse :e") {
     REQUIRE_FALSE(parse_command("e a b").error.empty());   // too many
 }
 
+TEST_CASE("Parse :n / :p - optional step count") {
+    // Zero-arg: default step, unchanged behaviour
+    auto n = parse_command("n");
+    REQUIRE(n.type == CmdType::NEXT);
+    REQUIRE(n.error.empty());
+    REQUIRE(n.args.empty());
+
+    auto p = parse_command("p");
+    REQUIRE(p.type == CmdType::PREV);
+    REQUIRE(p.error.empty());
+
+    // One positive-integer arg is captured
+    auto n20 = parse_command("n 20");
+    REQUIRE(n20.type == CmdType::NEXT);
+    REQUIRE(n20.error.empty());
+    REQUIRE(n20.args.size() == 1);
+    REQUIRE(n20.args[0] == "20");
+
+    REQUIRE(parse_command("next 5").error.empty());
+    REQUIRE(parse_command("p 3").error.empty());
+    REQUIRE(parse_command("prev 3").error.empty());
+    REQUIRE(parse_command("N 3").error.empty());
+
+    // Bad args are rejected
+    REQUIRE_FALSE(parse_command("n -3").error.empty());   // non-positive
+    REQUIRE_FALSE(parse_command("n 0").error.empty());    // zero
+    REQUIRE_FALSE(parse_command("n x").error.empty());    // non-integer
+    REQUIRE_FALSE(parse_command("n 2.5").error.empty());  // non-integer
+    REQUIRE_FALSE(parse_command("n 1 2").error.empty());  // too many
+    REQUIRE_FALSE(parse_command("p -1").error.empty());
+    REQUIRE_FALSE(parse_command("p y").error.empty());
+}
+
 TEST_CASE("Parse :d - strict args") {
     // Query: exactly 2 int args
     auto cmd = parse_command("d 3 4");
