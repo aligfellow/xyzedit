@@ -77,14 +77,15 @@ public:
     AboutBox(int x, int y, int w, int h) : Fl_Widget(x, y, w, h) {}
     void draw() override {
         fl_rectf(x(), y(), w(), h(), theme::fl_rgb(theme::BG_PANEL));
-        int cy = y() + h() / 2 - 26;
+        int cy = y() + h() / 2 - 34;
         fl_font(FL_HELVETICA_BOLD, 18);
         fl_color(theme::fl_rgb(theme::TEXT_PRIMARY));
         fl_draw("xyzedit", x(), cy, w(), 24, FL_ALIGN_CENTER);
         fl_font(FL_HELVETICA, 12);
         fl_color(theme::fl_rgb(theme::TEXT_DIM));
-        fl_draw("a vim-style molecular XYZ editor", x(), cy + 26, w(), 20, FL_ALIGN_CENTER);
-        fl_draw("by Alister S. Goodfellow", x(), cy + 48, w(), 20, FL_ALIGN_CENTER);
+        fl_draw("A lightweight, vim-style molecular editor for XYZ files.",
+                x() + 10, cy + 28, w() - 20, 48, FL_ALIGN_CENTER | FL_ALIGN_WRAP);
+        fl_draw("by Alister S. Goodfellow", x(), cy + 82, w(), 20, FL_ALIGN_CENTER);
     }
 };
 
@@ -156,8 +157,7 @@ Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& f
     }
     tools_->end();
 
-    geo_ = new GeometryEditor(x, y + h - TOOLS_H, w, 28, host_);
-    geo_->hide();
+    geo_ = new GeometryEditor(x, y + h - 28, w, 28, host_);
     end();
 
     show_panel(frag_panel_, "Fragment");
@@ -188,49 +188,44 @@ void Sidebar::resize(int x, int y, int w, int h) {
     layout_children();
 }
 
+namespace {
+constexpr int BTN_W = 44, BTN_H = 22, BTN_GAP = 3, BTN_PAD = 4, GEO_H = 28;
+}  // namespace
+
+int Sidebar::tools_height(int gw) const {
+    int n = static_cast<int>(buttons_.size());
+    int cols = std::max((gw - 2 * BTN_PAD + BTN_GAP) / (BTN_W + BTN_GAP), 1);
+    int rows = std::max((n + cols - 1) / cols, 1);
+    return 2 * BTN_PAD + rows * BTN_H + (rows - 1) * BTN_GAP;
+}
+
 void Sidebar::layout_children() {
-    constexpr int GEO_H = 28;
+    // Buttons grow into more rows on a narrow column so none are clipped; the
+    // panel shrinks instead. The geometry editor always keeps its strip.
     int gx = x(), gy = y(), gw = w(), gh = h();
-    int geo_h = geo_active_ ? GEO_H : 0;
+    int th = tools_height(gw);
     int py = gy + HEADER_H;
-    int ph = gh - HEADER_H - TOOLS_H - geo_h;
+    int ph = std::max(gh - HEADER_H - th - GEO_H, 20);
     header_->resize(gx, gy, gw, HEADER_H);
     for (Fl_Widget* p : panels_) p->resize(gx, py, gw, ph);
-    tools_->resize(gx, py + ph, gw, TOOLS_H);
-    geo_->resize(gx, py + ph + TOOLS_H, gw, GEO_H);
+    tools_->resize(gx, py + ph, gw, th);
+    geo_->resize(gx, py + ph + th, gw, GEO_H);
     layout_tools();
 }
 
-void Sidebar::show_geometry_editor(const std::vector<int>& sel) {
-    geo_->set_target(sel);
-    geo_active_ = true;
-    geo_->show();
-    layout_children();
-    redraw();
-}
-
 void Sidebar::refresh_geometry_editor(const std::vector<int>& sel) {
-    if (!geo_active_) return;
-    if (sel.size() >= 2 && sel.size() <= 4) {
-        geo_->set_target(sel);
-    } else {
-        geo_active_ = false;
-        geo_->hide();
-        layout_children();
-        redraw();
-    }
+    geo_->set_target(sel);  // handles the invalid (not 2-4) case itself
 }
 
 void Sidebar::layout_tools() {
-    // Fixed-size buttons packed top-left in a grid (wraps to a second row).
     const int n = static_cast<int>(buttons_.size());
     if (n == 0) return;
     int gx = tools_->x(), gy = tools_->y(), gw = tools_->w();
-    const int bw = 44, bh = 22, gap = 3, pad = 4;
-    int cols = std::max((gw - 2 * pad + gap) / (bw + gap), 1);
+    int cols = std::max((gw - 2 * BTN_PAD + BTN_GAP) / (BTN_W + BTN_GAP), 1);
     for (int i = 0; i < n; ++i) {
         int r = i / cols, c = i % cols;
-        buttons_[i]->resize(gx + pad + c * (bw + gap), gy + pad + r * (bh + gap), bw, bh);
+        buttons_[i]->resize(gx + BTN_PAD + c * (BTN_W + BTN_GAP),
+                            gy + BTN_PAD + r * (BTN_H + BTN_GAP), BTN_W, BTN_H);
     }
 }
 
@@ -260,7 +255,7 @@ void Sidebar::btn_cb(Fl_Widget* w, void* data) {
         else sb->host_->set_warning("Select 1 atom (clear its bonds) or 2 (toggle bond)");
     }
     else if (lbl == "Edit") { if (need(sel.size() >= 2 && sel.size() <= 4, "Select 2-4 atoms for geometry edit"))
-        sb->show_geometry_editor(sel); }
+        sb->host_->set_status("Edit the distance/angle/torsion in the bar below the buttons"); }
     else if (lbl == "Grow") sb->host_->dispatch_action(InputAction::GrowSelection);
     else if (lbl == "Shrink") sb->host_->dispatch_action(InputAction::ShrinkSelection);
 }

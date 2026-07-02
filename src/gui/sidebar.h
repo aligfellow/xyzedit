@@ -63,10 +63,9 @@ private:
     Fl_Group* tools_ = nullptr;
     std::vector<Fl_Button*> buttons_;
     GeometryEditor* geo_ = nullptr;
-    bool geo_active_ = false;
 
     void show_panel(Fl_Widget* panel, const char* title);
-    void show_geometry_editor(const std::vector<int>& sel);
+    int tools_height(int w) const;
     void layout_children();
     void layout_tools();
     static void btn_cb(Fl_Widget* w, void* data);

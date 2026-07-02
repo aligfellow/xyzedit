@@ -41,6 +41,12 @@ GeometryEditor::GeometryEditor(int x, int y, int w, int h, AppHost* host)
 
 void GeometryEditor::set_target(const std::vector<int>& sel) {
     sel_ = sel;
+    if (sel.size() < 2 || sel.size() > 4) {
+        label_->copy_label("edit: pick 2-4");
+        input_->value(0);
+        redraw();
+        return;
+    }
     double val = 0.0;
     const char* pfx = "";
     if (sel.size() == 2) { val = host_->mol.distance(sel[0], sel[1]); slider_->bounds(0.5, 4.0); pfx = "d"; }
@@ -67,12 +73,20 @@ void GeometryEditor::apply(double value) {
 
 void GeometryEditor::slider_cb(Fl_Widget*, void* data) {
     auto* g = static_cast<GeometryEditor*>(data);
+    if (g->sel_.size() < 2 || g->sel_.size() > 4) {
+        g->host_->set_warning("Select 2-4 atoms to edit a distance/angle/torsion");
+        return;
+    }
     g->input_->value(g->slider_->value());
     g->apply(g->slider_->value());
 }
 
 void GeometryEditor::input_cb(Fl_Widget*, void* data) {
     auto* g = static_cast<GeometryEditor*>(data);
+    if (g->sel_.size() < 2 || g->sel_.size() > 4) {
+        g->host_->set_warning("Select 2-4 atoms to edit a distance/angle/torsion");
+        return;
+    }
     g->slider_->value(g->input_->value());
     g->apply(g->input_->value());
 }
