@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "core/app_host.h"
 #include "core/fragments.h"
@@ -52,6 +53,18 @@ void FragPanel::refresh_view() {
 void FragPanel::draw() {
     Fl_Group::draw();
     if (!host_) return;
+
+    // Persistent merge-mode banner across the top of the panel. Driven by the
+    // merge_pending state (not the transient status bar), so it stays visible while
+    // a merge is armed even after :s or other activity overwrites the status line.
+    if (host_->merge_pending && !host_->fragment.empty()) {
+        int bh = 16;
+        fl_color(theme::fl_rgb(theme::HOT_ATOM_COLOR));
+        fl_rectf(x(), y(), w(), bh);
+        fl_font(FL_COURIER_BOLD, 11);
+        fl_color(fl_rgb_color(20, 20, 20));  // fixed dark text: legible on gold in both themes
+        fl_draw("MERGE: click atom in main mol", x() + 6, y() + bh - 4);
+    }
 
     if (host_->fragment.empty()) {
         if (host_->show_frag_list) {
@@ -102,7 +115,22 @@ void FragPanel::frag_view_cb(Fl_Widget*, void* data) {
     p->refresh_view();
     p->host_->merge_pending = true;
     p->host_->clear_selection();
-    p->host_->set_status("Click atom in main mol to merge");
+
+    // Informative status: what is hot, what gets removed, and the next step. The
+    // persistent merge banner drawn at the top of the panel keeps the "merge mode"
+    // state visible even once this status line is overwritten by other activity.
+    auto& frag = p->host_->fragment;
+    char buf[96];
+    if (p->host_->hot_atom && p->host_->expendable_h)
+        snprintf(buf, sizeof(buf), "%s%d hot, removes %s%d - click atom in main mol to merge",
+                 frag.atoms[*p->host_->hot_atom].symbol.c_str(), *p->host_->hot_atom,
+                 frag.atoms[*p->host_->expendable_h].symbol.c_str(), *p->host_->expendable_h);
+    else if (p->host_->hot_atom)
+        snprintf(buf, sizeof(buf), "%s%d hot - click atom in main mol to merge",
+                 frag.atoms[*p->host_->hot_atom].symbol.c_str(), *p->host_->hot_atom);
+    else
+        snprintf(buf, sizeof(buf), "Click atom in main mol to merge");
+    p->host_->set_status(buf);
 }
 
 }  // namespace xyzedit
