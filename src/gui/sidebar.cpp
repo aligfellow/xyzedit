@@ -91,7 +91,7 @@ Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& f
 
     tools_ = new Fl_Group(x, tools_y, w, TOOLS_H);
     tools_->box(FL_FLAT_BOX);
-    tools_->color(theme::fl_rgb(theme::BG_PANEL));
+    tools_->color(theme::fl_rgb(theme::BG_VIEWPORT));
     {
         struct ToolButton { const char* label; const char* tip; };
         static const ToolButton TOOLBAR[] = {
@@ -182,7 +182,7 @@ void Sidebar::retheme() {
     tabs_->color(theme::fl_rgb(theme::BG_TOOLBAR));
     tabs_->selection_color(theme::fl_rgb(theme::BG_PANEL));
     tabs_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-    tools_->color(theme::fl_rgb(theme::BG_PANEL));
+    tools_->color(theme::fl_rgb(theme::BG_VIEWPORT));
     for (auto* b : buttons_) {
         b->color(theme::fl_rgb(theme::BG_TOOLBAR));
         b->selection_color(theme::fl_rgb(theme::SELECTION_COLOR));
