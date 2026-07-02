@@ -49,10 +49,23 @@ public:
             fl_font(FL_COURIER, L.body_sz);
             fl_color(theme::fl_rgb(body_col));
             for (const auto& line : sections[s].lines) {
-                if (hy + L.line_h > max_y) next_col();
-                if (hy + L.line_h > max_y) break;
-                fl_draw(line.c_str(), hx + 4, hy);
-                hy += L.line_h;
+                // Word-wrap each line to the column width (continuations indented).
+                std::string rem = line;
+                bool first = true;
+                while (!rem.empty()) {
+                    int n = static_cast<int>(rem.size());
+                    while (n > 1 && fl_width(rem.substr(0, n).c_str()) > L.col_w - 10) {
+                        size_t sp = rem.rfind(' ', n - 1);
+                        n = (sp != std::string::npos && sp > 0) ? static_cast<int>(sp) : n - 1;
+                    }
+                    if (hy + L.line_h > max_y) next_col();
+                    if (hy + L.line_h > max_y) break;
+                    fl_draw(rem.substr(0, n).c_str(), hx + (first ? 4 : 12), hy);
+                    hy += L.line_h;
+                    rem.erase(0, n);
+                    while (!rem.empty() && rem[0] == ' ') rem.erase(rem.begin());
+                    first = false;
+                }
             }
         }
     }
