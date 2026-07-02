@@ -64,6 +64,7 @@ public:
     virtual void on_frame_changed() {}     // frame navigation — reset view
     virtual void on_selection_changed() {} // selection changed via a shared action — refresh info
     virtual void on_view_changed() {}      // view toggles changed — sync dependent widgets
+    virtual void on_help() {}              // :help — surface the help (e.g. Help sidebar tab)
 
     // --- Layout constants (shared by both frontends) ---
     static constexpr int CMDBAR_H = 34;

@@ -16,7 +16,6 @@
 #include "core/paths.h"
 #include "core/selection.h"
 #include "core/settings.h"
-#include "gui/preferences.h"
 #include "gui/theme.h"
 
 namespace xyzedit {
@@ -116,7 +115,9 @@ App::App(int argc, char** argv) {
 
     // Sidebar: tabs (Fragment | Help) + edit-button strip, self-contained.
     sidebar_ = new Sidebar(sx, vy, ssw, vh, this, resolve_data_dir("data/fragments"),
-                           [this](const std::vector<int>& sel) { prefill_geometry(sel); });
+                           [this](const std::vector<int>& sel) { prefill_geometry(sel); },
+                           [this] { viewport_->redraw(); },                  // live pref change
+                           [this](const std::string& t) { set_theme(t); });  // theme switch
 
     cmdbar_ = new CommandBar(0, 700 - CMDBAR_H, 900, CMDBAR_H);
     cmdbar_->set_fragments_dir(resolve_data_dir("data/fragments"));
@@ -233,6 +234,7 @@ void App::on_fragment_changed() { sidebar_->frag_panel()->refresh_view(); }
 void App::on_frame_changed() { viewport_->set_molecule(&mol); }
 void App::on_selection_changed() { update_selection_info(); }
 void App::on_view_changed() { sidebar_->set_show_numbers(viewport_->view.show_numbers); }
+void App::on_help() { sidebar_->show_help_tab(); }
 
 bool App::confirm_overwrite_multiframe() {
     return fl_choice("This file has %d frames. Saving will overwrite with single frame.\n"
@@ -338,8 +340,9 @@ void App::build_menu() {
     menubar_->add("View/Light theme", 0, menu_cb, this, FL_MENU_RADIO | (theme_name_ == "light" ? FL_MENU_VALUE : 0));
     menubar_->add("View/Atom numbers", 0, menu_cb, this, FL_MENU_TOGGLE);
     menubar_->add("View/Bonds",        0, menu_cb, this, FL_MENU_TOGGLE | FL_MENU_VALUE);
-    menubar_->add("View/Bond lengths", 0, menu_cb, this, FL_MENU_TOGGLE | FL_MENU_DIVIDER);
-    menubar_->add("View/Preferences...", 0, menu_cb, this);
+    menubar_->add("View/Bond lengths", 0, menu_cb, this, FL_MENU_TOGGLE);
+
+    menubar_->add("Preferences", 0, menu_cb, this);  // top-level -> Prefs sidebar tab
 
     menubar_->add("Help/Commands", 0, menu_cb, this);
     menubar_->add("Help/About",    0, menu_cb, this);
@@ -359,9 +362,9 @@ void App::menu_cb(Fl_Widget* w, void* data) {
     else if (label == "Atom numbers")  app->dispatch_action(InputAction::ToggleNumbers);
     else if (label == "Bonds")         app->dispatch_action(InputAction::ToggleBonds);
     else if (label == "Bond lengths")  app->dispatch_action(InputAction::ToggleLengths);
-    else if (label == "Preferences...") app->menu_preferences();
+    else if (label == "Preferences")   app->sidebar_->show_prefs_tab();
     else if (label == "Commands")      app->sidebar_->show_help_tab();
-    else if (label == "About")         fl_message("xyzedit\n\nA lightweight, vim-style molecular XYZ editor.\n\nby Alister S. Goodfellow");
+    else if (label == "About")         app->sidebar_->show_help_tab();  // about lives in Help
 }
 
 void App::menu_open() {
@@ -371,15 +374,6 @@ void App::menu_open() {
     fc.filter("XYZ files\t*.xyz");
     if (fc.show() == 0 && fc.filename() && fc.filename()[0])
         execute_command(std::string(":e ") + fc.filename());
-}
-
-void App::menu_preferences() {
-    if (!prefs_) {
-        prefs_ = new PreferencesDialog(
-            [this] { viewport_->redraw(); },                     // live appearance change
-            [this](const std::string& t) { set_theme(t); });     // theme switch
-    }
-    prefs_->show();
 }
 
 void App::menu_save_as() {

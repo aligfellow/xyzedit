@@ -22,7 +22,7 @@ public:
         fl_rectf(x(), y(), w(), h(), theme::fl_rgb(theme::BG_PANEL));
 
         auto L = compute_help_layout(w(), h() - 8);
-        int max_y = y() + h() - 2;
+        int max_y = y() + h() - 18;  // reserve a line for the about footer
         int base_x = x() + 6;
         int hx = base_x;
         int hy = y() + L.head_sz + 2;
@@ -54,6 +54,12 @@ public:
                 hy += L.line_h;
             }
         }
+
+        // About footer.
+        fl_font(FL_COURIER, 10);
+        fl_color(theme::fl_rgb(theme::TEXT_DIM));
+        fl_draw("xyzedit - a vim-style XYZ editor - by Alister S. Goodfellow",
+                x() + 6, y() + h() - 5);
     }
 };
 
@@ -63,7 +69,9 @@ constexpr int TABH = 24;
 }  // namespace
 
 Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& fragments_dir,
-                 std::function<void(const std::vector<int>&)> on_edit_geometry)
+                 std::function<void(const std::vector<int>&)> on_edit_geometry,
+                 std::function<void()> on_pref_change,
+                 std::function<void(const std::string&)> on_set_theme)
     : Fl_Group(x, y, w, h), host_(host), on_edit_geometry_(std::move(on_edit_geometry)) {
     box(FL_FLAT_BOX);
     color(theme::fl_rgb(theme::BG_PANEL));
@@ -85,6 +93,10 @@ Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& f
 
         help_box_ = new HelpBox(x, body_y, w, body_h);
         help_box_->label("Help");
+
+        prefs_ = new PreferencesPanel(x, body_y, w, body_h,
+                                      std::move(on_pref_change), std::move(on_set_theme));
+        prefs_->label("Prefs");
     }
     tabs_->end();
     tabs_->value(frag_panel_);
@@ -133,6 +145,7 @@ void Sidebar::layout_children() {
     tabs_->resize(gx, gy, gw, tabs_h);
     frag_panel_->resize(gx, body_y, gw, body_h);
     help_box_->resize(gx, body_y, gw, body_h);
+    prefs_->resize(gx, body_y, gw, body_h);
     tools_->resize(gx, tools_y, gw, TOOLS_H);
     layout_tools();
 }
@@ -189,10 +202,12 @@ void Sidebar::retheme() {
         b->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     }
     frag_panel_->retheme();
+    prefs_->retheme();
     redraw();
 }
 
 void Sidebar::show_fragment_tab() { tabs_->value(frag_panel_); tabs_->redraw(); }
 void Sidebar::show_help_tab()     { tabs_->value(help_box_);   tabs_->redraw(); }
+void Sidebar::show_prefs_tab()    { tabs_->value(prefs_);      tabs_->redraw(); }
 
 }  // namespace xyzedit
