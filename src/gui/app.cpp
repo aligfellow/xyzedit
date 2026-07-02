@@ -227,7 +227,7 @@ void App::handle_escape() {
         update_selection_info();
         merge_pending = false;
         swap_pending = false;
-        sidebar_->frag_panel()->redraw();  // clear the merge/swap banner
+        sidebar_->frag_panel()->mode_changed();  // clear banner + un-highlight mode buttons
     }
 }
 void App::on_fragment_loaded() {

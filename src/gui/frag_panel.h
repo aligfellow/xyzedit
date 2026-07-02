@@ -24,6 +24,7 @@ public:
     void set_host(AppHost* host) { host_ = host; }
     void load_fragment_view();
     void refresh_view();
+    void mode_changed();   // re-sync viewer + mode buttons after a merge/swap toggle or Esc
     void set_show_numbers(bool v) { frag_view_->view.show_numbers = v; frag_view_->redraw(); }
     void retheme();
 

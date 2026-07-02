@@ -124,6 +124,13 @@ void FragPanel::refresh_view() {
     Fl_Group::redraw();
 }
 
+void FragPanel::mode_changed() {
+    if (!host_) return;
+    sync_viewer();          // fragment (merge/none) or lone atom (swap)
+    update_mode_buttons();
+    Fl_Group::redraw();
+}
+
 // Point the viewer at the right molecule for the mode; this refits the view.
 void FragPanel::sync_viewer() {
     if (!host_) return;
@@ -258,23 +265,31 @@ void FragPanel::merge_cb(Fl_Widget*, void* data) {
     auto* p = static_cast<FragPanel*>(data);
     if (!p->host_) return;
     if (p->host_->fragment.empty()) { p->host_->set_warning("Load a fragment first"); return; }
-    p->host_->merge_pending = true;
-    p->host_->swap_pending = false;
-    p->sync_viewer();  // switch back to the full fragment
-    p->update_mode_buttons();
-    p->host_->set_status("Merge mode - click an atom in the main molecule");
+    if (p->host_->merge_pending) {                 // toggle off if already active
+        p->host_->merge_pending = false;
+        p->host_->set_status("Merge mode off");
+    } else {
+        p->host_->merge_pending = true;
+        p->host_->swap_pending = false;
+        p->host_->set_status("Merge mode - click an atom in the main molecule");
+    }
+    p->mode_changed();
 }
 
 void FragPanel::swap_cb(Fl_Widget*, void* data) {
     auto* p = static_cast<FragPanel*>(data);
     if (!p->host_) return;
     if (p->host_->fragment.empty()) { p->host_->set_warning("Load a fragment first"); return; }
-    p->host_->swap_pending = true;
-    p->host_->merge_pending = false;
-    p->sync_viewer();  // show the lone hot atom
-    p->update_mode_buttons();
-    std::string sym = p->host_->fragment.atoms[p->host_->hot_atom.value_or(0)].symbol;
-    p->host_->set_status("Swap mode - click a main atom to change it to " + sym);
+    if (p->host_->swap_pending) {                  // toggle off if already active
+        p->host_->swap_pending = false;
+        p->host_->set_status("Swap mode off");
+    } else {
+        p->host_->swap_pending = true;
+        p->host_->merge_pending = false;
+        std::string sym = p->host_->fragment.atoms[p->host_->hot_atom.value_or(0)].symbol;
+        p->host_->set_status("Swap mode - click a main atom to change it to " + sym);
+    }
+    p->mode_changed();
 }
 
 void FragPanel::frag_view_cb(Fl_Widget*, void* data) {
@@ -285,7 +300,8 @@ void FragPanel::frag_view_cb(Fl_Widget*, void* data) {
     if (sel.empty() || p->host_->fragment.empty()) return;
 
     p->host_->pick_frag_hot_atom(sel[0]);
-    p->refresh_view();  // updates highlight, keeps the zoom
+    p->host_->merge_pending = true;   // clicking a fragment atom (re)activates merge
+    p->refresh_view();  // updates highlight + mode buttons, keeps the zoom
 
     auto& frag = p->host_->fragment;
     if (p->host_->hot_atom)
