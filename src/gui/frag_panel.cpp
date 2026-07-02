@@ -117,10 +117,10 @@ void FragPanel::load_fragment_view() {
 }
 
 void FragPanel::refresh_view() {
-    // Selection / hot-atom changed - update the highlight WITHOUT refitting the
-    // view (set_molecule refits, which would reset a zoom the user set).
+    // Sync the viewer (guarded so it only refits when the shown molecule changes -
+    // hot-atom picks keep the zoom; swap-arming via :swap shows the preview).
     if (!host_) return;
-    mark_selection();
+    sync_viewer(false);
     update_mode_buttons();
     Fl_Group::redraw();
 }
@@ -135,16 +135,12 @@ void FragPanel::mode_changed() {
 void FragPanel::sync_viewer(bool force) {
     if (!host_) return;
     Molecule* target = nullptr;
-    if (!host_->fragment.empty()) {
-        if (host_->swap_pending) {
-            // Swap only uses the element: show the hot atom alone (no H's).
-            int Z = host_->fragment.atoms[host_->hot_atom.value_or(0)].Z;
-            single_atom_ = Molecule{};
-            single_atom_.add_atom(Z, 0.0, 0.0, 0.0);
-            target = &single_atom_;
-        } else {
-            target = &host_->fragment;
-        }
+    if (host_->swap_pending) {
+        // Swap only uses the element: the core builds the single-atom preview.
+        single_atom_ = host_->swap_preview();
+        if (!single_atom_.empty()) target = &single_atom_;
+    } else if (!host_->fragment.empty()) {
+        target = &host_->fragment;
     }
     // set_molecule refits the view; only do it when the shown molecule actually
     // changes, so toggling merge off (Esc) keeps the fragment's orientation.
@@ -155,11 +151,11 @@ void FragPanel::sync_viewer(bool force) {
 
 // Update the highlighted atoms without touching the view transform.
 void FragPanel::mark_selection() {
-    if (!host_ || host_->fragment.empty()) { frag_view_->selection.clear(); frag_view_->redraw(); return; }
+    if (!host_) return;
     frag_view_->selection.clear();
     if (host_->swap_pending) {
-        frag_view_->selection.push_back(0);  // the lone atom
-    } else {
+        if (!single_atom_.empty()) frag_view_->selection.push_back(0);  // the lone atom
+    } else if (!host_->fragment.empty()) {
         if (host_->hot_atom && *host_->hot_atom < host_->fragment.size())
             frag_view_->selection.push_back(*host_->hot_atom);
         if (host_->expendable_h && *host_->expendable_h < host_->fragment.size())
@@ -180,6 +176,16 @@ void FragPanel::draw() {
         fl_font(FL_HELVETICA_ITALIC, 12);
         fl_color(theme::fl_rgb(theme::TEXT_DIM));
         fl_draw("SMILES / element...", smiles_->x() + 5, smiles_->y() + smiles_->h() - 7);
+    }
+
+    // Swap mode: the viewer shows the single-atom preview; just draw the banner.
+    if (host_->swap_pending && !single_atom_.empty()) {
+        fl_push_clip(vx, vy, vw, 18);
+        fl_font(FL_COURIER_BOLD, 11);
+        fl_color(theme::fl_rgb(theme::SELECTION_COLOR));
+        fl_draw("swap", vx + 6, vy + 12);
+        fl_pop_clip();
+        return;
     }
 
     // :f with no fragment loaded -> full fragment name list over the viewer.
@@ -287,8 +293,9 @@ void FragPanel::swap_cb(Fl_Widget*, void* data) {
     } else {
         p->host_->swap_pending = true;
         p->host_->merge_pending = false;
-        std::string sym = p->host_->fragment.atoms[p->host_->hot_atom.value_or(0)].symbol;
-        p->host_->set_status("Swap mode - click a main atom to change it to " + sym);
+        p->host_->swap_element = p->host_->fragment.atoms[p->host_->hot_atom.value_or(0)].Z;
+        p->host_->set_status(std::string("Swap mode - click a main atom to change it to ") +
+                             element_symbol(p->host_->swap_element));
     }
     p->mode_changed();
 }

@@ -77,7 +77,7 @@ const std::vector<CommandSpec>& command_specs() {
         {CmdType::BOND,     {"b", "bond"},      ":b [i j] | i *",     "Toggle bond, or :b i * for all of atom i","Edit"},
         {CmdType::REDETECT, {"bonds", "redetect"}, ":bonds",          "Re-detect all bonds from geometry",      "Edit"},
         {CmdType::SELECT,   {"s", "sel"},       ":s i [i...]",        "Select (:s 1-5, :s *, :s none)",         "Edit"},
-        {CmdType::CHANGE,   {"swap"},           ":swap sym [i]",      "Swap element in place",                  "Edit"},
+        {CmdType::CHANGE,   {"swap"},           ":swap sym [i]",      "Swap element in place (no target: click atoms)", "Edit"},
         {CmdType::ADD_H,    {"ah", "addh"},     ":ah [i...]",         "Add hydrogen",                           "Edit"},
         {CmdType::DEL_H,    {"dh", "delh"},     ":dh [i...]",         "Remove hydrogen",                        "Edit"},
         {CmdType::DELETE,   {"del"},            ":del [i...] | *",    "Delete atoms",                           "Edit"},

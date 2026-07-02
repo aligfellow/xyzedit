@@ -40,7 +40,9 @@ public:
     int file_idx = -1;
 
     bool merge_pending = false;
-    bool swap_pending = false;   // click a main atom to swap its element to the fragment's
+    bool swap_pending = false;   // armed swap: click atoms to change them to swap_element
+    int swap_element = 0;        // target Z while swap_pending
+    Molecule swap_preview() const;  // single bare atom of swap_element (empty if none)
     int unbonded_atom_ = -1;             // last atom cleared by :b i * (for toggle-rebond)
     std::vector<int> unbonded_neighbors_;
     std::optional<int> last_merge_start;

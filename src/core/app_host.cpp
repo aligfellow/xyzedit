@@ -351,16 +351,17 @@ AppHost::ClickResult AppHost::handle_atom_click(int picked_idx) {
         return {ClickAction::PLACED, "Placed fragment"};
     }
 
-    // Swap mode: click a main atom to swap its element to the fragment's hot element,
-    // in place (same command path as :swap). Stays active for repeated swaps.
-    if (swap_pending && picked_idx >= 0) {
+    // Swap mode: click an atom to change its element in place. Stays armed.
+    if (swap_pending && picked_idx >= 0 && swap_element > 0) {
         if (!edits_allowed()) return {};
-        if (fragment.empty()) { swap_pending = false; return {ClickAction::NONE, "No fragment loaded"}; }
-        std::string sym = fragment.atoms[hot_atom.value_or(0)].symbol;
-        execute_command(":swap " + sym + " " + std::to_string(picked_idx));
-        clear_selection();
-        on_selection_changed();
-        return {ClickAction::MERGED, "Swapped atom " + std::to_string(picked_idx) + " -> " + sym};
+        if (picked_idx >= mol.size()) return {};
+        push_undo();
+        mol.atoms[picked_idx].Z = swap_element;
+        mol.atoms[picked_idx].symbol = element_symbol(swap_element);
+        mol.modified = true;
+        redraw(); update_title();
+        return {ClickAction::MERGED,
+                "Swapped atom " + std::to_string(picked_idx) + " -> " + element_symbol(swap_element)};
     }
 
     // Auto-merge: click atom to merge
@@ -728,7 +729,19 @@ void AppHost::cmd_change(const Command& cmd) {
     int Z = element_number(sym);
     if (Z == 0) { set_warning("Unknown element: " + sym); return; }
     auto targets = resolve_targets(cmd, 1);
-    if (targets.empty()) { set_warning("Select atom(s) or give index"); return; }
+
+    // No target (no selection / no index): arm swap mode - click atoms to change
+    // them to this element. swap_preview() then shows a single atom of it.
+    if (targets.empty()) {
+        swap_element = Z;
+        swap_pending = true;
+        merge_pending = false;
+        on_fragment_changed();
+        set_status("Swap mode: click atoms to change to " + sym + " (Esc to exit)");
+        return;
+    }
+
+    // Immediate in-place swap of the given/selected atoms.
     for (int idx : targets) {
         if (idx >= 0 && idx < mol.size()) {
             mol.atoms[idx].Z = Z;
@@ -738,6 +751,12 @@ void AppHost::cmd_change(const Command& cmd) {
     mol.modified = true;
     redraw(); update_title();
     set_status(":swap " + sym);
+}
+
+Molecule AppHost::swap_preview() const {
+    Molecule m;
+    if (swap_element > 0) m.add_atom(swap_element, 0.0, 0.0, 0.0);
+    return m;
 }
 
 void AppHost::cmd_hot(const Command& cmd) {
