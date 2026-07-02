@@ -11,7 +11,7 @@
 
 namespace xyzedit {
 
-class AppHost;  // forward declare
+class AppHost;
 
 // Fragment tab: the fragment viewer on top, then a picker dropdown, a single
 // SMILES/element entry, and Merge/Swap mode buttons. Loading a fragment (dropdown

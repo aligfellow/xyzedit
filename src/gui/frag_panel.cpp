@@ -239,7 +239,6 @@ void FragPanel::smiles_cb(Fl_Widget* w, void* data) {
     auto* p = static_cast<FragPanel*>(data);
     if (!p->host_) return;
     std::string s = static_cast<Fl_Input*>(w)->value();
-    // Trim surrounding whitespace.
     size_t a = s.find_first_not_of(" \t"), b = s.find_last_not_of(" \t");
     if (a == std::string::npos) return;
     s = s.substr(a, b - a + 1);

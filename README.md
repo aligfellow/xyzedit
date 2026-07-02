@@ -32,8 +32,10 @@ git clone <repo> && cd xyzedit
 - Element swap (`:swap`), atom addition (`:atom`), deletion (`:del`)
 - Undo/redo (Ctrl+Z/Y), dark/light themes (`-d`/`-l`)
 - Keyboard zoom (`1`/`2`) and mouse scroll zoom
-- Font scaling (`3`/`4`), atom numbers (`n`), bond lengths (`l`)
+- Font scaling (`3`/`4`), atom size (`5`/`6`), atom numbers (`n`), bond lengths (`l`)
 - Print XYZ to stdout (`z`)
+- **Interactive GUI (`xyzedit-gui`):** menu-driven sidebar (File / View / Fragment / Optimise / Preferences / Help), each opening a panel; every button runs the same command as its keypress. Fragment merge/swap modes, a distance/angle/torsion slider (Edit), and method/level optimisation controls
+- **Appearance preferences** (atom size, bond width/colour, outline, fog, spherical atom gradients, base16 dark/light theme) editable live and saved to `~/.config/xyzedit/config`
 
 ## Build
 
@@ -46,6 +48,8 @@ make clean && make
 ```
 
 The conda env provides xTB, RDKit (C++ headers + libs) and Boost headers. Everything else uses system tools (g++, cmake, X11).
+
+The FLTK GUI (`xyzedit-gui`) requires **system FLTK ≥ 1.4** (for antialiased Cairo/Pango rendering); it is not taken from conda. On Arch: `pacman -S fltk`; on Debian/Ubuntu: `apt install libfltk1.4-dev`. Point cmake at it if needed with `-DFLTK_INCLUDE_DIR=/usr/include -DFLTK_LIB=/usr/lib/libfltk.so`.
 
 ### Without conda (no SMILES and FLTK may break)
 
@@ -100,6 +104,7 @@ Options:
 | scroll | Zoom |
 | `+` `-` | Nudge distance/angle/torsion |
 | `3` `4` | Font size |
+| `5` `6` | Atom size |
 | `n` `b` `l` | Toggle numbers/bonds/lengths |
 | `z` | Print XYZ to stdout |
 | `g` `G` | Grow/shrink selection | 
@@ -190,4 +195,4 @@ Press **Esc** to cancel a running optimization (geometry is restored).
 
 ## Future work
 
-- Replace `position()` with `insert_position()` in `command_bar.cpp` once FLTK >=1.4.0 is available on conda-forge.
+- CI-built precompiled binaries against modern FLTK for Linux/macOS/Windows.
