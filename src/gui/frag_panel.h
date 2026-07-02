@@ -40,9 +40,12 @@ private:
     Fl_Button* merge_btn_ = nullptr;
     Fl_Button* swap_btn_ = nullptr;
 
+    Molecule single_atom_;   // hot element shown alone in Swap mode
+
     void populate_choice();
     void layout_children();
     void update_mode_buttons();
+    void sync_viewer();      // point the viewer at the fragment (merge) or a lone atom (swap)
     static void smiles_cb(Fl_Widget*, void* data);
     static void choice_cb(Fl_Widget*, void* data);
     static void merge_cb(Fl_Widget*, void* data);
