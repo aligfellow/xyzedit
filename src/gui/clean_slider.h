@@ -25,22 +25,27 @@ public:
         int X = x(), Y = y(), W = w(), H = h();
         fl_rectf(X, Y, W, H, theme::fl_rgb(theme::BG_PANEL));
 
-        int ty = Y + H / 2 - 1;
+        int cy = Y + H / 2;
         fl_color(theme::fl_rgb(theme::BG_VIEWPORT));
-        fl_rectf(X + 2, ty, W - 4, 3);  // track
+        fl_rectf(X + 2, cy - 2, W - 4, 4);  // thin track
 
         double range = maximum() - minimum();
-        int sw = std::max(8, static_cast<int>(slider_size() * (W - 4)));
-        if (range != 0.0) {
+        int sw = std::max(18, static_cast<int>(slider_size() * (W - 4)));  // pill length
+        int ph = std::min(H - 4, 12);                                      // pill height (short)
+
+        if (range != 0.0) {  // default marker: a small dot on the track
             int dx = X + 2 + static_cast<int>((default_value - minimum()) / range * (W - 4 - sw)) + sw / 2;
             fl_color(theme::fl_rgb(theme::TEXT_DIM));
-            fl_line(dx, Y + 3, dx, Y + H - 4);  // single default tick
+            fl_pie(dx - 3, cy - 3, 6, 6, 0, 360);
         }
 
         double v = range ? (value() - minimum()) / range : 0.0;
-        int hx = X + 2 + static_cast<int>(v * (W - 4 - sw));
+        int px = X + 2 + static_cast<int>(v * (W - 4 - sw));
+        int py = cy - ph / 2;
         fl_color(theme::fl_rgb(active_r() ? theme::TEXT_PRIMARY : theme::TEXT_DIM));
-        fl_rectf(hx, Y + 2, sw, H - 4);  // thumb
+        fl_pie(px, py, ph, ph, 0, 360);            // rounded left cap
+        fl_pie(px + sw - ph, py, ph, ph, 0, 360);  // rounded right cap
+        fl_rectf(px + ph / 2, py, sw - ph, ph);    // pill body
     }
 };
 

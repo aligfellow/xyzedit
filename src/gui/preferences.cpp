@@ -7,6 +7,7 @@
 
 #include "core/app_host.h"
 #include "core/settings.h"
+#include "gui/clean_choice.h"
 #include "gui/clean_slider.h"
 #include "gui/theme.h"
 
@@ -67,7 +68,7 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
     add_row("Gradient",      0.0, 1.5, &s.gradient_strength, d.gradient_strength);
 
     auto mk_choice = [&](const char* label) {
-        auto* c = new Fl_Choice(0, 0, 10, ROWH, label);
+        auto* c = new CleanChoice(0, 0, 10, ROWH, label);
         c->align(FL_ALIGN_TOP_LEFT);
         c->box(FL_RFLAT_BOX);
         c->color(theme::fl_rgb(theme::BG_VIEWPORT));

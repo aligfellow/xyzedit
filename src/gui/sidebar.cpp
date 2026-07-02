@@ -202,12 +202,17 @@ void Sidebar::resize(int x, int y, int w, int h) {
 }
 
 namespace {
-constexpr int BTN_W = 44, BTN_H = 22, BTN_GAP = 3, BTN_PAD = 4, GEO_H = 28;
+constexpr int BTN_H = 26, BTN_GAP = 3, BTN_PAD = 4, GEO_H = 28;
 }  // namespace
+
+// Choose a column count so buttons stay a comfortable size and fill the width.
+int Sidebar::tool_cols(int gw) const {
+    return std::clamp((gw - 2 * BTN_PAD) / 56, 2, 4);
+}
 
 int Sidebar::tools_height(int gw) const {
     int n = static_cast<int>(buttons_.size());
-    int cols = std::max((gw - 2 * BTN_PAD + BTN_GAP) / (BTN_W + BTN_GAP), 1);
+    int cols = tool_cols(gw);
     int rows = std::max((n + cols - 1) / cols, 1);
     return 2 * BTN_PAD + rows * BTN_H + (rows - 1) * BTN_GAP;
 }
@@ -236,14 +241,18 @@ void Sidebar::refresh_geometry_editor(const std::vector<int>& sel) {
 }
 
 void Sidebar::layout_tools() {
+    // Buttons fill the column in a grid; their font scales with their size.
     const int n = static_cast<int>(buttons_.size());
     if (n == 0) return;
     int gx = tools_->x(), gy = tools_->y(), gw = tools_->w();
-    int cols = std::max((gw - 2 * BTN_PAD + BTN_GAP) / (BTN_W + BTN_GAP), 1);
+    int cols = tool_cols(gw);
+    int bw = (gw - 2 * BTN_PAD - (cols - 1) * BTN_GAP) / cols;
+    int fs = std::clamp(std::min(bw / 3, BTN_H / 2 + 2), 10, 15);
     for (int i = 0; i < n; ++i) {
         int r = i / cols, c = i % cols;
-        buttons_[i]->resize(gx + BTN_PAD + c * (BTN_W + BTN_GAP),
-                            gy + BTN_PAD + r * (BTN_H + BTN_GAP), BTN_W, BTN_H);
+        buttons_[i]->resize(gx + BTN_PAD + c * (bw + BTN_GAP),
+                            gy + BTN_PAD + r * (BTN_H + BTN_GAP), bw, BTN_H);
+        buttons_[i]->labelsize(fs);
     }
 }
 

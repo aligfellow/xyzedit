@@ -2,6 +2,7 @@
 
 #include "core/app_host.h"
 #include "core/keymap.h"
+#include "gui/clean_choice.h"
 #include "gui/clean_slider.h"
 #include "gui/theme.h"
 

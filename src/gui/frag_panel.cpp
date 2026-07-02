@@ -9,6 +9,7 @@
 #include "core/app_host.h"
 #include "core/elements.h"
 #include "core/fragments.h"
+#include "gui/clean_choice.h"
 #include "gui/theme.h"
 
 namespace xyzedit {
@@ -31,7 +32,7 @@ FragPanel::FragPanel(int x, int y, int w, int h, const std::string& fragments_di
     frag_view_->show_empty_text = false;
     frag_view_->callback(frag_view_cb, this);
 
-    choice_ = new Fl_Choice(0, 0, 10, 10, "");
+    choice_ = new CleanChoice(0, 0, 10, 10, "");
     choice_->box(FL_RFLAT_BOX);
     choice_->color(theme::fl_rgb(theme::BG_VIEWPORT));
     choice_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
@@ -110,7 +111,7 @@ void FragPanel::load_fragment_view() {
     if (!host_) return;
     // A freshly loaded fragment enters Merge mode by default.
     if (!host_->fragment.empty()) { host_->merge_pending = true; host_->swap_pending = false; }
-    sync_viewer();  // new content -> refit the view once
+    sync_viewer(true);  // new content -> always refit
     update_mode_buttons();
     Fl_Group::redraw();
 }
@@ -131,24 +132,24 @@ void FragPanel::mode_changed() {
     Fl_Group::redraw();
 }
 
-// Point the viewer at the right molecule for the mode; this refits the view.
-void FragPanel::sync_viewer() {
+void FragPanel::sync_viewer(bool force) {
     if (!host_) return;
-    if (host_->fragment.empty()) {
-        frag_view_->set_molecule(nullptr);
-        frag_view_->selection.clear();
-        frag_view_->redraw();
-        return;
+    Molecule* target = nullptr;
+    if (!host_->fragment.empty()) {
+        if (host_->swap_pending) {
+            // Swap only uses the element: show the hot atom alone (no H's).
+            int Z = host_->fragment.atoms[host_->hot_atom.value_or(0)].Z;
+            single_atom_ = Molecule{};
+            single_atom_.add_atom(Z, 0.0, 0.0, 0.0);
+            target = &single_atom_;
+        } else {
+            target = &host_->fragment;
+        }
     }
-    if (host_->swap_pending) {
-        // Swap only uses the element: show the hot atom alone (no H's).
-        int Z = host_->fragment.atoms[host_->hot_atom.value_or(0)].Z;
-        single_atom_ = Molecule{};
-        single_atom_.add_atom(Z, 0.0, 0.0, 0.0);
-        frag_view_->set_molecule(&single_atom_);
-    } else {
-        frag_view_->set_molecule(&host_->fragment);
-    }
+    // set_molecule refits the view; only do it when the shown molecule actually
+    // changes, so toggling merge off (Esc) keeps the fragment's orientation.
+    if (force || frag_view_->mol_ptr() != target) frag_view_->set_molecule(target);
+    else frag_view_->redraw();
     mark_selection();
 }
 

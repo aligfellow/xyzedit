@@ -1,5 +1,6 @@
 #include "gui/geometry_editor.h"
 
+#include <algorithm>
 #include <string>
 
 #include "core/app_host.h"
@@ -46,10 +47,15 @@ void GeometryEditor::set_target(const std::vector<int>& sel) {
     }
     double val = 0.0;
     const char* pfx = "";
-    if (sel.size() == 2) { val = host_->mol.distance(sel[0], sel[1]); slider_->bounds(0.5, 4.0); pfx = "d"; }
-    else if (sel.size() == 3) { val = host_->mol.angle(sel[0], sel[1], sel[2]); slider_->bounds(0.0, 180.0); pfx = "a"; }
-    else if (sel.size() == 4) { val = host_->mol.torsion(sel[0], sel[1], sel[2], sel[3]); slider_->bounds(-180.0, 180.0); pfx = "t"; }
-    else return;
+    if (sel.size() == 2) {
+        val = host_->mol.distance(sel[0], sel[1]);
+        slider_->bounds(std::max(0.4, val - 1.0), val + 1.0);  // tight range -> fine control
+        pfx = "d";
+    } else if (sel.size() == 3) {
+        val = host_->mol.angle(sel[0], sel[1], sel[2]); slider_->bounds(0.0, 180.0); pfx = "a";
+    } else if (sel.size() == 4) {
+        val = host_->mol.torsion(sel[0], sel[1], sel[2], sel[3]); slider_->bounds(-180.0, 180.0); pfx = "t";
+    } else return;
 
     std::string lbl = pfx;
     for (int i : sel) lbl += " " + std::to_string(i);

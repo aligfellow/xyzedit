@@ -3,6 +3,7 @@
 #include <string>
 
 #include "core/app_host.h"
+#include "gui/clean_choice.h"
 #include "gui/theme.h"
 
 namespace xyzedit {
@@ -20,7 +21,7 @@ OptimisePanel::OptimisePanel(int x, int y, int w, int h, AppHost* host)
     color(theme::fl_rgb(theme::BG_PANEL));
 
     auto mk_choice = [&](const char* label) {
-        auto* c = new Fl_Choice(0, 0, 10, ROW, label);
+        auto* c = new CleanChoice(0, 0, 10, ROW, label);
         c->align(FL_ALIGN_TOP_LEFT);
         c->box(FL_RFLAT_BOX);
         c->color(theme::fl_rgb(theme::BG_VIEWPORT));

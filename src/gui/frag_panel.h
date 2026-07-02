@@ -46,7 +46,7 @@ private:
     void populate_choice();
     void layout_children();
     void update_mode_buttons();
-    void sync_viewer();      // point the viewer at the fragment (merge) or a lone atom (swap); refits
+    void sync_viewer(bool force = false);  // refit only when the shown molecule changes (or force)
     void mark_selection();   // update highlighted atoms without refitting the view
     static void smiles_cb(Fl_Widget*, void* data);
     static void choice_cb(Fl_Widget*, void* data);

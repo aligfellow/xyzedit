@@ -66,6 +66,7 @@ private:
     bool geo_active_ = false;   // shown only while a 2-4 atom selection exists
 
     void show_panel(Fl_Widget* panel, const char* title);
+    int tool_cols(int w) const;
     int tools_height(int w) const;
     void layout_children();
     void layout_tools();
