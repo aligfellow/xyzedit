@@ -32,19 +32,23 @@ TEST_CASE("map_key - wasd pan") {
     REQUIRE(ch('d') == InputAction::PanRight);
 }
 
-TEST_CASE("map_key - zoom is 1/2 only") {
+TEST_CASE("map_key - zoom is 1/2, font is 3/4 (number row, layout-independent)") {
     REQUIRE(ch('1') == InputAction::ZoomIn);
     REQUIRE(ch('2') == InputAction::ZoomOut);
+    REQUIRE(ch('3') == InputAction::FontDec);
+    REQUIRE(ch('4') == InputAction::FontInc);
     REQUIRE(ch('/') == InputAction::NoAction);   // removed (#12)
     REQUIRE(ch('\\') == InputAction::NoAction);
+    REQUIRE(ch('[') == InputAction::NoAction);   // moved to 3/4
+    REQUIRE(ch(']') == InputAction::NoAction);
 }
 
 TEST_CASE("map_key - toggles, font, grow/shrink, nudge, dump") {
     REQUIRE(ch('n') == InputAction::ToggleNumbers);
     REQUIRE(ch('b') == InputAction::ToggleBonds);
     REQUIRE(ch('l') == InputAction::ToggleLengths);
-    REQUIRE(ch('[') == InputAction::FontDec);
-    REQUIRE(ch(']') == InputAction::FontInc);
+    REQUIRE(ch('3') == InputAction::FontDec);
+    REQUIRE(ch('4') == InputAction::FontInc);
     REQUIRE(ch('g') == InputAction::GrowSelection);
     REQUIRE(ch('G') == InputAction::ShrinkSelection);  // g/G consistent across frontends
     REQUIRE(ch('+') == InputAction::NudgePlus);

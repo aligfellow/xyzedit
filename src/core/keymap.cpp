@@ -24,8 +24,8 @@ InputAction map_key(const KeyEvent& ev) {
         case 'n': return InputAction::ToggleNumbers;
         case 'b': return InputAction::ToggleBonds;
         case 'l': return InputAction::ToggleLengths;
-        case ']': return InputAction::FontInc;
-        case '[': return InputAction::FontDec;
+        case '4': return InputAction::FontInc;
+        case '3': return InputAction::FontDec;
         case 'g': return InputAction::GrowSelection;
         case 'G': return InputAction::ShrinkSelection;
         case '+':

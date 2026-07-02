@@ -32,7 +32,7 @@ git clone <repo> && cd xyzedit
 - Element swap (`:swap`), atom addition (`:atom`), deletion (`:del`)
 - Undo/redo (Ctrl+Z/Y), dark/light themes (`-d`/`-l`)
 - Keyboard zoom (`1`/`2`) and mouse scroll zoom
-- Font scaling (`[`/`]`), atom numbers (`n`), bond lengths (`l`)
+- Font scaling (`3`/`4`), atom numbers (`n`), bond lengths (`l`)
 - Print XYZ to stdout (`z`)
 
 ## Build
@@ -99,7 +99,7 @@ Options:
 | `1` `2` | Zoom in/out |
 | scroll | Zoom |
 | `+` `-` | Nudge distance/angle/torsion |
-| `[` `]` | Font size |
+| `3` `4` | Font size |
 | `n` `b` `l` | Toggle numbers/bonds/lengths |
 | `z` | Print XYZ to stdout |
 | `g` `G` | Grow/shrink selection | 
