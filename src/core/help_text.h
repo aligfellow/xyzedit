@@ -45,6 +45,7 @@ inline constexpr HelpSection HELP_SECTIONS[] = {
         ":e f  open",
         ":q :q! :wq quit",
         ":n [N] :p [N] next/prev",
+        ":j N  jump to frame",
         "@:  repeat last cmd",
         ":o [all] [gfn2]",
         "  [c=N] [m=N]",
@@ -140,6 +141,7 @@ inline const char* CLI_HELP =
     "  :err              Show last optimization error\n"
     "  :w [file]  :e file  Save / Open\n"
     "  :n [N] / :p [N]   Next/prev frame or file (step N, default 1)\n"
+    "  :j N              Jump to frame N (1-based, within current file)\n"
     "  @:                Repeat last command\n"
     "  :q / :q! / :wq    Quit\n"
     "\n"

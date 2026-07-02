@@ -113,6 +113,12 @@ Command parse_command(const std::string& input) {
                 cmd.error = "Usage: :p [N] (N must be a positive integer)";
         }
 
+    } else if (verb == "j" || verb == "jump") {
+        cmd.type = CmdType::JUMP;
+        int n;
+        if (cmd.args.size() != 1 || !parse_int_strict(cmd.args[0], n) || n <= 0)
+            cmd.error = "Usage: :j N (jump to frame N, N >= 1)";
+
     // --- Geometry ---
     } else if (verb == "d" || verb == "dist") {
         cmd.type = CmdType::DIST;

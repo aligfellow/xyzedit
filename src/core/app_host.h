@@ -122,6 +122,7 @@ private:
     void cmd_select(const Command& cmd);
     void cmd_next(const Command& cmd);
     void cmd_prev(const Command& cmd);
+    void cmd_jump(const Command& cmd);
     void cmd_opt(const Command& cmd);
 
     // Resolve atom targets: from command args (skipping first skip_args), or fall back to selection
