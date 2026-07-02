@@ -4,7 +4,6 @@
 #include <FL/fl_draw.H>
 
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 
 #include "core/app_host.h"
@@ -18,22 +17,41 @@ FragPanel::FragPanel(int x, int y, int w, int h, const std::string& fragments_di
     box(FL_FLAT_BOX);
     color(theme::fl_rgb(theme::BG_PANEL));
 
-    frag_view_ = new MolViewport(x, y, w, h);
+    // Drag-resizable split: fragment viewer on top, fragment picker list below.
+    int split = y + (h * 3) / 5;
+    tile_ = new Fl_Tile(x, y, w, h);
+
+    frag_view_ = new MolViewport(x, y, w, split - y);
     frag_view_->view.show_numbers = true;
     frag_view_->highlight_expendable = true;
     frag_view_->show_empty_text = false;
     frag_view_->callback(frag_view_cb, this);
 
+    frag_list_ = new Fl_Hold_Browser(x, split, w, y + h - split);
+    frag_list_->box(FL_FLAT_BOX);
+    frag_list_->color(theme::fl_rgb(theme::BG_VIEWPORT));
+    frag_list_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    frag_list_->selection_color(theme::fl_rgb(theme::SELECTION_COLOR));
+    frag_list_->textsize(12);
+    frag_list_->callback(frag_list_cb, this);
+
+    tile_->end();
+    resizable(tile_);
     end();
+
+    populate_list();
+}
+
+void FragPanel::populate_list() {
+    frag_list_->clear();
+    auto names = list_fragments(fragments_dir_);
+    std::sort(names.begin(), names.end());
+    for (const auto& name : names) frag_list_->add(name.c_str());
 }
 
 void FragPanel::load_fragment_view() {
     if (!host_) return;
-    if (host_->fragment.empty()) {
-        frag_view_->set_molecule(nullptr);
-    } else {
-        frag_view_->set_molecule(&host_->fragment);
-    }
+    frag_view_->set_molecule(host_->fragment.empty() ? nullptr : &host_->fragment);
     refresh_view();
 }
 
@@ -51,56 +69,37 @@ void FragPanel::refresh_view() {
 }
 
 void FragPanel::draw() {
-    Fl_Group::draw();
+    Fl_Group::draw();  // draws the tile: viewer + list
     if (!host_) return;
 
-    // Persistent merge-mode banner across the top of the panel. Driven by the
-    // merge_pending state (not the transient status bar), so it stays visible while
-    // a merge is armed even after :s or other activity overwrites the status line.
+    const int vx = frag_view_->x(), vy = frag_view_->y();
+    const int vw = frag_view_->w(), vh = frag_view_->h();
+
     if (host_->merge_pending && !host_->fragment.empty()) {
-        // Plain text banner (no filled box), tinted with the hot-atom accent.
+        // Plain-text merge banner across the top of the viewer.
         fl_font(FL_COURIER_BOLD, 11);
-        fl_color(theme::fl_rgb(theme::HOT_ATOM_COLOR));
-        fl_draw("MERGE: click atom in main mol - Esc to exit", x() + 6, y() + 12);
+        fl_color(theme::fl_rgb(theme::SELECTION_COLOR));
+        fl_draw("MERGE: click atom in main mol - Esc to exit", vx + 6, vy + 12);
     }
 
     if (host_->fragment.empty()) {
-        if (host_->show_frag_list) {
-            auto names = list_fragments(fragments_dir_);
-            int fsz = std::clamp(w() / 18, 10, 16);
-            int flh = fsz + 4;
-            int max_rows = std::max((h() - 12) / flh, 1);
-            int ncols = std::max((static_cast<int>(names.size()) + max_rows - 1) / max_rows, 1);
-            int col_w = (w() - 16) / ncols;
-            fl_font(FL_COURIER, fsz);
-            fl_color(theme::fl_rgb(theme::TEXT_DIM));
-            for (int i = 0; i < static_cast<int>(names.size()); ++i) {
-                int col = i / max_rows, row = i % max_rows;
-                int fx = x() + 8 + col * col_w;
-                int fy = y() + fsz + 6 + row * flh;
-                if (fx >= x() + w()) break;
-                fl_draw(names[i].c_str(), fx, fy);
-            }
-        } else {
-            fl_font(FL_COURIER, std::clamp(w() / 14, 12, 18));
-            fl_color(theme::fl_rgb(theme::TEXT_DIM));
-            fl_draw(":smi :atom :f", x() + 8, y() + h() / 2);
-        }
+        fl_font(FL_COURIER, 12);
+        fl_color(theme::fl_rgb(theme::TEXT_DIM));
+        fl_draw("click a fragment below, or :smi / :atom", vx + 8, vy + vh / 2);
     } else if (host_->hot_atom && *host_->hot_atom < host_->fragment.size()) {
         char buf[64];
-        if (host_->expendable_h)
+        if (host_->expendable_h && *host_->expendable_h < host_->fragment.size())
             snprintf(buf, sizeof(buf), "%s%d hot  %s%d removed",
-                     host_->fragment.atoms[*host_->hot_atom].symbol.c_str(),
-                     *host_->hot_atom,
-                     host_->fragment.atoms[*host_->expendable_h].symbol.c_str(),
-                     *host_->expendable_h);
+                     host_->fragment.atoms[*host_->hot_atom].symbol.c_str(), *host_->hot_atom,
+                     host_->fragment.atoms[*host_->expendable_h].symbol.c_str(), *host_->expendable_h);
         else
             snprintf(buf, sizeof(buf), "%s%d hot",
                      host_->fragment.atoms[*host_->hot_atom].symbol.c_str(), *host_->hot_atom);
         fl_font(FL_COURIER, 11);
         fl_color(theme::fl_rgb(theme::TEXT_DIM));
-        fl_draw(buf, x() + 6, y() + h() - 6);
+        fl_draw(buf, vx + 6, vy + vh - 6);
     }
+    (void)vw;
 }
 
 void FragPanel::frag_view_cb(Fl_Widget*, void* data) {
@@ -114,9 +113,6 @@ void FragPanel::frag_view_cb(Fl_Widget*, void* data) {
     p->host_->merge_pending = true;
     p->host_->clear_selection();
 
-    // Informative status: what is hot, what gets removed, and the next step. The
-    // persistent merge banner drawn at the top of the panel keeps the "merge mode"
-    // state visible even once this status line is overwritten by other activity.
     auto& frag = p->host_->fragment;
     char buf[96];
     if (p->host_->hot_atom && p->host_->expendable_h)
@@ -129,6 +125,16 @@ void FragPanel::frag_view_cb(Fl_Widget*, void* data) {
     else
         snprintf(buf, sizeof(buf), "Click atom in main mol to merge");
     p->host_->set_status(buf);
+}
+
+void FragPanel::frag_list_cb(Fl_Widget* w, void* data) {
+    auto* p = static_cast<FragPanel*>(data);
+    auto* br = static_cast<Fl_Hold_Browser*>(w);
+    if (!p->host_) return;
+    int line = br->value();
+    if (line < 1) return;
+    const char* name = br->text(line);
+    if (name) p->host_->execute_command(std::string(":f ") + name);  // load like :f name
 }
 
 }  // namespace xyzedit

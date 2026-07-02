@@ -1,6 +1,8 @@
 #pragma once
 
 #include <FL/Fl_Group.H>
+#include <FL/Fl_Hold_Browser.H>
+#include <FL/Fl_Tile.H>
 
 #include <string>
 
@@ -10,7 +12,9 @@ namespace xyzedit {
 
 class AppHost;  // forward declare
 
-// Fragment viewport panel. Reads fragment/hot_atom/expendable_h from AppHost.
+// Fragment panel: a drag-resizable split with the fragment viewer on top and a
+// scrollable, clickable list of the predefined fragments below. Reads
+// fragment/hot_atom/expendable_h from AppHost.
 class FragPanel : public Fl_Group {
 public:
     FragPanel(int x, int y, int w, int h, const std::string& fragments_dir);
@@ -30,10 +34,14 @@ public:
 
 private:
     AppHost* host_ = nullptr;
-    MolViewport* frag_view_;
+    Fl_Tile* tile_ = nullptr;
+    MolViewport* frag_view_ = nullptr;
+    Fl_Hold_Browser* frag_list_ = nullptr;
     std::string fragments_dir_;
 
+    void populate_list();
     static void frag_view_cb(Fl_Widget*, void* data);
+    static void frag_list_cb(Fl_Widget*, void* data);
 };
 
 }  // namespace xyzedit
