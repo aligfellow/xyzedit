@@ -5,12 +5,18 @@
 #include <cstdint>
 #include <vector>
 
+#include "core/keymap.h"
 #include "core/math3d.h"
 #include "core/molecule.h"
 #include "core/render.h"
 #include "core/view_state.h"
 
 namespace xyzedit {
+
+class AppHost;  // forward declare — keyboard actions are dispatched through the host
+
+// Translate an FLTK key event into the toolkit-neutral KeyEvent used by map_key.
+KeyEvent fltk_key_event(int fl_key, const char* fl_text, bool ctrl);
 
 class MolViewport : public Fl_Widget {
 public:
@@ -19,6 +25,9 @@ public:
     void set_molecule(Molecule* mol);
     void reset_view();
     Molecule* mol_ptr() const { return mol_; }
+
+    // Host used to dispatch shared view/interaction actions from key events.
+    void set_host(AppHost* h) { host_ = h; }
 
     // Selection
     std::vector<int> selection;
@@ -39,6 +48,7 @@ protected:
 
 private:
     Molecule* mol_ = nullptr;
+    AppHost* host_ = nullptr;
 
     // Mouse interaction state
     int drag_x_ = 0, drag_y_ = 0;

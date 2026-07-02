@@ -30,6 +30,7 @@ public:
     void start_optimization(bool all, XtbMethod method, int charge, int mult,
                              const std::string& level) override;
     void on_frame_changed() override;
+    void on_selection_changed() override { update_selection_info(); }
 
 private:
     X11Window win_;
