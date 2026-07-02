@@ -825,6 +825,14 @@ void AppHost::cmd_invert(const Command& cmd) {
         na = cands[0].idx; nb_idx = cands[1].idx;
     }
     auto tree_a = mol.downstream(center, na), tree_b = mol.downstream(center, nb_idx);
+    // If the two substituent trees overlap, the groups are joined in a ring (a path
+    // links na and nb without passing the centre). Reflecting them would double-move
+    // the shared atoms and tear the ring, so refuse.
+    for (int idx : tree_b) {
+        if (std::find(tree_a.begin(), tree_a.end(), idx) != tree_a.end()) {
+            set_warning("Cannot invert: groups overlap (in a ring)"); return;
+        }
+    }
     Vec3 pc{mol.atoms[center].x, mol.atoms[center].y, mol.atoms[center].z};
     Vec3 pa{mol.atoms[na].x, mol.atoms[na].y, mol.atoms[na].z};
     Vec3 pb{mol.atoms[nb_idx].x, mol.atoms[nb_idx].y, mol.atoms[nb_idx].z};
