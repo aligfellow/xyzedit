@@ -13,11 +13,11 @@ constexpr int LBL = 15;   // label height above each slider
 constexpr int SLH = 20;   // slider height
 constexpr int ROWH = LBL + SLH + 8;
 
-// Predefined bond colours (label -> 0xRRGGBB; 0 = default grey).
+// Predefined bond colours (label -> 0xRRGGBB).
 struct BondPreset { const char* label; uint32_t rgb; };
 constexpr BondPreset kBondPresets[] = {
-    {"auto (grey)", 0}, {"white", 0xFFFFFF}, {"silver", 0xC0C0C0},
-    {"grey", 0x808080}, {"dark", 0x404040}, {"steel", 0x4A6A8A},
+    {"light grey", 0xC0C0C0}, {"grey", 0x808080}, {"dark grey", 0x606060},
+    {"white", 0xFFFFFF}, {"black", 0x303030}, {"steel", 0x4A6A8A},
 };
 }  // namespace
 

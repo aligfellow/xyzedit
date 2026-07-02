@@ -13,7 +13,7 @@ struct RenderSettings {
     double outline_width = 1.75;     // atom outline width, px
     double fog_strength = 1.0;       // depth fog, 0 = off .. ~2 = strong
     double gradient_strength = 0.2;  // 0 = flat atoms, >0 = spherical shading
-    uint32_t bond_color = 0;         // 0xRRGGBB bond colour, or 0 = default grey
+    uint32_t bond_color = 0x808080;  // 0xRRGGBB bond colour (grey by default)
     std::string theme = "dark";      // base16 chrome theme: dark | light
 };
 

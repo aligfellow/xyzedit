@@ -120,7 +120,8 @@ App::App(int argc, char** argv) {
                            [this](const std::string& t) { set_theme(t); },   // theme switch
                            [this] { menu_open(); },
                            [this] { execute_command(":w"); },
-                           [this] { menu_save_as(); });
+                           [this] { menu_save_as(); },
+                           [this] { execute_command(":q"); });
 
     cmdbar_ = new CommandBar(0, 700 - CMDBAR_H, 900, CMDBAR_H);
     cmdbar_->set_fragments_dir(resolve_data_dir("data/fragments"));
@@ -343,7 +344,6 @@ void App::build_menu() {
     menubar_->add("Preferences", 0,                menu_cb, this);
     menubar_->add("Help",        0,                menu_cb, this);
     menubar_->add("About",       0,                menu_cb, this);
-    menubar_->add("Quit",        FL_COMMAND + 'q', menu_cb, this);
 }
 
 void App::menu_cb(Fl_Widget* w, void* data) {
@@ -356,8 +356,7 @@ void App::menu_cb(Fl_Widget* w, void* data) {
     else if (label == "Fragment")     app->sidebar_->show_fragment();
     else if (label == "Preferences")  app->sidebar_->show_prefs();
     else if (label == "Help")         app->sidebar_->show_help();
-    else if (label == "About")        app->set_status("xyzedit - a vim-style molecular XYZ editor - by Alister S. Goodfellow");
-    else if (label == "Quit")         app->execute_command(":q");
+    else if (label == "About")        app->sidebar_->show_help();  // About lives in the Help panel
 }
 
 void App::menu_open() {

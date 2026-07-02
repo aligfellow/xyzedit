@@ -28,7 +28,8 @@ public:
             std::function<void(const std::string&)> on_set_theme,
             std::function<void()> on_open,
             std::function<void()> on_save,
-            std::function<void()> on_save_as);
+            std::function<void()> on_save_as,
+            std::function<void()> on_quit);
 
     void retheme();
     FragPanel* frag_panel() { return frag_panel_; }

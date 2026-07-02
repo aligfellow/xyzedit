@@ -13,10 +13,11 @@ constexpr int GAP = 6;
 FilePanel::FilePanel(int x, int y, int w, int h,
                      std::function<void()> on_open,
                      std::function<void()> on_save,
-                     std::function<void()> on_save_as)
+                     std::function<void()> on_save_as,
+                     std::function<void()> on_quit)
     : Fl_Group(x, y, w, h),
       on_open_(std::move(on_open)), on_save_(std::move(on_save)),
-      on_save_as_(std::move(on_save_as)) {
+      on_save_as_(std::move(on_save_as)), on_quit_(std::move(on_quit)) {
     box(FL_FLAT_BOX);
     color(theme::fl_rgb(theme::BG_PANEL));
 
@@ -32,6 +33,7 @@ FilePanel::FilePanel(int x, int y, int w, int h,
     open_    = mk("Open...", open_cb);
     save_    = mk("Save", save_cb);
     save_as_ = mk("Save As...", save_as_cb);
+    quit_    = mk("Quit", quit_cb);
 
     end();
     layout_children();
@@ -47,7 +49,8 @@ void FilePanel::layout_children() {
     int cy = y() + PAD;
     open_->resize(gx, cy, gw, ROW);    cy += ROW + GAP;
     save_->resize(gx, cy, gw, ROW);    cy += ROW + GAP;
-    save_as_->resize(gx, cy, gw, ROW);
+    save_as_->resize(gx, cy, gw, ROW); cy += ROW + GAP + 8;
+    quit_->resize(gx, cy, gw, ROW);
 }
 
 void FilePanel::open_cb(Fl_Widget*, void* data) {
@@ -62,10 +65,14 @@ void FilePanel::save_as_cb(Fl_Widget*, void* data) {
     auto* p = static_cast<FilePanel*>(data);
     if (p->on_save_as_) p->on_save_as_();
 }
+void FilePanel::quit_cb(Fl_Widget*, void* data) {
+    auto* p = static_cast<FilePanel*>(data);
+    if (p->on_quit_) p->on_quit_();
+}
 
 void FilePanel::retheme() {
     color(theme::fl_rgb(theme::BG_PANEL));
-    for (Fl_Button* b : {open_, save_, save_as_}) {
+    for (Fl_Button* b : {open_, save_, save_as_, quit_}) {
         b->color(theme::fl_rgb(theme::BG_TOOLBAR));
         b->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     }

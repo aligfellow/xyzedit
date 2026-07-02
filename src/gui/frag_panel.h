@@ -45,7 +45,8 @@ private:
     void populate_choice();
     void layout_children();
     void update_mode_buttons();
-    void sync_viewer();      // point the viewer at the fragment (merge) or a lone atom (swap)
+    void sync_viewer();      // point the viewer at the fragment (merge) or a lone atom (swap); refits
+    void mark_selection();   // update highlighted atoms without refitting the view
     static void smiles_cb(Fl_Widget*, void* data);
     static void choice_cb(Fl_Widget*, void* data);
     static void merge_cb(Fl_Widget*, void* data);

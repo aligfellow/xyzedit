@@ -135,7 +135,7 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
 
                 double avg_z = (ai.sz + aj.sz - 2 * min_z) / (2 * z_range);
                 unsigned char r, g, b;
-                uint32_t bond_rgb = settings().bond_color ? settings().bond_color : 0xC0C0C0;
+                uint32_t bond_rgb = settings().bond_color ? settings().bond_color : 0x808080;
                 fog_color(bond_rgb, avg_z, bg_color, r, g, b);
                 double bond_sz = (ai.sz + aj.sz) / 2.0;
                 scene.bonds.push_back({ai.sx + dx * fi, ai.sy + dy * fi,

@@ -68,7 +68,8 @@ Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& f
                  std::function<void(const std::string&)> on_set_theme,
                  std::function<void()> on_open,
                  std::function<void()> on_save,
-                 std::function<void()> on_save_as)
+                 std::function<void()> on_save_as,
+                 std::function<void()> on_quit)
     : Fl_Group(x, y, w, h), host_(host), on_edit_geometry_(std::move(on_edit_geometry)) {
     box(FL_FLAT_BOX);
     color(theme::fl_rgb(theme::BG_PANEL));
@@ -86,7 +87,8 @@ Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& f
 
     frag_panel_ = new FragPanel(x, py, w, ph, fragments_dir);
     frag_panel_->set_host(host_);
-    file_panel_ = new FilePanel(x, py, w, ph, std::move(on_open), std::move(on_save), std::move(on_save_as));
+    file_panel_ = new FilePanel(x, py, w, ph, std::move(on_open), std::move(on_save),
+                                std::move(on_save_as), std::move(on_quit));
     view_panel_ = new ViewPanel(x, py, w, ph, host_);
     prefs_ = new PreferencesPanel(x, py, w, ph, std::move(on_pref_change), std::move(on_set_theme));
     help_box_ = new HelpBox(x, py, w, ph);
