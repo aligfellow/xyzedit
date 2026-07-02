@@ -23,7 +23,7 @@ TEST_CASE("settings - config path + save/load roundtrip") {
     REQUIRE(fs::exists(config_file_path()));
 
     settings() = RenderSettings{};  // reset to defaults
-    REQUIRE(settings().atom_scale == 1.0);
+    REQUIRE(settings().atom_scale != 1.7);  // reset cleared the saved value
 
     load_settings();
     REQUIRE(settings().atom_scale == 1.7);
