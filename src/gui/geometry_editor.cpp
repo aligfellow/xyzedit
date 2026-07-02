@@ -3,6 +3,7 @@
 #include <string>
 
 #include "core/app_host.h"
+#include "gui/clean_slider.h"
 #include "gui/theme.h"
 
 namespace xyzedit {
@@ -20,11 +21,7 @@ GeometryEditor::GeometryEditor(int x, int y, int w, int h, AppHost* host)
     label_->labelsize(11);
     label_->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
 
-    slider_ = new Fl_Slider(0, 0, 10, 10);
-    slider_->type(FL_HOR_NICE_SLIDER);
-    slider_->box(FL_RFLAT_BOX);
-    slider_->color(theme::fl_rgb(theme::BG_VIEWPORT));
-    slider_->selection_color(theme::fl_rgb(theme::TEXT_DIM));
+    slider_ = new CleanSlider(0, 0, 10, 10);
     slider_->callback(slider_cb, this);
 
     input_ = new Fl_Value_Input(0, 0, 10, 10);
@@ -57,6 +54,7 @@ void GeometryEditor::set_target(const std::vector<int>& sel) {
     std::string lbl = pfx;
     for (int i : sel) lbl += " " + std::to_string(i);
     label_->copy_label(lbl.c_str());
+    static_cast<CleanSlider*>(slider_)->default_value = val;  // tick at the starting value
     slider_->value(val);
     input_->value(val);
     redraw();
@@ -98,7 +96,7 @@ void GeometryEditor::resize(int x, int y, int w, int h) {
 
 void GeometryEditor::layout_children() {
     int gx = x() + 4, gy = y() + 3, gw = w() - 8, gh = h() - 6;
-    int lw = 64, iw = 56, gap = 4;
+    int lw = 56, iw = 44, gap = 4;
     label_->resize(gx, gy, lw, gh);
     input_->resize(gx + gw - iw, gy, iw, gh);
     slider_->resize(gx + lw + gap, gy, gw - lw - iw - 2 * gap, gh);

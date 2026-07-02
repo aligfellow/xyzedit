@@ -63,6 +63,7 @@ private:
     Fl_Group* tools_ = nullptr;
     std::vector<Fl_Button*> buttons_;
     GeometryEditor* geo_ = nullptr;
+    bool geo_active_ = false;   // shown only while a 2-4 atom selection exists
 
     void show_panel(Fl_Widget* panel, const char* title);
     int tools_height(int w) const;

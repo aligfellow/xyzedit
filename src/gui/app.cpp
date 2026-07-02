@@ -437,7 +437,7 @@ void App::viewport_cb(Fl_Widget*, void* data) {
             app->set_status(result.message);
             break;
         case ClickAction::SELECTION_CHANGED:
-            app->update_selection_info();
+            app->on_selection_changed();  // also refreshes the geometry editor
             break;
         case ClickAction::NONE:
             break;

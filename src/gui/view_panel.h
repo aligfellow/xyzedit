@@ -3,6 +3,8 @@
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Group.H>
+#include <FL/Fl_Slider.H>
+#include <FL/Fl_Value_Input.H>
 
 namespace xyzedit {
 
@@ -23,12 +25,15 @@ private:
     Fl_Check_Button* bonds_ = nullptr;
     Fl_Check_Button* lengths_ = nullptr;
     Fl_Button* rebuild_ = nullptr;
+    Fl_Slider* font_ = nullptr;
+    Fl_Value_Input* font_in_ = nullptr;
 
     void layout_children();
     static void numbers_cb(Fl_Widget*, void* data);
     static void bonds_cb(Fl_Widget*, void* data);
     static void lengths_cb(Fl_Widget*, void* data);
     static void rebuild_cb(Fl_Widget*, void* data);
+    static void font_cb(Fl_Widget*, void* data);
 };
 
 }  // namespace xyzedit

@@ -77,15 +77,27 @@ public:
     AboutBox(int x, int y, int w, int h) : Fl_Widget(x, y, w, h) {}
     void draw() override {
         fl_rectf(x(), y(), w(), h(), theme::fl_rgb(theme::BG_PANEL));
-        int cy = y() + h() / 2 - 34;
+        const char* desc = "A lightweight, vim-style molecular editor for XYZ files.";
+        const char* auth = "by Alister S. Goodfellow";
+        int cx = x() + 10, W = w() - 20;
+
+        fl_font(FL_HELVETICA, 12);
+        int dw = W, dh = 0;   fl_measure(desc, dw, dh);   // wrapped size at width W
+        int aw = W, ah = 0;   fl_measure(auth, aw, ah);
+        const int title_h = 24, gap = 10;
+        int total = title_h + gap + dh + 6 + ah;
+        int cy = y() + std::max((h() - total) / 2, 6);
+
         fl_font(FL_HELVETICA_BOLD, 18);
         fl_color(theme::fl_rgb(theme::TEXT_PRIMARY));
-        fl_draw("xyzedit", x(), cy, w(), 24, FL_ALIGN_CENTER);
+        fl_draw("xyzedit", x(), cy, w(), title_h, FL_ALIGN_CENTER);
+        cy += title_h + gap;
+
         fl_font(FL_HELVETICA, 12);
         fl_color(theme::fl_rgb(theme::TEXT_DIM));
-        fl_draw("A lightweight, vim-style molecular editor for XYZ files.",
-                x() + 10, cy + 28, w() - 20, 48, FL_ALIGN_CENTER | FL_ALIGN_WRAP);
-        fl_draw("by Alister S. Goodfellow", x(), cy + 82, w(), 20, FL_ALIGN_CENTER);
+        fl_draw(desc, cx, cy, W, dh, FL_ALIGN_TOP | FL_ALIGN_CENTER | FL_ALIGN_WRAP);
+        cy += dh + 6;
+        fl_draw(auth, cx, cy, W, ah, FL_ALIGN_TOP | FL_ALIGN_CENTER | FL_ALIGN_WRAP);
     }
 };
 
@@ -158,6 +170,7 @@ Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& f
     tools_->end();
 
     geo_ = new GeometryEditor(x, y + h - 28, w, 28, host_);
+    geo_->hide();
     end();
 
     show_panel(frag_panel_, "Fragment");
@@ -201,11 +214,12 @@ int Sidebar::tools_height(int gw) const {
 
 void Sidebar::layout_children() {
     // Buttons grow into more rows on a narrow column so none are clipped; the
-    // panel shrinks instead. The geometry editor always keeps its strip.
+    // panel shrinks instead. The geometry editor only takes a strip when active.
     int gx = x(), gy = y(), gw = w(), gh = h();
     int th = tools_height(gw);
+    int geo_h = geo_active_ ? GEO_H : 0;
     int py = gy + HEADER_H;
-    int ph = std::max(gh - HEADER_H - th - GEO_H, 20);
+    int ph = std::max(gh - HEADER_H - th - geo_h, 20);
     header_->resize(gx, gy, gw, HEADER_H);
     for (Fl_Widget* p : panels_) p->resize(gx, py, gw, ph);
     tools_->resize(gx, py + ph, gw, th);
@@ -214,7 +228,11 @@ void Sidebar::layout_children() {
 }
 
 void Sidebar::refresh_geometry_editor(const std::vector<int>& sel) {
-    geo_->set_target(sel);  // handles the invalid (not 2-4) case itself
+    bool valid = sel.size() >= 2 && sel.size() <= 4;
+    if (valid) { geo_->set_target(sel); geo_->show(); }
+    else geo_->hide();
+    if (valid != geo_active_) { geo_active_ = valid; layout_children(); }
+    redraw();
 }
 
 void Sidebar::layout_tools() {

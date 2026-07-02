@@ -3,8 +3,11 @@
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
 
+#include <algorithm>
+
 #include "core/app_host.h"
 #include "core/settings.h"
+#include "gui/clean_slider.h"
 #include "gui/theme.h"
 
 namespace xyzedit {
@@ -12,9 +15,10 @@ namespace xyzedit {
 namespace {
 constexpr int PAD = 8;
 constexpr int LBL = 15;
-constexpr int ROWH = 22;
+constexpr int ROWH = 20;
 constexpr int GAP = 8;
-constexpr int IN_W = 52;   // value box width
+constexpr int IN_W = 46;    // value box width
+constexpr int MAX_W = 240;  // cap the control width; extra space becomes margin
 
 struct BondPreset { const char* label; uint32_t rgb; };
 constexpr BondPreset kBondPresets[] = {
@@ -23,13 +27,11 @@ constexpr BondPreset kBondPresets[] = {
 };
 }  // namespace
 
-void PreferencesPanel::add_row(const char* label, double lo, double hi, double* target) {
-    auto* s = new Fl_Slider(0, 0, 10, ROWH, label);
-    s->type(FL_HOR_NICE_SLIDER);
+void PreferencesPanel::add_row(const char* label, double lo, double hi, double* target, double def) {
+    auto* s = new CleanSlider(0, 0, 10, ROWH);
+    s->copy_label(label);
+    s->default_value = def;
     s->align(FL_ALIGN_TOP_LEFT);
-    s->box(FL_RFLAT_BOX);
-    s->color(theme::fl_rgb(theme::BG_VIEWPORT));
-    s->selection_color(theme::fl_rgb(theme::TEXT_DIM));
     s->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
     s->labelsize(11);
     s->bounds(lo, hi);
@@ -57,12 +59,12 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
     color(theme::fl_rgb(theme::BG_PANEL));
 
     RenderSettings& s = settings();
-    add_row("Atom size",     0.3, 3.0, &s.atom_scale);
-    add_row("Bond width",    1.0, 6.0, &s.bond_width);
-    add_row("Outline width", 0.0, 4.0, &s.outline_width);
-    add_row("Fog",           0.0, 2.0, &s.fog_strength);
-    add_row("Gradient",      0.0, 1.5, &s.gradient_strength);
-    add_row("Font size",     0.4, 4.0, &host_->get_view().font_scale);
+    RenderSettings d;  // defaults, for the tick marks
+    add_row("Atom size",     0.3, 3.0, &s.atom_scale,        d.atom_scale);
+    add_row("Bond width",    1.0, 6.0, &s.bond_width,        d.bond_width);
+    add_row("Outline width", 0.0, 4.0, &s.outline_width,     d.outline_width);
+    add_row("Fog",           0.0, 2.0, &s.fog_strength,      d.fog_strength);
+    add_row("Gradient",      0.0, 1.5, &s.gradient_strength, d.gradient_strength);
 
     auto mk_choice = [&](const char* label) {
         auto* c = new Fl_Choice(0, 0, 10, ROWH, label);
@@ -106,16 +108,25 @@ void PreferencesPanel::resize(int x, int y, int w, int h) {
 }
 
 void PreferencesPanel::layout_children() {
-    int gx = x() + PAD, gw = w() - 2 * PAD;
+    // Cap the control width and centre it; compress the vertical step when the
+    // panel is short so everything stays visible.
+    int cw = std::min(w() - 2 * PAD, MAX_W);
+    int gx = x() + (w() - cw) / 2;
+    int items = static_cast<int>(rows_.size()) + 2;  // sliders + theme + bond colour
+    int save_h = 22;
+    int avail = h() - 2 * PAD - save_h - 4;
+    int step = std::clamp(avail / std::max(items, 1), LBL + 14, LBL + ROWH + GAP);
+
     int cy = y() + PAD;
     for (const Row& r : rows_) {
-        r.slider->resize(gx, cy + LBL, gw - IN_W - 4, ROWH);
-        r.input->resize(gx + gw - IN_W, cy + LBL, IN_W, ROWH);
-        cy += LBL + ROWH + GAP;
+        int ch = step - LBL - 3;
+        r.slider->resize(gx, cy + LBL, cw - IN_W - 4, ch);
+        r.input->resize(gx + cw - IN_W, cy + LBL, IN_W, ch);
+        cy += step;
     }
-    theme_->resize(gx, cy + LBL, gw, ROWH);       cy += LBL + ROWH + GAP;
-    bond_color_->resize(gx, cy + LBL, gw, ROWH);  cy += LBL + ROWH + GAP + 4;
-    child(children() - 1)->resize(gx, cy, gw, 24);  // Save button (last child)
+    theme_->resize(gx, cy + LBL, cw, step - LBL - 3);      cy += step;
+    bond_color_->resize(gx, cy + LBL, cw, step - LBL - 3); cy += step + 2;
+    child(children() - 1)->resize(gx, cy, cw, save_h);     // Save button (last child)
 }
 
 void PreferencesPanel::apply_all() {

@@ -40,7 +40,7 @@ private:
     Fl_Choice* theme_ = nullptr;
     Fl_Choice* bond_color_ = nullptr;
 
-    void add_row(const char* label, double lo, double hi, double* target);
+    void add_row(const char* label, double lo, double hi, double* target, double def);
     void apply_all();
     void layout_children();
     static void slider_cb(Fl_Widget*, void* data);

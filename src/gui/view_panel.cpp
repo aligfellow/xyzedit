@@ -2,6 +2,7 @@
 
 #include "core/app_host.h"
 #include "core/keymap.h"
+#include "gui/clean_slider.h"
 #include "gui/theme.h"
 
 namespace xyzedit {
@@ -37,6 +38,26 @@ ViewPanel::ViewPanel(int x, int y, int w, int h, AppHost* host)
     rebuild_->labelsize(11);
     rebuild_->callback(rebuild_cb, this);
 
+    auto* fs = new CleanSlider(0, 0, 10, ROW);
+    fs->copy_label("Font size");
+    fs->default_value = 1.0;
+    fs->align(FL_ALIGN_TOP_LEFT);
+    fs->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
+    fs->labelsize(11);
+    fs->bounds(0.4, 4.0);
+    fs->value(host_->get_view().font_scale);
+    fs->callback(font_cb, this);
+    font_ = fs;
+
+    font_in_ = new Fl_Value_Input(0, 0, 10, ROW);
+    font_in_->box(FL_RFLAT_BOX);
+    font_in_->color(theme::fl_rgb(theme::BG_VIEWPORT));
+    font_in_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    font_in_->textsize(11);
+    font_in_->bounds(0.4, 4.0);
+    font_in_->value(host_->get_view().font_scale);
+    font_in_->callback(font_cb, this);
+
     end();
     layout_children();
     sync();
@@ -53,7 +74,9 @@ void ViewPanel::layout_children() {
     numbers_->resize(gx, cy, gw, ROW); cy += ROW + GAP;
     bonds_->resize(gx, cy, gw, ROW);   cy += ROW + GAP;
     lengths_->resize(gx, cy, gw, ROW); cy += ROW + GAP + 6;
-    rebuild_->resize(gx, cy, gw, ROW);
+    rebuild_->resize(gx, cy, gw, ROW); cy += ROW + GAP + 12;
+    font_->resize(gx, cy + 15, gw - 50, ROW);
+    font_in_->resize(gx + gw - 46, cy + 15, 46, ROW);
 }
 
 void ViewPanel::sync() {
@@ -62,6 +85,17 @@ void ViewPanel::sync() {
     numbers_->value(v.show_numbers ? 1 : 0);
     bonds_->value(v.show_bonds ? 1 : 0);
     lengths_->value(v.show_lengths ? 1 : 0);
+    font_->value(v.font_scale);
+    font_in_->value(v.font_scale);
+}
+
+void ViewPanel::font_cb(Fl_Widget* w, void* data) {
+    auto* p = static_cast<ViewPanel*>(data);
+    double val = (w == p->font_) ? p->font_->value() : p->font_in_->value();
+    p->host_->get_view().font_scale = val;
+    p->font_->value(val);
+    p->font_in_->value(val);
+    p->host_->redraw();
 }
 
 void ViewPanel::numbers_cb(Fl_Widget*, void* data) {
@@ -91,6 +125,9 @@ void ViewPanel::retheme() {
     }
     rebuild_->color(theme::fl_rgb(theme::BG_TOOLBAR));
     rebuild_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    font_->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
+    font_in_->color(theme::fl_rgb(theme::BG_VIEWPORT));
+    font_in_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     redraw();
 }
 
