@@ -281,8 +281,12 @@ if(UNIX AND NOT APPLE AND FLTK_OK)
     install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/bundle_linux_libs.cmake")
 elseif(APPLE AND FLTK_OK)
     # macOS: dylibbundler copies the non-system dylib closure into lib/ and
-    # rewrites the load commands to @loader_path/../lib (ignores /usr/lib +
-    # /System frameworks by default). Requires `brew install dylibbundler`.
+    # rewrites load commands to @loader_path/../lib (ignores /usr/lib + /System
+    # frameworks by default). Requires `brew install dylibbundler`.
+    #   -s <dir>  : the RDKit dylibs' install names are @rpath/…; point
+    #               dylibbundler at the env lib dir or it can't resolve them and
+    #               drops into an interactive prompt that hangs in CI.
+    #   INPUT_FILE/TIMEOUT : hard backstops so it can never block a runner.
     install(CODE "
         message(STATUS \"Bundling macOS dylibs (dylibbundler)\")
         execute_process(
@@ -290,9 +294,12 @@ elseif(APPLE AND FLTK_OK)
                     -x \"\${CMAKE_INSTALL_PREFIX}/bin/xyzedit\"
                     -d \"\${CMAKE_INSTALL_PREFIX}/lib\"
                     -p \"@loader_path/../lib\"
+                    -s \"${RDKIT_ROOT}/lib\"
+            INPUT_FILE /dev/null
+            TIMEOUT 600
             RESULT_VARIABLE _db_rc)
         if(NOT _db_rc EQUAL 0)
-            message(FATAL_ERROR \"dylibbundler failed (rc=\${_db_rc})\")
+            message(FATAL_ERROR \"dylibbundler failed or timed out (rc=\${_db_rc})\")
         endif()
     ")
 endif()
