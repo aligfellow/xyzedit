@@ -12,6 +12,7 @@ namespace xyzedit {
 enum class XtbMethod {
     GFNFF,   // GFN-FF force field (fast, default)
     GFN2,    // GFN2-xTB (slower, more accurate)
+    GXTB,    // g-xTB (needs the grimme-lab/g-xtb build of xtb; --gxtb flag)
 };
 
 struct OptimizeOptions {
