@@ -57,7 +57,7 @@ curl -fsSL https://pixi.sh/install.sh | sh
 # 2. Build, test, package
 pixi run build       # configure + build (Ninja) into build/
 pixi run test        # ctest
-pixi run package     # cpack -> build/xyzedit-<version>-linux-x86_64.tar.gz
+pixi run package     # cpack -> build/xyzedit-<version>-linux-x86_64.tar.xz
 ```
 
 `pixi run build` fetches RDKit (C++ libs + headers) and Boost from conda-forge into a

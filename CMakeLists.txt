@@ -229,6 +229,6 @@ endif()
 set(CPACK_PACKAGE_NAME "xyzedit")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 set(CPACK_PACKAGE_FILE_NAME "xyzedit-${PROJECT_VERSION}-linux-x86_64")
-set(CPACK_GENERATOR "TGZ")
+set(CPACK_GENERATOR "TXZ")   # .tar.xz — ~30% smaller than gzip for this payload
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Terminal/GUI XYZ molecular structure editor")
 include(CPack)
