@@ -1,5 +1,10 @@
 # xyzedit
 
+[![CI](https://img.shields.io/github/actions/workflow/status/aligfellow/xyzedit/ci.yml?branch=main&logo=github&label=CI)](https://github.com/aligfellow/xyzedit/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/aligfellow/xyzedit)](https://github.com/aligfellow/xyzedit/blob/main/LICENSE)
+[![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
+[![Built with pixi](https://img.shields.io/badge/built%20with-pixi-e5b31b?logo=condaforge&logoColor=white)](https://pixi.sh)
+
 A lightweight, vim-style molecular editor for XYZ files. Fast, native, keyboard-driven. Works over SSH with X11 forwarding.
 
 Two binaries:
@@ -10,10 +15,10 @@ Two binaries:
 
 ```bash
 git clone <repo> && cd xyzedit
-pixi run build            # builds build/xyzedit (+ build/xyzedit-x11 on Linux)
+pixi run build            # builds build/bin/xyzedit (+ xyzedit-x11 on Linux)
 
-./build/xyzedit molecule.xyz        # GUI
-./build/xyzedit-x11 molecule.xyz    # lightweight X11 (Linux)
+./build/bin/xyzedit molecule.xyz        # GUI
+./build/bin/xyzedit-x11 molecule.xyz    # lightweight X11 (Linux)
 ```
 
 See [Build](#build) for prerequisites (pixi) and the portable tarball.
@@ -78,8 +83,8 @@ prebuilt FLTK instead, pass `-DFLTK_LIB=/path/to/libfltk.so` (optionally with
 ### Build outputs
 
 ```
-build/xyzedit       — FLTK GUI version (primary frontend, all platforms)
-build/xyzedit-x11   — pure X11, keyboard-driven (Linux only)
+build/bin/xyzedit       — FLTK GUI version (primary frontend, all platforms)
+build/bin/xyzedit-x11   — pure X11, keyboard-driven (Linux only)
 ```
 
 ### xTB for geometry optimization

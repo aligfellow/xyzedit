@@ -4,6 +4,9 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# Classic layout: executables in build/bin/ (matches the installed bin/ layout).
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+
 add_compile_options(-Wall -Wextra)
 
 # --- RDKit (optional) ---
@@ -30,8 +33,14 @@ if(WITH_RDKIT)
         set(HAS_RDKIT ON)
         include_directories("${RDKIT_ROOT}/include/rdkit")
         include_directories("${BOOST_INCLUDE_DIR}")
-        link_directories("${RDKIT_ROOT}/lib")
-        set(RDKIT_LIBS
+        # Link RDKit by absolute path (NOT link_directories + -lFoo): a global
+        # -L${RDKIT_ROOT}/lib would put the conda/pixi lib dir on the linker's
+        # search path and pull its newer glib/gio to satisfy the *system* Pango
+        # stack's indirect deps — breaking the link on older distros. Full paths
+        # confine pixi to exactly these libs; RDKit's own boost deps resolve via
+        # the RDKit libs' embedded $ORIGIN RUNPATH.
+        set(RDKIT_LIBS "")
+        foreach(_rk
             RDKitSmilesParse RDKitGraphMol RDKitFileParsers
             RDKitDistGeomHelpers RDKitDistGeometry
             RDKitForceField RDKitForceFieldHelpers
@@ -39,6 +48,8 @@ if(WITH_RDKIT)
             RDKitEigenSolvers RDKitMolTransforms
             RDKitSubstructMatch RDKitAlignment
             RDKitDetermineBonds)
+            list(APPEND RDKIT_LIBS "${RDKIT_ROOT}/lib/lib${_rk}.so")
+        endforeach()
         message(STATUS "RDKit: FOUND (${RDKIT_ROOT})")
     else()
         message(STATUS "RDKit: NOT FOUND (SMILES disabled, XYZ fragments still work)")

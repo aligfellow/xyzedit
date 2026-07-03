@@ -13,7 +13,7 @@
 # system. Conda RDKit/Boost libs carry RPATH=$ORIGIN/. so, once co-located in
 # lib/, they resolve each other with no patching; the executables get $ORIGIN/../lib.
 
-set(_gui_built "@CMAKE_BINARY_DIR@/xyzedit")
+set(_gui_built "@CMAKE_RUNTIME_OUTPUT_DIRECTORY@/xyzedit")
 if(NOT EXISTS "${_gui_built}")
     message(WARNING "bundle_linux_libs: ${_gui_built} not found; skipping lib bundling")
     return()
