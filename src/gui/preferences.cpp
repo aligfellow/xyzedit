@@ -81,7 +81,7 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
     RenderSettings d;  // defaults, for the tick marks
     add_row("Atom size",     0.3, 3.0, &s.atom_scale,        d.atom_scale);
     add_row("Bond width",    1.0, 6.0, &s.bond_width,        d.bond_width);
-    add_row("Outline width", 0.0, 4.0, &s.outline_width,     d.outline_width);
+    add_row("Outline width", 0.0, 5.0, &s.outline_width,     d.outline_width);
     add_row("Fog",           0.0, 2.0, &s.fog_strength,      d.fog_strength);
     add_row("Gradient",      0.0, 0.5, &s.gradient_strength, d.gradient_strength);
 

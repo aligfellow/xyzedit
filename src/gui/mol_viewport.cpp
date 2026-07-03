@@ -103,9 +103,11 @@ void MolViewport::draw() {
                                      view.show_lengths, view.font_scale, theme::BG_VIEWPORT);
 
     // Only issue fl_line_style() when it actually changes — each call is an X11 GC
-    // change (a round-trip over SSH), and outlines/bonds otherwise re-set the same
-    // width every atom. ow is constant for the frame; bond width comes from the scene.
-    const int ow = std::max(1, static_cast<int>(settings().outline_width + 0.5));
+    // change (a round-trip over SSH), and bonds otherwise re-set the same width.
+    // Outline ring thickness in px, scaled with zoom and atom size so it stays
+    // proportional to the atoms; 0 width draws no ring (disc == atom).
+    const double outline_px = settings().outline_width
+                            * (view.zoom / constants::kDefaultZoom) * settings().atom_scale;
     int cur_ls_style = 0, cur_ls_width = 0;  // matches FLTK's default (fl_line_style(0))
     auto set_ls = [&](int style, int width) {
         if (style == cur_ls_style && width == cur_ls_width) return;
@@ -124,12 +126,12 @@ void MolViewport::draw() {
             const auto& ra = scene.atoms[cmd.index];
             const double cx = ra.sx, cy = ra.sy, R = ra.radius;
 
-            // Outline: a black disc one `ow` larger, drawn first; the atom fill
+            // Outline: a black disc `outline_px` larger, drawn first; the atom fill
             // covers all but a thin ring. A cheap filled disc (XFillArc) instead of
             // a wide arc stroke, which X11 renders as a slow filled polygon.
             set_ls(0, 0);  // thin rims for the fl_pie fills below
-            if (ow > 0) {
-                const double OR = R + ow;
+            if (outline_px >= 0.5) {
+                const double OR = R + outline_px;
                 fl_color(fl_rgb_color(0, 0, 0));
                 fl_pie(static_cast<int>(cx - OR), static_cast<int>(cy - OR),
                        static_cast<int>(OR * 2), static_cast<int>(OR * 2), 0, 360);
