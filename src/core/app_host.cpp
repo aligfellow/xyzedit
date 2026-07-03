@@ -304,6 +304,21 @@ void AppHost::handle_opt_tick() {
     }
 }
 
+bool AppHost::set_geometry(const std::vector<int>& sel, double value) {
+    if (!edits_allowed()) return false;
+    if (!nudge_active_) { push_undo(); nudge_active_ = true; }  // one undo per drag, like nudge
+    EditResult r;
+    if (sel.size() == 2)      r = mol.set_distance(sel[0], sel[1], value);
+    else if (sel.size() == 3) r = mol.set_angle(sel[0], sel[1], sel[2], value);
+    else if (sel.size() == 4) r = mol.set_torsion(sel[0], sel[1], sel[2], sel[3], value);
+    else return false;
+    if (!r.ok) { set_warning(r.msg); return false; }
+    update_title();
+    set_status(format_geometry(sel));
+    redraw();
+    return true;
+}
+
 bool AppHost::nudge_geometry(const std::vector<int>& sel, double sign) {
     if (!edits_allowed()) return false;
     if (!nudge_active_) { push_undo(); nudge_active_ = true; }
