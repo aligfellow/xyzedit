@@ -33,6 +33,7 @@ OptimisePanel::OptimisePanel(int x, int y, int w, int h, AppHost* host)
     method_ = mk_choice("Method");
     method_->add("gfnff");
     method_->add("gfn2");
+    method_->add("gxtb");
     method_->value(0);
 
     level_ = mk_choice("Level");

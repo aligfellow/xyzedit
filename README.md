@@ -27,7 +27,7 @@ git clone <repo> && cd xyzedit
 - Bond detection using xyzgraph-style VDW thresholds with geometric cleanup
 - Fragment library: merge pre-built XYZ or SMILES-generated fragments
 - Geometric hydrogen placement for any coordination number (tetrahedral through octahedral+)
-- Rough optimization via xTB (`:o` for GFN-FF, `:o gfn2` for GFN2-xTB, with charge/mult support)
+- Rough optimization via xTB (`:o` for GFN-FF, `:o gfn2` for GFN2-xTB, `:o gxtb` for g-xTB, with charge/mult support)
 - Stereocenter inversion (`:inv`)
 - Element swap (`:swap`), atom addition (`:atom`), deletion (`:del`)
 - Undo/redo (Ctrl+Z/Y), dark/light themes (`-d`/`-l`)
@@ -133,7 +133,7 @@ Options:
 | `:h [i]` | Set hot atom / cycle expendable H |
 | `:hh [i]` | Set hot atom / cycle expendable heavy (non-H) terminal atom |
 | `:m i` | Merge fragment at atom |
-| `:o [all] [gfn2] [c=N] [m=N] [l=loose]` | Geometry optimization (see below) |
+| `:o [all] [gfnff\|gfn2\|gxtb] [c=N] [m=N] [l=loose]` | Geometry optimization (see below) |
 | `:err` | Show last full error message (GUI) |
 | `:w [file]` | Save |
 | `:e file` | Open |
@@ -154,14 +154,22 @@ Pre-built fragments in `data/fragments/`: CH3, OH, NH2, phenyl, benzene, cyclohe
 
 ## Geometry optimization (`:o`)
 
-Runs [xTB](https://github.com/grimme-lab/xtb) geometry optimization using the FIRE engine. Requires xTB >= 6.6 (included in the conda build env).
+Runs [xTB](https://github.com/grimme-lab/xtb) geometry optimization using the FIRE engine. xyzedit finds the `xtb` executable on your `PATH` at runtime.
 
-**Syntax:** `:o [all] [gfn2|gfnff] [c=N] [m=N] [l=LEVEL]`
+**Installing xTB:** grab a prebuilt, statically-linked binary for your platform from the
+[grimme-lab/g-xtb releases](https://github.com/grimme-lab/g-xtb/tree/main/binaries)
+(Linux/macOS/Windows), extract it, and put its `bin` directory on your `PATH`. That build
+doubles as both classic xTB (GFN-FF / GFN2) **and** g-xTB (`--gxtb`), so it unlocks every
+method below. Any xTB >= 6.6 works for GFN-FF/GFN2; the `gxtb` method specifically needs a
+g-xtb build.
+
+**Syntax:** `:o [all] [gfnff|gfn2|gxtb] [c=N] [m=N] [l=LEVEL]`
 
 | Argument | Description | Default |
 |----------|-------------|---------|
 | `all` | Optimize all atoms (full optimization) | partial (selection only) |
 | `gfn2` | Use GFN2-xTB method (slower, more accurate) | `gfnff` |
+| `gxtb` | Use g-xTB method (needs a [g-xtb](https://github.com/grimme-lab/g-xtb) build of xtb) | `gfnff` |
 | `c=N` | Charge | 0 |
 | `m=N` | Spin multiplicity | 1 |
 | `l=LEVEL` | Convergence level | `loose` |
@@ -179,6 +187,7 @@ Runs [xTB](https://github.com/grimme-lab/xtb) geometry optimization using the FI
 :o all               GFN-FF, loose, full molecule
 :o gfn2              GFN2-xTB, loose, partial
 :o gfn2 l=tight      GFN2-xTB, tight convergence
+:o gxtb              g-xTB, loose, partial
 :o all c=1 m=2       GFN-FF, charge +1, doublet, full
 ```
 

@@ -289,6 +289,7 @@ static std::string compact_index_list_1based(const std::vector<int>& zero_based)
 const char* xtb_method_name(XtbMethod method) {
     switch (method) {
         case XtbMethod::GFN2: return "GFN2-xTB";
+        case XtbMethod::GXTB: return "g-xTB";
         case XtbMethod::GFNFF:
         default: return "GFN-FF";
     }
@@ -441,6 +442,7 @@ OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& o
     // Method flag
     switch (options.method) {
         case XtbMethod::GFN2:  cmd += " --gfn 2"; break;
+        case XtbMethod::GXTB:  cmd += " --gxtb"; break;
         case XtbMethod::GFNFF:
         default:               cmd += " --gfnff"; break;
     }

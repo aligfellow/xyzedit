@@ -408,6 +408,7 @@ static OptArgs parse_opt_args(const std::vector<std::string>& args) {
                        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         if (tok == "all") r.all = true;
         else if (tok == "gfn2" || tok == "gfn2-xtb") r.method = XtbMethod::GFN2;
+        else if (tok == "gxtb" || tok == "g-xtb") r.method = XtbMethod::GXTB;
         else if (tok == "gfnff") r.method = XtbMethod::GFNFF;
         else if (tok.substr(0, 2) == "c=" || tok.substr(0, 5) == "chrg=") {
             try { r.charge = std::stoi(tok.substr(tok.find('=') + 1)); }
@@ -1079,7 +1080,7 @@ void AppHost::cmd_jump(const Command& cmd) {
 
 void AppHost::cmd_opt(const Command& cmd) {
     auto o = parse_opt_args(cmd.args);
-    if (o.error) { set_warning("Usage: :o [all] [gfn2] [c=N] [m=N] [l=loose]"); return; }
+    if (o.error) { set_warning("Usage: :o [all] [gfnff|gfn2|gxtb] [c=N] [m=N] [l=loose]"); return; }
     start_optimization(o.all, o.method, o.charge, o.mult, o.level);
 }
 
