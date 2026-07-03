@@ -92,12 +92,13 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
     bond_color_->value(bsel);
     bond_color_->callback(bond_color_cb, this);
 
-    // Cel-shade detail (with the Gradient slider at 0 for fully flat). Fewer bands
-    // is cheaper to draw over SSH.
+    // Cel-shade detail (fewer bands = cheaper over SSH). The Gradient slider sets
+    // the shading intensity. Options are ordered to match atom_shading (0/1/2).
     shading_ = mk_choice("Shading");
-    shading_->add("full");
+    shading_->add("flat");
     shading_->add("simple");
-    shading_->value(s.simple_shading ? 1 : 0);
+    shading_->add("full");
+    shading_->value(std::clamp(s.atom_shading, 0, 2));
     shading_->callback(shading_cb, this);
 
     auto* save = new Fl_Button(0, 0, 10, 24, "Save to config");
@@ -174,7 +175,7 @@ void PreferencesPanel::bond_color_cb(Fl_Widget* w, void* data) {
 
 void PreferencesPanel::shading_cb(Fl_Widget* w, void* data) {
     auto* d = static_cast<PreferencesPanel*>(data);
-    settings().simple_shading = (static_cast<Fl_Choice*>(w)->value() == 1);
+    settings().atom_shading = static_cast<Fl_Choice*>(w)->value();  // 0 flat / 1 simple / 2 full
     if (d->on_change_) d->on_change_();
 }
 

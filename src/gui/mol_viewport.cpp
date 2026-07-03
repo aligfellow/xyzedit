@@ -102,23 +102,27 @@ void MolViewport::draw() {
                                      highlight_expendable, view.show_numbers, view.show_bonds,
                                      view.show_lengths, view.font_scale, theme::BG_VIEWPORT);
 
+    // Only issue fl_line_style() when it actually changes — each call is an X11 GC
+    // change (a round-trip over SSH), and outlines/bonds otherwise re-set the same
+    // width every atom. bw/ow are constant for the frame.
+    const int bw = std::max(1, static_cast<int>(
+        settings().bond_width * view.zoom / constants::kDefaultZoom + 0.5));
+    const int ow = std::max(1, static_cast<int>(settings().outline_width + 0.5));
+    int cur_ls_style = 0, cur_ls_width = 0;  // matches FLTK's default (fl_line_style(0))
+    auto set_ls = [&](int style, int width) {
+        if (style == cur_ls_style && width == cur_ls_width) return;
+        cur_ls_style = style; cur_ls_width = width;
+        fl_line_style(style, width);
+    };
     // Draw scene: bonds and atoms interleaved by z-depth
-    bool in_bond_mode = false;
     for (const auto& cmd : scene.draw_order) {
         if (cmd.type == DrawCommand::BOND) {
-            if (!in_bond_mode) {
-                // Scale bond width with zoom, the same way atom radius does.
-                int bw = std::max(1, static_cast<int>(
-                    settings().bond_width * view.zoom / constants::kDefaultZoom + 0.5));
-                fl_line_style(FL_SOLID, bw);
-                in_bond_mode = true;
-            }
+            set_ls(FL_SOLID, bw);
             const auto& bd = scene.bonds[cmd.index];
             fl_color(bd.r, bd.g, bd.b);
             fl_line(static_cast<int>(bd.x1), static_cast<int>(bd.y1),
                     static_cast<int>(bd.x2), static_cast<int>(bd.y2));
         } else {
-            if (in_bond_mode) { fl_line_style(0); in_bond_mode = false; }
             const auto& ra = scene.atoms[cmd.index];
             const double cx = ra.sx, cy = ra.sy, R = ra.radius;
 
@@ -128,7 +132,7 @@ void MolViewport::draw() {
             // dragging, drop one band (H->flat, heavier->2) to halve the fill ops
             // over SSH — restored on release.
             const int steps = dragging_ ? ra.cel_stops - 1 : ra.cel_stops;
-            if (settings().gradient_strength > 0.0 && R >= 3.0 && steps >= 2) {
+            if (R >= 3.0 && steps >= 2) {
                 const double hx = cx - 0.30 * R, hy = cy - 0.30 * R;  // highlight centre
                 for (int k = steps; k >= 1; --k) {
                     double f = static_cast<double>(k) / steps;  // 1 = edge .. small = centre
@@ -157,17 +161,16 @@ void MolViewport::draw() {
             }
 
             // Outline
-            int ow = std::max(1, static_cast<int>(settings().outline_width + 0.5));
-            fl_line_style(FL_SOLID, ow);
+            set_ls(FL_SOLID, ow);
             fl_color(fl_rgb_color(0, 0, 0));
             fl_arc(static_cast<int>(cx - R), static_cast<int>(cy - R),
                    static_cast<int>(R * 2), static_cast<int>(R * 2), 0, 360);
-            fl_line_style(0);
 
             // Selection ring
             if (ra.ring_type > 0) {
                 uint32_t ring_color = (ra.ring_type == 2) ? theme::HOT_ATOM_COLOR
                                                           : theme::SELECTION_COLOR;
+                set_ls(FL_SOLID, 1);
                 fl_color(theme::fl_rgb(ring_color));
                 fl_arc(static_cast<int>(ra.sx - ra.radius - 2), static_cast<int>(ra.sy - ra.radius - 2),
                        static_cast<int>(ra.radius * 2 + 4), static_cast<int>(ra.radius * 2 + 4), 0, 360);
@@ -187,8 +190,6 @@ void MolViewport::draw() {
             }
         }
     }
-    if (in_bond_mode) fl_line_style(0);
-
     // Box selection overlay
     if (box_selecting_ && !highlight_expendable) {
         const int rx = std::min(box_start_x_, box_end_x_);
@@ -196,9 +197,9 @@ void MolViewport::draw() {
         const int rw = std::abs(box_end_x_ - box_start_x_);
         const int rh = std::abs(box_end_y_ - box_start_y_);
         fl_color(theme::fl_rgb(theme::SELECTION_COLOR));
-        fl_line_style(FL_DASH, 1);
+        set_ls(FL_DASH, 1);
         fl_rect(rx, ry, rw, rh);
-        fl_line_style(0);
+        set_ls(0, 0);
     }
 
     // Bond length labels
