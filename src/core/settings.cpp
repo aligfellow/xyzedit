@@ -63,6 +63,7 @@ void load_settings() {
             else if (key == "bond_color")       s.bond_color = std::stoul(val, nullptr, 0);
             else if (key == "outline_color")    s.outline_color = std::stoul(val, nullptr, 0);
             else if (key == "highlight_slot")   s.highlight_slot = std::clamp(std::stoi(val), 8, 14);
+            else if (key == "atom_theme")       s.atom_theme = std::clamp(std::stoi(val), 0, 1);
             else if (key == "theme")            s.theme = val;
             else if (key == "opt_threads")      s.opt_threads = std::max(1, std::stoi(val));
         } catch (...) { /* ignore malformed values */ }
@@ -86,6 +87,7 @@ void save_settings() {
       << "bond_color = " << s.bond_color << "  # 0 = default grey, else decimal 0xRRGGBB\n"
       << "outline_color = " << s.outline_color << "  # atom outline disc, decimal 0xRRGGBB\n"
       << "highlight_slot = " << s.highlight_slot << "  # base16 accent slot for selection (8-14)\n"
+      << "atom_theme = " << s.atom_theme << "  # 0 = CPK, 1 = CPK graded toward the theme\n"
       << "opt_threads = " << s.opt_threads << "  # xTB OpenMP thread count\n";
 }
 

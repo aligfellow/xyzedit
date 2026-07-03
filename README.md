@@ -134,7 +134,8 @@ restored.
 The whole UI is driven by a [base16](https://github.com/chriskempson/base16) palette, chosen
 from **Preferences → Theme** (Nord, Catppuccin, Gruvbox, Dracula, Solarized, One Dark, and
 light/dark, plus your own). Preferences also picks the **highlight** accent, **bond** and
-**outline** colours, and the shading.
+**outline** colours, the shading, and **Atom colours** — `CPK` or `themed` (CPK graded subtly
+toward the palette while keeping each element's hue; any element you override stays exact).
 
 The override files below are read at startup and **live-reloaded** on edit (checked ~1s), so you
 can tweak a file and watch the app update.
@@ -177,7 +178,7 @@ RDKit/Boost are bundled and FLTK is baked in, so it runs with no toolchain.
 
 ```bash
 # check Releases for the current version; macOS: swap linux-x86_64 -> macos-arm64
-curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.4.2/xyzedit-0.4.2-linux-x86_64.tar.xz
+curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.4.3/xyzedit-0.4.3-linux-x86_64.tar.xz
 tar -xf xyzedit-*.tar.xz
 ./xyzedit-*/bin/xyzedit molecule.xyz          # or add its bin/ to PATH
 ```

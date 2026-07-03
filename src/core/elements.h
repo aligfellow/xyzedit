@@ -31,6 +31,9 @@ uint32_t cpk_color(int Z);
 // "SYM = RRGGBB"); listed elements override cpk_color, others keep the CPK table.
 void load_element_overrides();
 
+// True if the user set an explicit colour for this element (theming leaves it alone).
+bool element_overridden(int Z);
+
 // Standard valence (number of bonds) for common organic elements.
 // Returns 0 for elements without a standard organic valence.
 int standard_valence(int Z);

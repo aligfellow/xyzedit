@@ -41,6 +41,7 @@ private:
     Fl_Choice* bond_color_ = nullptr;
     Fl_Choice* outline_color_ = nullptr;
     Fl_Choice* highlight_ = nullptr;
+    Fl_Choice* atom_theme_ = nullptr;
     Fl_Choice* shading_ = nullptr;
 
     void add_row(const char* label, double lo, double hi, double* target, double def);
@@ -52,6 +53,7 @@ private:
     static void bond_color_cb(Fl_Widget*, void* data);
     static void outline_color_cb(Fl_Widget*, void* data);
     static void highlight_cb(Fl_Widget*, void* data);
+    static void atom_theme_cb(Fl_Widget*, void* data);
     static void shading_cb(Fl_Widget*, void* data);
     static void save_cb(Fl_Widget*, void* data);
 };
