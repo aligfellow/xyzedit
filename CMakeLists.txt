@@ -77,6 +77,15 @@ target_include_directories(xyzedit_core PUBLIC src)
 # pthread isn't yet merged into libc. No-op on newer systems.
 find_package(Threads REQUIRED)
 target_link_libraries(xyzedit_core Threads::Threads)
+# Conda's RDKit needs a newer libstdc++ than an old system ships. Link the env's
+# libstdc++ (which we also bundle) so its symbols satisfy RDKit's .so's at link
+# time instead of the older system one. Linux only; no-op elsewhere.
+if(UNIX AND NOT APPLE AND RDKIT_ROOT)
+    find_library(ENV_STDCXX NAMES stdc++ PATHS "${RDKIT_ROOT}/lib" NO_DEFAULT_PATH)
+    if(ENV_STDCXX)
+        target_link_libraries(xyzedit_core ${ENV_STDCXX})
+    endif()
+endif()
 if(HAS_RDKIT)
     target_compile_definitions(xyzedit_core PUBLIC HAS_RDKIT=1)
     target_include_directories(xyzedit_core SYSTEM PRIVATE ${RDKIT_INCLUDE_DIRS})
