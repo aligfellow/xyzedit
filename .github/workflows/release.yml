@@ -75,3 +75,22 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: build/xyzedit-*-linux-x86_64.tar.xz
+
+  # macOS (Apple Silicon). GUI only — the X11 build is Linux-only. Xcode's clang
+  # + conda-forge RDKit; FLTK builds from source with the Cocoa backend (no extra
+  # deps). Packaging/bundling is added once build+test is confirmed green.
+  macos:
+    name: macOS build + test
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: prefix-dev/setup-pixi@v0.10.0
+        with:
+          pixi-version: v0.68.0
+          cache: true
+
+      - name: Build + test
+        run: |
+          pixi run build
+          pixi run test

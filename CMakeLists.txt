@@ -117,8 +117,8 @@ set(FLTK_IMPORTED "")  # set to fltk::fltk when built from source
 if(WITH_FLTK)
     if(FLTK_FROM_SOURCE AND NOT FLTK_LIB)
         include(FetchContent)
-        # Trim FLTK to what we ship: static lib, X11 only, Pango/Cairo AA text,
-        # no GL (app renders in software), no fluid/tests/examples/forms.
+        # Trim FLTK to what we ship: static lib, no GL (app renders in software),
+        # no fluid/tests/examples/forms. Common to all platforms.
         set(FLTK_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
         set(FLTK_BUILD_TEST        OFF CACHE BOOL "" FORCE)
         set(FLTK_BUILD_EXAMPLES    OFF CACHE BOOL "" FORCE)
@@ -126,16 +126,20 @@ if(WITH_FLTK)
         set(FLTK_BUILD_FLTK_OPTIONS OFF CACHE BOOL "" FORCE)
         set(FLTK_BUILD_FORMS       OFF CACHE BOOL "" FORCE)
         set(FLTK_BUILD_GL          OFF CACHE BOOL "" FORCE)
-        set(FLTK_BACKEND_WAYLAND   OFF CACHE BOOL "" FORCE)
-        set(FLTK_BACKEND_X         ON  CACHE BOOL "" FORCE)
-        set(FLTK_USE_PANGO         ON  CACHE BOOL "" FORCE)
-        set(FLTK_GRAPHICS_CAIRO    ON  CACHE BOOL "" FORCE)
+        # Backend/rendering options are Linux-only; macOS uses Cocoa (Quartz) and
+        # Windows uses GDI+ automatically — leave FLTK to auto-detect there.
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            set(FLTK_BACKEND_WAYLAND OFF CACHE BOOL "" FORCE)  # X11 only, matches app
+            set(FLTK_BACKEND_X       ON  CACHE BOOL "" FORCE)
+            set(FLTK_USE_PANGO       ON  CACHE BOOL "" FORCE)  # anti-aliased text
+            set(FLTK_GRAPHICS_CAIRO  ON  CACHE BOOL "" FORCE)
+        endif()
         FetchContent_Declare(fltk
             URL https://github.com/fltk/fltk/releases/download/release-1.4.5/fltk-1.4.5-source.tar.gz
             URL_HASH SHA256=eede1fb2b8e9c2e581e77082e15252145855c79aad30070ee3b24aabe2f926f1
             EXCLUDE_FROM_ALL  # we static-link FLTK; keep its install rules out of our package
         )
-        message(STATUS "FLTK: building 1.4.5 from source (static, X11, Pango/Cairo)")
+        message(STATUS "FLTK: building 1.4.5 from source (static)")
         FetchContent_MakeAvailable(fltk)
         if(TARGET fltk::fltk)
             set(FLTK_OK ON)
