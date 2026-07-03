@@ -124,6 +124,17 @@ void MolViewport::draw() {
             const auto& ra = scene.atoms[cmd.index];
             const double cx = ra.sx, cy = ra.sy, R = ra.radius;
 
+            // Outline: a black disc one `ow` larger, drawn first; the atom fill
+            // covers all but a thin ring. A cheap filled disc (XFillArc) instead of
+            // a wide arc stroke, which X11 renders as a slow filled polygon.
+            set_ls(0, 0);  // thin rims for the fl_pie fills below
+            if (ow > 0) {
+                const double OR = R + ow;
+                fl_color(fl_rgb_color(0, 0, 0));
+                fl_pie(static_cast<int>(cx - OR), static_cast<int>(cy - OR),
+                       static_cast<int>(OR * 2), static_cast<int>(OR * 2), 0, 360);
+            }
+
             // Highlight/base/shadow cel-shade (light from the upper-left), or flat
             // when tiny. cel_stops is element-based (H fewer). The "fast drag" modes
             // (atom_shading 2 = simple, 3 = full) drop one band while dragging to
@@ -157,12 +168,6 @@ void MolViewport::draw() {
                 fl_pie(static_cast<int>(cx - R), static_cast<int>(cy - R),
                        static_cast<int>(R * 2), static_cast<int>(R * 2), 0, 360);
             }
-
-            // Outline
-            set_ls(FL_SOLID, ow);
-            fl_color(fl_rgb_color(0, 0, 0));
-            fl_arc(static_cast<int>(cx - R), static_cast<int>(cy - R),
-                   static_cast<int>(R * 2), static_cast<int>(R * 2), 0, 360);
 
             // Selection ring
             if (ra.ring_type > 0) {
