@@ -3,19 +3,20 @@
 A lightweight, vim-style molecular editor for XYZ files. Fast, native, keyboard-driven. Works over SSH with X11 forwarding.
 
 Two binaries:
-- **`xyzedit`** — pure X11, lightweight (~275KB), vim-style, ideal for clusters and SSH
-- **`xyzedit-gui`** — FLTK based GUI, same general design, more cross-compatible
+- **`xyzedit`** — the FLTK GUI, the primary cross-platform frontend (Linux/macOS/Windows)
+- **`xyzedit-x11`** — pure X11, lightweight, vim-style, Linux-only, ideal for clusters and SSH
 
 ## Quick start
 
 ```bash
-# Clone and run (precompiled Linux x86_64 binary included)
 git clone <repo> && cd xyzedit
-./xyzedit molecule.xyz
+pixi run build            # builds build/xyzedit (+ build/xyzedit-x11 on Linux)
 
-# Or the full GUI version
-./xyzedit-gui molecule.xyz
+./build/xyzedit molecule.xyz        # GUI
+./build/xyzedit-x11 molecule.xyz    # lightweight X11 (Linux)
 ```
+
+See [Build](#build) for prerequisites (pixi) and the portable tarball.
 
 ## Features
 
@@ -34,7 +35,7 @@ git clone <repo> && cd xyzedit
 - Keyboard zoom (`1`/`2`) and mouse scroll zoom
 - Font scaling (`3`/`4`), atom size (`5`/`6`), atom numbers (`n`), bond lengths (`l`)
 - Print XYZ to stdout (`z`)
-- **Interactive GUI (`xyzedit-gui`):** menu-driven sidebar (File / View / Fragment / Optimise / Preferences / Help), each opening a panel; every button runs the same command as its keypress. Fragment merge/swap modes, a distance/angle/torsion slider (Edit), and method/level optimisation controls
+- **Interactive GUI (`xyzedit`):** menu-driven sidebar (File / View / Fragment / Optimise / Preferences / Help), each opening a panel; every button runs the same command as its keypress. Fragment merge/swap modes, a distance/angle/torsion slider (Edit), and method/level optimisation controls
 - **Appearance preferences** (atom size, bond width/colour, outline, fog, spherical atom gradients, base16 dark/light theme) editable live and saved to `~/.config/xyzedit/config`
 
 ## Build
@@ -77,8 +78,8 @@ prebuilt FLTK instead, pass `-DFLTK_LIB=/path/to/libfltk.so` (optionally with
 ### Build outputs
 
 ```
-build/xyzedit       — pure X11, keyboard-driven (Linux only)
-build/xyzedit-gui   — FLTK GUI version (primary frontend)
+build/xyzedit       — FLTK GUI version (primary frontend, all platforms)
+build/xyzedit-x11   — pure X11, keyboard-driven (Linux only)
 ```
 
 ### xTB for geometry optimization
@@ -107,7 +108,7 @@ with no pixi/conda/toolchain: RDKit/Boost are bundled in `lib/` (found via
 
 ```
 xyzedit-<version>-linux-x86_64/
-├── bin/{xyzedit, xyzedit-gui}
+├── bin/{xyzedit, xyzedit-x11}
 ├── lib/            # bundled RDKit + Boost closure
 └── share/xyzedit/fragments/
 ```
@@ -118,8 +119,8 @@ Only the base desktop stack (glibc, X11, cairo/pango, OpenGL) is assumed on the 
 ## Usage
 
 ```
-xyzedit [options] [file.xyz]
-xyzedit-gui [options] [file.xyz]
+xyzedit [options] [file.xyz]        # GUI (primary)
+xyzedit-x11 [options] [file.xyz]    # lightweight X11 (Linux)
 
 Options:
   -h    Show help

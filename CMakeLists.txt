@@ -68,19 +68,19 @@ find_package(X11 QUIET)
 if(X11_FOUND)
     file(GLOB X11_SRC "src/x11/*.cpp")
     list(FILTER X11_SRC EXCLUDE REGEX "main\\.cpp$")
-    add_executable(xyzedit src/x11/main.cpp ${X11_SRC})
-    target_include_directories(xyzedit PRIVATE src ${X11_INCLUDE_DIR})
-    target_link_libraries(xyzedit xyzedit_core ${X11_LIBRARIES})
-    set_target_properties(xyzedit PROPERTIES
+    add_executable(xyzedit-x11 src/x11/main.cpp ${X11_SRC})
+    target_include_directories(xyzedit-x11 PRIVATE src ${X11_INCLUDE_DIR})
+    target_link_libraries(xyzedit-x11 xyzedit_core ${X11_LIBRARIES})
+    set_target_properties(xyzedit-x11 PROPERTIES
         BUILD_RPATH "${RDKIT_ROOT}/lib"
         INSTALL_RPATH "$ORIGIN/../lib"
     )
-    message(STATUS "X11 binary: enabled")
+    message(STATUS "X11 binary (xyzedit-x11): enabled")
 else()
     message(STATUS "X11 binary: disabled (X11 not found)")
 endif()
 
-# --- xyzedit-gui (optional: FLTK GUI) ---
+# --- xyzedit (FLTK GUI, primary frontend) ---
 # Two ways to get FLTK >= 1.4 (needed for anti-aliased Cairo/Pango rendering):
 #   1. FLTK_FROM_SOURCE=ON (default): FetchContent builds a pinned FLTK 1.4.x
 #      static — reproducible, no system dependency, links into the binary.
@@ -136,27 +136,27 @@ endif()
 
 if(FLTK_OK)
     file(GLOB UI_SRC "src/gui/*.cpp")
-    add_executable(xyzedit-gui ${UI_SRC} src/main.cpp)
-    target_include_directories(xyzedit-gui PRIVATE src)
+    add_executable(xyzedit ${UI_SRC} src/main.cpp)
+    target_include_directories(xyzedit PRIVATE src)
 
     if(FLTK_IMPORTED)
         # Source build: fltk::fltk carries its own include dirs + transitive
         # link deps (system pango/cairo/X11/fontconfig, an internal PCRE).
-        target_link_libraries(xyzedit-gui xyzedit_core ${FLTK_IMPORTED})
+        target_link_libraries(xyzedit xyzedit_core ${FLTK_IMPORTED})
     else()
-        target_include_directories(xyzedit-gui SYSTEM PRIVATE ${FLTK_INCLUDE_DIR})
-        target_link_libraries(xyzedit-gui xyzedit_core ${FLTK_LIB})
+        target_include_directories(xyzedit SYSTEM PRIVATE ${FLTK_INCLUDE_DIR})
+        target_link_libraries(xyzedit xyzedit_core ${FLTK_LIB})
         find_library(PCRE2_LIB pcre2-8 PATHS /usr/lib /usr/lib64 NO_DEFAULT_PATH)
         if(PCRE2_LIB)
-            target_link_libraries(xyzedit-gui ${PCRE2_LIB})
+            target_link_libraries(xyzedit ${PCRE2_LIB})
         endif()
     endif()
 
-    set_target_properties(xyzedit-gui PROPERTIES
+    set_target_properties(xyzedit PROPERTIES
         BUILD_RPATH "${RDKIT_ROOT}/lib"
         INSTALL_RPATH "$ORIGIN/../lib"
     )
-    message(STATUS "FLTK GUI: enabled (xyzedit-gui)")
+    message(STATUS "FLTK GUI (xyzedit): enabled")
 else()
     message(STATUS "FLTK GUI: disabled (FLTK not found)")
 endif()
@@ -180,15 +180,16 @@ if(Catch2_FOUND)
 endif()
 
 # --- Install + packaging (portable tarball) ---
-# Layout: <prefix>/bin/xyzedit[-gui], <prefix>/lib/*.so (bundled),
+# Layout: <prefix>/bin/{xyzedit, xyzedit-x11}, <prefix>/lib/*.so (bundled),
 #         <prefix>/share/xyzedit/fragments/*.xyz.
-# resolve_data_dir() finds fragments via <exe>/../share/xyzedit/fragments and
-# the binaries carry INSTALL_RPATH $ORIGIN/../lib to load the bundled libs.
-if(FLTK_OK)
-    install(TARGETS xyzedit-gui RUNTIME DESTINATION bin)
-endif()
+# xyzedit is the FLTK GUI (primary frontend); xyzedit-x11 is the Linux-only X11
+# build. resolve_data_dir() finds fragments via <exe>/../share/xyzedit/fragments
+# and the binaries carry INSTALL_RPATH $ORIGIN/../lib to load the bundled libs.
 if(TARGET xyzedit)
     install(TARGETS xyzedit RUNTIME DESTINATION bin)
+endif()
+if(TARGET xyzedit-x11)
+    install(TARGETS xyzedit-x11 RUNTIME DESTINATION bin)
 endif()
 install(DIRECTORY data/fragments DESTINATION share/xyzedit)
 

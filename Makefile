@@ -1,29 +1,22 @@
-.PHONY: all test format clean debug run install
+# Thin convenience wrapper around the pixi build (see README / pixi.toml).
+# Binaries land in build/: `xyzedit` is the FLTK GUI (primary); `xyzedit-x11`
+# is the Linux-only X11 build.
+.PHONY: all build test format clean debug
 
-all: build link
+all: build
 
 build:
-	@mkdir -p build && cd build && cmake .. -DCMAKE_BUILD_TYPE=Release \
-		2>&1 | grep -E "^--|RDKit|FLTK|Build files" && \
-		make -j$$(nproc) xyzedit && \
-		(make -j$$(nproc) xyzedit-gui || echo "  Warning: xyzedit-gui build failed (missing FLTK deps?)")
-
-link: build
-	@ln -sf build/xyzedit xyzedit 2>/dev/null || true
-	@test -f build/xyzedit-gui && ln -sf build/xyzedit-gui xyzedit-gui || true
-	@echo "Build complete: ./xyzedit"
-	@test -f build/xyzedit-gui && echo "  GUI: ./xyzedit-gui" || true
+	pixi run build
 
 test: build
-	@cd build && ctest --output-on-failure
+	pixi run test
+
+debug:
+	pixi run bash -c 'cmake -G Ninja -B build-debug -DCMAKE_BUILD_TYPE=Debug \
+		-DCMAKE_CXX_FLAGS="-fsanitize=address -g" && cmake --build build-debug'
 
 format:
 	@find src tests -name '*.cpp' -o -name '*.h' | xargs clang-format -i
 
-debug:
-	@mkdir -p build-debug && cd build-debug && \
-		cmake .. -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address -g" && \
-		make -j$$(nproc)
-
 clean:
-	@rm -rf build build-debug xyzedit xyzedit-gui
+	@rm -rf build build-debug
