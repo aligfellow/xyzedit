@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Cancel superseded runs on the same ref.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux build + test
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # FLTK is built from source (FetchContent) and needs the system X11 +
+      # Pango/Cairo dev headers. g++-12 gives complete C++20 on 22.04.
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++-12 \
+            libx11-dev libxext-dev libxft-dev libxinerama-dev libxcursor-dev \
+            libxrender-dev libxfixes-dev libcairo2-dev libpango1.0-dev \
+            libglib2.0-dev libfontconfig1-dev
+
+      - uses: prefix-dev/setup-pixi@v0.10.0
+        with:
+          pixi-version: v0.68.0
+          cache: true
+
+      - name: Build
+        env:
+          CXX: g++-12
+        run: pixi run build
+
+      - name: Test
+        run: pixi run test
