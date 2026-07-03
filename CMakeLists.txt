@@ -12,6 +12,13 @@ endif()
 # Classic layout: executables in build/bin/ (matches the installed bin/ layout).
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
+# Installed binaries load their bundled libs from ../lib next to bin/.
+if(APPLE)
+    set(XYZEDIT_INSTALL_RPATH "@loader_path/../lib")
+else()
+    set(XYZEDIT_INSTALL_RPATH "$ORIGIN/../lib")
+endif()
+
 # Our warning flags apply to OUR targets only (see xyzedit_warnings below), not
 # to the FetchContent FLTK subtree — otherwise the build drowns in FLTK's own
 # -Wextra warnings, which we neither own nor can fix.
@@ -108,7 +115,7 @@ if(X11_FOUND)
     target_link_libraries(xyzedit-x11 xyzedit_core ${X11_LIBRARIES})
     set_target_properties(xyzedit-x11 PROPERTIES
         BUILD_RPATH "${RDKIT_ROOT}/lib"
-        INSTALL_RPATH "$ORIGIN/../lib"
+        INSTALL_RPATH "${XYZEDIT_INSTALL_RPATH}"
     )
     message(STATUS "X11 binary (xyzedit-x11): enabled")
 else()
@@ -219,7 +226,7 @@ if(FLTK_OK)
 
     set_target_properties(xyzedit PROPERTIES
         BUILD_RPATH "${RDKIT_ROOT}/lib"
-        INSTALL_RPATH "$ORIGIN/../lib"
+        INSTALL_RPATH "${XYZEDIT_INSTALL_RPATH}"
     )
     message(STATUS "FLTK GUI (xyzedit): enabled")
 else()
@@ -265,17 +272,45 @@ if(TARGET xyzedit-x11)
 endif()
 install(DIRECTORY data/fragments DESTINATION share/xyzedit)
 
-# Copy the non-system runtime libs (RDKit/Boost/FLTK/...) next to the binary so
-# the package runs without conda. Linux only for now (macOS/Windows later).
+# Copy the non-system runtime libs (RDKit/Boost/...) next to the binary so the
+# package runs without conda.
 if(UNIX AND NOT APPLE AND FLTK_OK)
+    # Linux: ldd-driven allowlist copy into lib/ (binaries carry $ORIGIN/../lib).
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/bundle_linux_libs.cmake.in"
                    "${CMAKE_CURRENT_BINARY_DIR}/bundle_linux_libs.cmake" @ONLY)
     install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/bundle_linux_libs.cmake")
+elseif(APPLE AND FLTK_OK)
+    # macOS: dylibbundler copies the non-system dylib closure into lib/ and
+    # rewrites load commands to @loader_path/../lib (ignores /usr/lib + /System
+    # frameworks by default). Requires `brew install dylibbundler`.
+    #   -s <dir>  : the RDKit dylibs' install names are @rpath/…; point
+    #               dylibbundler at the env lib dir or it can't resolve them and
+    #               drops into an interactive prompt that hangs in CI.
+    #   INPUT_FILE/TIMEOUT : hard backstops so it can never block a runner.
+    install(CODE "
+        message(STATUS \"Bundling macOS dylibs (dylibbundler)\")
+        execute_process(
+            COMMAND dylibbundler -od -b
+                    -x \"\${CMAKE_INSTALL_PREFIX}/bin/xyzedit\"
+                    -d \"\${CMAKE_INSTALL_PREFIX}/lib\"
+                    -p \"@loader_path/../lib\"
+                    -s \"${RDKIT_ROOT}/lib\"
+            INPUT_FILE /dev/null
+            TIMEOUT 600
+            RESULT_VARIABLE _db_rc)
+        if(NOT _db_rc EQUAL 0)
+            message(FATAL_ERROR \"dylibbundler failed or timed out (rc=\${_db_rc})\")
+        endif()
+    ")
 endif()
 
 set(CPACK_PACKAGE_NAME "xyzedit")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
-set(CPACK_PACKAGE_FILE_NAME "xyzedit-${PROJECT_VERSION}-linux-x86_64")
+if(APPLE)
+    set(CPACK_PACKAGE_FILE_NAME "xyzedit-${PROJECT_VERSION}-macos-${CMAKE_SYSTEM_PROCESSOR}")
+else()
+    set(CPACK_PACKAGE_FILE_NAME "xyzedit-${PROJECT_VERSION}-linux-x86_64")
+endif()
 set(CPACK_GENERATOR "TXZ")   # .tar.xz — ~30% smaller than gzip for this payload
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Terminal/GUI XYZ molecular structure editor")
 include(CPack)

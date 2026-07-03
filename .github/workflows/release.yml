@@ -13,7 +13,7 @@ jobs:
     name: Linux tarball
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install build deps + xvfb
         run: |
@@ -85,10 +85,10 @@ jobs:
   # + conda-forge RDKit; FLTK builds from source with the Cocoa backend (no extra
   # deps). Packaging/bundling is added once build+test is confirmed green.
   macos:
-    name: macOS build + test
+    name: macOS tarball
     runs-on: macos-14
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: prefix-dev/setup-pixi@v0.10.0
         with:
@@ -99,9 +99,43 @@ jobs:
         with:
           key: release-macos
 
+      - name: Install dylibbundler
+        run: brew install dylibbundler
+
       - name: Build + test
         env:
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
           pixi run build
           pixi run test
+
+      - name: Package
+        run: pixi run package
+
+      - name: Clean-room smoke test
+        run: |
+          set -euo pipefail
+          tarball=$(ls build/xyzedit-*-macos-*.tar.xz)
+          echo "Smoke-testing $tarball"
+          mkdir -p /tmp/smoke && tar xf "$tarball" -C /tmp/smoke
+          dir=$(echo /tmp/smoke/xyzedit-*-macos-*)
+          # no bundled load command should still point back at the build env
+          if otool -L "$dir/bin/xyzedit" | grep -i "\.pixi/"; then
+            echo "::error::binary still references the pixi env"; exit 1
+          fi
+          # --help exits before any window is created, so it runs headless and
+          # forces dyld to resolve every bundled dylib.
+          env -i PATH=/usr/bin:/bin HOME=/tmp "$dir/bin/xyzedit" --help >/dev/null
+          echo "macOS smoke test OK"
+
+      - name: Upload tarball as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xyzedit-macos-arm64
+          path: build/xyzedit-*-macos-*.tar.xz
+
+      - name: Attach tarball to the GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/xyzedit-*-macos-*.tar.xz

@@ -15,7 +15,7 @@ jobs:
     name: Linux build + test
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # FLTK is built from source (FetchContent) and needs the system X11 +
       # Pango/Cairo dev headers. g++-14 matches the libstdc++ ABI (GLIBCXX_3.4.31
