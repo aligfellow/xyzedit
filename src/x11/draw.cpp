@@ -1,7 +1,10 @@
 #include "x11/draw.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
+
+#include "core/colors.h"
 
 namespace xyzedit {
 
@@ -44,11 +47,19 @@ void draw_scene(X11Window& win, const RenderScene& scene, const Rect& region,
             int y = static_cast<int>(a.sy) - r;
             int sz = r * 2;
 
-            // Outline: a black disc `outline_px` larger under the atom fill (a cheap
-            // XFillArc); 0 width draws none. Same approach/size as the FLTK build.
-            if (scene.outline_px >= 0.5) {
-                int orr = r + static_cast<int>(scene.outline_px + 0.5);
-                XSetForeground(d, gc, win.rgb(0, 0, 0));
+            // Outline / selection halo: a disc under the atom fill (cheap XFillArc,
+            // not a wide-arc stroke). Selected atoms colour it (gold, red for the hot
+            // atom) and widen it; others get the thin black outline (none at width 0).
+            // Same approach/size/colours (base16) as the FLTK build.
+            double disc_extra = scene.outline_px;
+            uint32_t disc_rgb = 0x000000;
+            if (a.ring_type > 0) {
+                disc_rgb = (a.ring_type == 2) ? colors::HOT_ATOM_COLOR : colors::SELECTION_COLOR;
+                disc_extra = std::max(scene.outline_px, 1.5 * scene.outline_unit_px);  // >= width-1.5 equiv
+            }
+            if (disc_extra >= 0.5) {
+                int orr = r + static_cast<int>(disc_extra + 0.5);
+                XSetForeground(d, gc, win.rgb(disc_rgb));
                 XFillArc(d, buf, gc, static_cast<int>(a.sx) - orr, static_cast<int>(a.sy) - orr,
                          orr * 2, orr * 2, 0, 360 * 64);
             }
@@ -56,16 +67,6 @@ void draw_scene(X11Window& win, const RenderScene& scene, const Rect& region,
             // Filled circle
             XSetForeground(d, gc, win.rgb(a.r, a.g, a.b));
             XFillArc(d, buf, gc, x, y, sz, sz, 0, 360 * 64);
-
-            // Selection ring
-            if (a.ring_type > 0) {
-                unsigned long ring_col = (a.ring_type == 2)
-                                             ? win.rgb(0xFF, 0x44, 0x44)
-                                             : win.rgb(0xFF, 0xD7, 0x00);
-                XSetForeground(d, gc, ring_col);
-                XDrawArc(d, buf, gc, x - 2, y - 2, sz + 4, sz + 4, 0, 360 * 64);
-                XDrawArc(d, buf, gc, x - 3, y - 3, sz + 6, sz + 6, 0, 360 * 64);
-            }
 
             // Atom index label
             if (!a.label.empty()) {

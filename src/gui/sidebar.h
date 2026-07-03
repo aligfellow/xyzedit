@@ -34,6 +34,10 @@ public:
 
     void retheme();
     FragPanel* frag_panel() { return frag_panel_; }
+    // Notified with the panel title whenever the shown panel changes (menu click or
+    // programmatic), so the menu bar can mark the active item.
+    void set_on_panel_change(std::function<void(const std::string&)> f) { on_panel_change_ = std::move(f); }
+    const std::string& current_panel_title() const { return current_title_; }
     void refresh_geometry_editor(const std::vector<int>& sel);  // re-target or hide on selection change
 
     void show_fragment();
@@ -49,6 +53,8 @@ public:
 
 private:
     AppHost* host_ = nullptr;
+    std::function<void(const std::string&)> on_panel_change_;
+    std::string current_title_;
 
     Fl_Box* header_ = nullptr;
     FragPanel* frag_panel_ = nullptr;

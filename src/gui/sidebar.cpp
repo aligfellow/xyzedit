@@ -186,6 +186,8 @@ void Sidebar::show_panel(Fl_Widget* panel, const char* title) {
     header_->copy_label(title);
     header_->redraw();
     redraw();
+    current_title_ = title;
+    if (on_panel_change_) on_panel_change_(current_title_);
 }
 
 void Sidebar::show_fragment() { show_panel(frag_panel_, "Fragment"); }

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <FL/Fl_Double_Window.H>
-#include <FL/Fl_Menu_Bar.H>
 
 #include <memory>
 #include <string>
@@ -10,6 +9,7 @@
 #include "core/app_host.h"
 #include "gui/command_bar.h"
 #include "gui/mol_viewport.h"
+#include "gui/panel_menu_bar.h"
 #include "gui/sidebar.h"
 
 namespace xyzedit {
@@ -54,7 +54,7 @@ public:
 
 private:
     std::unique_ptr<Fl_Double_Window> window_;
-    Fl_Menu_Bar* menubar_ = nullptr;
+    PanelMenuBar* menubar_ = nullptr;
     MolViewport* viewport_ = nullptr;
     Sidebar* sidebar_ = nullptr;
     Fl_Widget* splitter_ = nullptr;     // draggable viewport|sidebar divider
