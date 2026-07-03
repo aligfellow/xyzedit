@@ -13,18 +13,23 @@ Two binaries:
 
 ## Install
 
-### Prebuilt binary (Linux x86_64)
+### Prebuilt binaries (Linux x86_64, macOS arm64)
 
-Each release ships a self-contained tarball ([Releases](https://github.com/aligfellow/xyzedit/releases)) that runs on current desktop Linux with no toolchain — RDKit/Boost are bundled and FLTK is baked in.
+Each release ships self-contained tarballs ([Releases](https://github.com/aligfellow/xyzedit/releases))
+that run with no toolchain — RDKit/Boost are bundled and FLTK is baked in.
 
 ```bash
 # needs the GitHub CLI (gh) for a private repo; use curl for a public one
-gh release download --repo aligfellow/xyzedit --pattern '*.tar.xz'
-tar -xf xyzedit-*-linux-x86_64.tar.xz
+gh release download --repo aligfellow/xyzedit --pattern '*-linux-x86_64.tar.xz'   # or *-macos-arm64.tar.xz
+tar -xf xyzedit-*.tar.xz
 ./xyzedit-*/bin/xyzedit molecule.xyz          # or add its bin/ to PATH
 ```
 
 For `:o` optimization, also put an [xTB binary](#xtb-for-geometry-optimization) on your `PATH`.
+
+**Windows:** use [WSL](https://learn.microsoft.com/windows/wsl/) and follow the Linux
+instructions — the Linux build runs natively under WSL, including `:o`/xTB. (There is no
+native Windows build; comp-chem workflows generally have a Linux environment anyway.)
 
 ### Build from source (any platform, older Linux, clusters)
 
