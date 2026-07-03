@@ -1,7 +1,7 @@
 [workspace]
 name = "xyzedit"
 channels = ["conda-forge"]
-platforms = ["linux-64"]
+platforms = ["linux-64", "osx-arm64", "osx-64"]
 
 [dependencies]
 librdkit-dev = ">=2026.3.3,<2027"   # RDKit C++ headers + libs (:smi)

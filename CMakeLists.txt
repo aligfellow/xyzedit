@@ -51,6 +51,7 @@ if(WITH_RDKIT)
         # stack's indirect deps — breaking the link on older distros. Full paths
         # confine pixi to exactly these libs; RDKit's own boost deps resolve via
         # the RDKit libs' embedded $ORIGIN RUNPATH.
+        # find_library resolves the right suffix per platform (.so/.dylib/.dll).
         set(RDKIT_LIBS "")
         foreach(_rk
             RDKitSmilesParse RDKitGraphMol RDKitFileParsers
@@ -60,7 +61,13 @@ if(WITH_RDKIT)
             RDKitEigenSolvers RDKitMolTransforms
             RDKitSubstructMatch RDKitAlignment
             RDKitDetermineBonds)
-            list(APPEND RDKIT_LIBS "${RDKIT_ROOT}/lib/lib${_rk}.so")
+            find_library(RDKLIB_${_rk} NAMES ${_rk}
+                PATHS "${RDKIT_ROOT}/lib" NO_DEFAULT_PATH)
+            if(RDKLIB_${_rk})
+                list(APPEND RDKIT_LIBS "${RDKLIB_${_rk}}")
+            else()
+                message(FATAL_ERROR "RDKit library not found: ${_rk} in ${RDKIT_ROOT}/lib")
+            endif()
         endforeach()
         message(STATUS "RDKit: FOUND (${RDKIT_ROOT})")
     else()
@@ -87,8 +94,12 @@ endif()
 # builds stay portable. Install a g-xtb build of xtb and put it on PATH.
 message(STATUS "xTB: resolved from PATH at runtime (not linked, not baked in)")
 
-# --- xyzedit (pure X11, lightweight — only if X11 available) ---
-find_package(X11 QUIET)
+# --- xyzedit-x11 (pure X11, lightweight — Linux only by design) ---
+# Only look for X11 on Linux: macOS runners ship /opt/X11 so find_package would
+# otherwise succeed and try to build this Linux-only frontend.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(X11 QUIET)
+endif()
 if(X11_FOUND)
     file(GLOB X11_SRC "src/x11/*.cpp")
     list(FILTER X11_SRC EXCLUDE REGEX "main\\.cpp$")
@@ -117,8 +128,8 @@ set(FLTK_IMPORTED "")  # set to fltk::fltk when built from source
 if(WITH_FLTK)
     if(FLTK_FROM_SOURCE AND NOT FLTK_LIB)
         include(FetchContent)
-        # Trim FLTK to what we ship: static lib, X11 only, Pango/Cairo AA text,
-        # no GL (app renders in software), no fluid/tests/examples/forms.
+        # Trim FLTK to what we ship: static lib, no GL (app renders in software),
+        # no fluid/tests/examples/forms. Common to all platforms.
         set(FLTK_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
         set(FLTK_BUILD_TEST        OFF CACHE BOOL "" FORCE)
         set(FLTK_BUILD_EXAMPLES    OFF CACHE BOOL "" FORCE)
@@ -126,17 +137,33 @@ if(WITH_FLTK)
         set(FLTK_BUILD_FLTK_OPTIONS OFF CACHE BOOL "" FORCE)
         set(FLTK_BUILD_FORMS       OFF CACHE BOOL "" FORCE)
         set(FLTK_BUILD_GL          OFF CACHE BOOL "" FORCE)
-        set(FLTK_BACKEND_WAYLAND   OFF CACHE BOOL "" FORCE)
-        set(FLTK_BACKEND_X         ON  CACHE BOOL "" FORCE)
-        set(FLTK_USE_PANGO         ON  CACHE BOOL "" FORCE)
-        set(FLTK_GRAPHICS_CAIRO    ON  CACHE BOOL "" FORCE)
+        # Backend/rendering options are Linux-only; macOS uses Cocoa (Quartz) and
+        # Windows uses GDI+ automatically — leave FLTK to auto-detect there.
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            set(FLTK_BACKEND_WAYLAND OFF CACHE BOOL "" FORCE)  # X11 only, matches app
+            set(FLTK_BACKEND_X       ON  CACHE BOOL "" FORCE)
+            set(FLTK_USE_PANGO       ON  CACHE BOOL "" FORCE)  # anti-aliased text
+            set(FLTK_GRAPHICS_CAIRO  ON  CACHE BOOL "" FORCE)
+        endif()
         FetchContent_Declare(fltk
             URL https://github.com/fltk/fltk/releases/download/release-1.4.5/fltk-1.4.5-source.tar.gz
             URL_HASH SHA256=eede1fb2b8e9c2e581e77082e15252145855c79aad30070ee3b24aabe2f926f1
             EXCLUDE_FROM_ALL  # we static-link FLTK; keep its install rules out of our package
         )
-        message(STATUS "FLTK: building 1.4.5 from source (static, X11, Pango/Cairo)")
+        message(STATUS "FLTK: building 1.4.5 from source (static)")
         FetchContent_MakeAvailable(fltk)
+        # On old systems FLTK links conda/pixi's cairo/glib and adds their include
+        # dir (…/.pixi/…/include) to its PUBLIC interface. Since .pixi lives inside
+        # the source tree, CMake then aborts ("prefixed in the source directory").
+        # We only compile against FL/*.H (not cairo/glib), so drop those .pixi
+        # entries from FLTK's exported include dirs. No-op when FLTK used system libs.
+        if(TARGET fltk)
+            get_target_property(_fltk_inc fltk INTERFACE_INCLUDE_DIRECTORIES)
+            if(_fltk_inc)
+                list(FILTER _fltk_inc EXCLUDE REGEX "\\.pixi")
+                set_target_properties(fltk PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${_fltk_inc}")
+            endif()
+        endif()
         if(TARGET fltk::fltk)
             set(FLTK_OK ON)
             set(FLTK_IMPORTED fltk::fltk)

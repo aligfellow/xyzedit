@@ -136,15 +136,12 @@ xyzedit-<version>-linux-x86_64/
 Only the base desktop stack (glibc, X11, cairo/pango, OpenGL) is assumed on the target.
 `xtb` remains an external `PATH` dependency (install separately, above).
 
-### Cluster notes
+### Cluster / older Linux notes
 
-- **Generator mismatch** (`Does not match the generator used previously: Unix Makefiles`):
-  a stale `build/` from an older Makefile build. Remove it once: `rm -rf build && pixi run build`.
-- **Network filesystem**: pixi warns and auto-redirects its cache off NFS/Lustre/GPFS to
-  local `/tmp` — that's expected and fine. To make it permanent, set `PIXI_CACHE_DIR` to a
-  local path.
-- **Old glibc**: prebuilt tarballs won't run (they target glibc 2.39); build from source with
-  `pixi run build`. The lightweight `xyzedit-x11` is ideal here.
+- **Old glibc**: prebuilt tarballs target glibc 2.39 and won't run on older systems — build
+  from source with `pixi run build` (the lightweight `xyzedit-x11` is ideal for SSH).
+- **Stale `build/`** (`Does not match the generator used previously`): remove it once with
+  `rm -rf build && pixi run build`.
 
 ## Usage
 
