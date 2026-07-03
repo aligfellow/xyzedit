@@ -174,11 +174,25 @@ void X11App::draw_sidebar_backgrounds(int vw, int sw, int fh, int vh) {
 }
 
 void X11App::draw_fragment_panel(int vw, int sw, int fh) {
-    if (!fragment.empty()) {
+    // Swap mode previews a single atom of the target element; merge mode shows the
+    // loaded fragment. Mirrors the FLTK fragment panel so both frontends match.
+    Molecule swap_atom;
+    const Molecule* shown = nullptr;
+    std::vector<int> fsel;
+    if (swap_pending) {
+        swap_atom = swap_preview();
+        if (!swap_atom.empty()) { shown = &swap_atom; fsel.push_back(0); }
+    } else if (!fragment.empty()) {
+        shown = &fragment;
+        if (hot_atom) fsel.push_back(*hot_atom);
+        if (expendable_h) fsel.push_back(*expendable_h);
+    }
+
+    if (shown) {
         double fcx, fcy, fcz;
-        fragment.centroid(fcx, fcy, fcz);
+        shown->centroid(fcx, fcy, fcz);
         double max_ext = 0;
-        for (auto& a : fragment.atoms) {
+        for (auto& a : shown->atoms) {
             double dx = a.x - fcx, dy = a.y - fcy, dz = a.z - fcz;
             double ext = std::sqrt(dx*dx + dy*dy + dz*dz);
             if (ext > max_ext) max_ext = ext;
@@ -188,16 +202,20 @@ void X11App::draw_fragment_panel(int vw, int sw, int fh) {
             : constants::kDefaultZoom;
         double effective_frag_zoom = frag_view_.zoom * auto_zoom / constants::kDefaultZoom;
 
-        std::vector<int> fsel;
-        if (hot_atom) fsel.push_back(*hot_atom);
-        if (expendable_h) fsel.push_back(*expendable_h);
-        auto frag_scene = build_scene(fragment, frag_view_.rotation, effective_frag_zoom,
+        auto frag_scene = build_scene(*shown, frag_view_.rotation, effective_frag_zoom,
                                        0, 0, fcx, fcy, fcz,
                                        vw + sw / 2.0, fh / 2.0,
                                        fsel, true,
                                        true, true, false,
                                        view_.font_scale, colors::BG_VIEWPORT);
         draw_scene(win_, frag_scene, {vw, 0, sw, fh}, colors::BG_VIEWPORT);
+
+        // Mode banner across the top of the panel.
+        win_.set_font(11, true);
+        XSetForeground(win_.dpy(), win_.gc(), win_.rgb(colors::SELECTION_COLOR));
+        const char* banner = swap_pending ? "swap" : "merge";
+        XDrawString(win_.dpy(), win_.buf(), win_.gc(), vw + 6, 14,
+                    banner, static_cast<int>(strlen(banner)));
     } else if (show_frag_list) {
         auto names = list_fragments(resolve_data_dir("data/fragments"));
         int fsz = std::clamp(sw / 18, 10, 18);

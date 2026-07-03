@@ -34,6 +34,6 @@ TEST_CASE("VDW radii - Charry & Tkatchenko 2024") {
 TEST_CASE("CPK colors - from xyzrender") {
     REQUIRE(cpk_color(6) == 0x909090);   // carbon: gray
     REQUIRE(cpk_color(8) == 0xFF0D0D);   // oxygen: red
-    REQUIRE(cpk_color(1) == 0xF0F0F0);   // hydrogen: off-white (dimmed from CPK 0xFFFFFF)
+    REQUIRE(cpk_color(1) == 0xF0F0F0);   // hydrogen: off-white (CPK 0xFFFFFF)
     REQUIRE(cpk_color(0) == 0x999999);   // dummy: gray
 }
