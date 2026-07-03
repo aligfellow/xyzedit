@@ -248,8 +248,10 @@ void apply(const std::string& name) {
 uint32_t themed_atom(uint32_t rgb, double amount) {
     double h, s, v;
     rgb_to_hsv(rgb, h, s, v);
-    if (s < 0.08) return rgb;  // near-greys/whites (C, H, metals) keep their CPK colour
-    double s2 = std::clamp(s + amount * (g_theme_sat - s), 0.0, 1.0);
+    // Only *mute* toward the theme, never add saturation: boosting saturation would
+    // amplify the faint fog/shading tints on near-greys (C, H) and make them jump hue.
+    if (s <= g_theme_sat) return rgb;
+    double s2 = s + amount * (g_theme_sat - s);  // s2 < s, continuous at the boundary
     return hsv_to_rgb(h, s2, v);
 }
 
