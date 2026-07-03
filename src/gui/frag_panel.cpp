@@ -227,19 +227,28 @@ void FragPanel::draw() {
         fl_draw(banner, vx + 6, vy + 12);
         fl_pop_clip();
     }
-    // Hot / expendable status along the bottom.
+    // Hot / expendable status along the bottom, colour-coded to the ring colours:
+    // the hot atom in the selection colour, the removed atom in the removal colour.
     if (host_->hot_atom && *host_->hot_atom < host_->fragment.size()) {
-        char buf[64];
-        if (host_->expendable_h && *host_->expendable_h < host_->fragment.size())
-            snprintf(buf, sizeof(buf), "%s%d hot  %s%d removed",
-                     host_->fragment.atoms[*host_->hot_atom].symbol.c_str(), *host_->hot_atom,
-                     host_->fragment.atoms[*host_->expendable_h].symbol.c_str(), *host_->expendable_h);
-        else
-            snprintf(buf, sizeof(buf), "%s%d hot",
-                     host_->fragment.atoms[*host_->hot_atom].symbol.c_str(), *host_->hot_atom);
         fl_font(FL_COURIER, 11);
-        fl_color(theme::fl_rgb(theme::TEXT_DIM));
-        fl_draw(buf, vx + 6, vy + vh - 6);
+        int tx = vx + 6;
+        const int ty = vy + vh - 6;
+        auto seg = [&](uint32_t col, const char* s) {
+            fl_color(theme::fl_rgb(col));
+            fl_draw(s, tx, ty);
+            tx += static_cast<int>(fl_width(s));
+        };
+        char b[32];
+        const auto& ha = host_->fragment.atoms[*host_->hot_atom];
+        snprintf(b, sizeof(b), "%s%d", ha.symbol.c_str(), *host_->hot_atom);
+        seg(theme::SELECTION_COLOR, b);
+        seg(theme::TEXT_PRIMARY, " hot");
+        if (host_->expendable_h && *host_->expendable_h < host_->fragment.size()) {
+            const auto& ea = host_->fragment.atoms[*host_->expendable_h];
+            snprintf(b, sizeof(b), "  %s%d", ea.symbol.c_str(), *host_->expendable_h);
+            seg(theme::HOT_ATOM_COLOR, b);
+            seg(theme::TEXT_PRIMARY, " removed");
+        }
     }
 }
 

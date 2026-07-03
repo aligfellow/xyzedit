@@ -17,7 +17,7 @@ GeometryEditor::GeometryEditor(int x, int y, int w, int h, AppHost* host)
     label_ = new Fl_Box(0, 0, 10, 10, "");
     label_->box(FL_FLAT_BOX);
     label_->color(theme::fl_rgb(theme::BG_TOOLBAR));
-    label_->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));  // dim reads poorly on the toolbar bg
+    label_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));  // dim reads poorly on the toolbar bg
     label_->labelfont(FL_COURIER);
     label_->labelsize(11);
     label_->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
@@ -112,7 +112,7 @@ void GeometryEditor::layout_children() {
 void GeometryEditor::retheme() {
     color(theme::fl_rgb(theme::BG_TOOLBAR));
     label_->color(theme::fl_rgb(theme::BG_TOOLBAR));
-    label_->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));
+    label_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     slider_->color(theme::fl_rgb(theme::BG_VIEWPORT));
     slider_->selection_color(theme::fl_rgb(theme::TEXT_DIM));
     input_->color(theme::fl_rgb(theme::BG_VIEWPORT));

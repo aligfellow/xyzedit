@@ -94,7 +94,7 @@ public:
         cy += title_h + gap;
 
         fl_font(FL_HELVETICA, 12);
-        fl_color(theme::fl_rgb(theme::TEXT_DIM));
+        fl_color(theme::fl_rgb(theme::TEXT_PRIMARY));
         fl_draw(desc, cx, cy, W, dh, FL_ALIGN_TOP | FL_ALIGN_CENTER | FL_ALIGN_WRAP);
         cy += dh + 6;
         fl_draw(auth, cx, cy, W, ah, FL_ALIGN_TOP | FL_ALIGN_CENTER | FL_ALIGN_WRAP);

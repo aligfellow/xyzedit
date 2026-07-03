@@ -50,7 +50,7 @@ void PreferencesPanel::add_row(const char* label, double lo, double hi, double* 
     s->copy_label(label);
     s->default_value = def;
     s->align(FL_ALIGN_TOP_LEFT);
-    s->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));
+    s->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     s->labelsize(11);
     s->bounds(lo, hi);
     s->value(*target);
@@ -94,7 +94,7 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
         c->box(FL_RFLAT_BOX);
         c->color(theme::fl_rgb(theme::BG_VIEWPORT));
         c->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-        c->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));
+        c->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
         c->labelsize(11);
         return c;
     };
@@ -169,7 +169,7 @@ void PreferencesPanel::layout_children() {
     // panel is short so everything stays visible.
     int cw = std::min(w() - 2 * PAD, MAX_W);
     int gx = x() + (w() - cw) / 2;
-    int items = static_cast<int>(rows_.size()) + 5;  // sliders + theme/bond/outline/highlight/shading
+    int items = static_cast<int>(rows_.size()) + 5;  // sliders + 5 choices
     int save_h = 22;
     int avail = h() - 2 * PAD - save_h - 4;
     int step = std::clamp(avail / std::max(items, 1), LBL + 14, LBL + ROWH + GAP);
@@ -259,14 +259,14 @@ void PreferencesPanel::retheme() {
     for (const Row& r : rows_) {
         r.slider->color(theme::fl_rgb(theme::BG_VIEWPORT));
         r.slider->selection_color(theme::fl_rgb(theme::TEXT_DIM));
-        r.slider->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));
+        r.slider->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
         r.input->color(theme::fl_rgb(theme::BG_VIEWPORT));
         r.input->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     }
     for (Fl_Choice* c : {theme_, bond_color_, outline_color_, highlight_, shading_}) {
         c->color(theme::fl_rgb(theme::BG_VIEWPORT));
         c->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-        c->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));
+        c->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     }
     redraw();
 }

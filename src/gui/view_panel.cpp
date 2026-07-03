@@ -43,7 +43,7 @@ ViewPanel::ViewPanel(int x, int y, int w, int h, AppHost* host)
     fs->copy_label("Font size");
     fs->default_value = 1.0;
     fs->align(FL_ALIGN_TOP_LEFT);
-    fs->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));
+    fs->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     fs->labelsize(11);
     fs->bounds(0.4, 4.0);
     fs->value(host_->get_view().font_scale);
@@ -126,7 +126,7 @@ void ViewPanel::retheme() {
     }
     rebuild_->color(theme::fl_rgb(theme::BG_TOOLBAR));
     rebuild_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-    font_->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));
+    font_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     font_in_->color(theme::fl_rgb(theme::BG_VIEWPORT));
     font_in_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     redraw();

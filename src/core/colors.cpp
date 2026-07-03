@@ -49,8 +49,10 @@ void apply_base16(const Base16& p) {
     TEXT_SECONDARY  = p.base[0x4];  // readable secondary (on panel/toolbar bg)
     TEXT_DIM        = p.base[0x3];  // comments / secondary (on the viewport bg)
     BOND_COLOR      = p.base[0x4];
-    SELECTION_COLOR = p.base[std::clamp(settings().highlight_slot, 8, 14)];  // user-chosen accent
-    HOT_ATOM_COLOR  = p.base[0x8];  // red accent (expendable ring)
+    int hl = std::clamp(settings().highlight_slot, 8, 14);
+    SELECTION_COLOR = p.base[hl];  // user-chosen accent (selection)
+    // Removal ring: red, or magenta when red is already the selection accent.
+    HOT_ATOM_COLOR  = p.base[hl == 8 ? 0xE : 0x8];
     TARGET_COLOR    = p.base[0xB];  // green accent (merge target)
 }
 

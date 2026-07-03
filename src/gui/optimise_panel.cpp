@@ -27,7 +27,7 @@ OptimisePanel::OptimisePanel(int x, int y, int w, int h, AppHost* host)
         c->box(FL_RFLAT_BOX);
         c->color(theme::fl_rgb(theme::BG_VIEWPORT));
         c->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-        c->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));
+        c->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
         c->labelsize(11);
         return c;
     };
@@ -54,7 +54,7 @@ OptimisePanel::OptimisePanel(int x, int y, int w, int h, AppHost* host)
     cores_->box(FL_RFLAT_BOX);
     cores_->color(theme::fl_rgb(theme::BG_VIEWPORT));
     cores_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-    cores_->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));
+    cores_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     cores_->labelsize(11);
     cores_->callback(cores_cb, this);
 
@@ -70,7 +70,7 @@ OptimisePanel::OptimisePanel(int x, int y, int w, int h, AppHost* host)
                        "with nothing selected, all atoms are optimised.");
     hint_->box(FL_FLAT_BOX);
     hint_->color(theme::fl_rgb(theme::BG_PANEL));
-    hint_->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));
+    hint_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     hint_->labelsize(11);
     hint_->align(FL_ALIGN_TOP_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
 
@@ -115,15 +115,15 @@ void OptimisePanel::retheme() {
     for (Fl_Choice* c : {method_, level_}) {
         c->color(theme::fl_rgb(theme::BG_VIEWPORT));
         c->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-        c->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));
+        c->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     }
     cores_->color(theme::fl_rgb(theme::BG_VIEWPORT));
     cores_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-    cores_->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));
+    cores_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     run_->color(theme::fl_rgb(theme::BG_TOOLBAR));
     run_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     hint_->color(theme::fl_rgb(theme::BG_PANEL));
-    hint_->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));
+    hint_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     redraw();
 }
 
