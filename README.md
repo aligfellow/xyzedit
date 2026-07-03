@@ -5,42 +5,38 @@
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
 [![Built with pixi](https://img.shields.io/badge/built%20with-pixi-e5b31b?logo=condaforge&logoColor=white)](https://pixi.sh)
 
-A fast, keyboard-driven molecular editor for XYZ files — build, tweak, and clean up
-structures with a vim-style `:` command bar. Every action is a short command; a click-driven
-sidebar mirrors them all if you prefer a mouse. Native and lightweight, so it's just as happy
-over SSH as on the desktop.
+A fast, keyboard-driven molecular editor for XYZ files. Build and edit structures through a vim-style `:` command bar; a sidebar exposes the same actions as buttons. Lightweight, fast locally and over SSH.
 
 - **`xyzedit`** — the GUI (Linux, macOS), the primary frontend.
-- **`xyzedit-x11`** — a tiny pure-X11 build for clusters and SSH (Linux only).
+- **`xyzedit-x11`** — a pure-X11 build for clusters and SSH (Linux only).
 
-## Why it's nice to use
+## Features
 
-- **A `:` command for everything** — select, measure, edit, add/remove atoms, merge fragments,
-  optimise — all a keystroke or two away, with history (↑/↓) and `@:` to repeat the last one.
-- **Or just click** — the sidebar (File / View / Fragment / Optimise / Preferences) runs the
-  exact same commands, so you can mix and match.
-- **Measure and set geometry** — query or *set* a distance, angle, or torsion; nudge with `+`/`-`.
-- **Fragment building** — grow a molecule from SMILES (`:smi c1ccccc1`), a bare element
-  (`:atom Mn`), or the built-in fragment library, snapping onto a chosen atom.
-- **Smart hydrogens & bonds** — geometric H placement for any coordination; VDW-based bond
+- **`:` commands** — select, measure, edit, add/remove atoms, merge fragments, and optimise,
+  with command history (↑/↓) and `@:` to repeat the last one.
+- **Buttons too** — the sidebar (File / View / Fragment / Optimise / Preferences) runs the
+  same commands, so keyboard and mouse are interchangeable.
+- **Geometry** — query or set a distance, angle, or torsion; nudge with `+`/`-`.
+- **Fragment building** — from SMILES (`:smi c1ccccc1`), a bare element (`:atom Mn`), or the
+  built-in library, snapping onto a chosen atom.
+- **Hydrogens & bonds** — geometric H placement for any coordination; VDW-based bond
   perception you can re-run or edit by hand.
-- **Rough optimisation built in** — relax the whole molecule or just your selection with xTB
-  (GFN-FF / GFN2 / g-xTB), right from `:o`.
+- **Optimisation** — relax the whole molecule or just the selection with xTB
+  (GFN-FF / GFN2 / g-xTB) via `:o`.
 - **Trajectories & multi-file** — step through frames and files with `:n` / `:p` / `:j`.
-- **Comfortable to look at** — live appearance tweaks (atom size, bonds, fog, gradients),
-  dark/light themes, saved to your config.
+- **Appearance** — atom size, bonds, fog, and gradients, plus dark/light themes, saved to config.
 
-## A quick taste
+## Examples
 
 ```
 :s 1-5            select atoms 1–5            :d 1 2 1.54     set the 1–2 distance to 1.54 Å
 :smi c1ccccc1     load benzene as a fragment  :a 1 2 3 109.5  set an angle
 :atom Mn          make a saturated Mn centre  :t 1 2 3 4 180  set a torsion
-:m 7              merge the fragment at atom 7 :swap O 3       turn atom 3 into oxygen
+:m 7              merge the fragment at atom 7 :swap O 3       change atom 3 to oxygen
 :o                relax the current selection  :o all gfn2     full GFN2 optimisation
 ```
 
-Type `:help` or just `:` in the app for the full list, or see the tables below.
+Type `:help` (or `:`) in the app for the full list, or see the tables below.
 
 ## Commands
 
@@ -140,8 +136,8 @@ Grab a self-contained tarball from [Releases](https://github.com/aligfellow/xyze
 RDKit/Boost are bundled and FLTK is baked in, so it runs with no toolchain.
 
 ```bash
-# `gh` (GitHub CLI) works for private repos; use curl for a public one
-gh release download --repo aligfellow/xyzedit --pattern '*-linux-x86_64.tar.xz'   # or *-macos-arm64.tar.xz
+# check Releases for the current version; macOS: swap linux-x86_64 -> macos-arm64
+curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.2.0/xyzedit-0.2.0-linux-x86_64.tar.xz
 tar -xf xyzedit-*.tar.xz
 ./xyzedit-*/bin/xyzedit molecule.xyz          # or add its bin/ to PATH
 ```
@@ -166,12 +162,10 @@ Prebuilt tarballs target current desktop Linux (glibc 2.39); on older systems or
 build from source — one `pixi run build`. To use a system/prebuilt FLTK instead of the
 source build, pass `-DFLTK_LIB=/path/to/libfltk`.
 
-## Acknowledgements
+# References
 
-- van der Waals radii: Charry & Tkatchenko, *J. Chem. Theory Comput.* 2024, **20**, 7469–7478.
-  [DOI](https://doi.org/10.1021/acs.jctc.4c00784) — via [**xyzgraph**](https://github.com/aligfellow/xyzgraph).
-- Bond detection: element-pair VDW thresholds with geometric cleanup (from
-  [**xyzgraph**](https://github.com/aligfellow/xyzgraph)).
+- van der Waals radii: J. Charry and A. Tkatchenko\*, *J. Chem. Theory Comput.* 2024, **20**, 7469–7478. [doi](https://doi.org/10.1021/acs.jctc.4c00784).
+- Bond detection from [**xyzgraph**](https://github.com/aligfellow/xyzgraph): A.S. Goodfellow\* and B.N. Nguyen, *J. Chem. Theory Comput.*, 2026, **22**, 2348–2357. [doi](https://doi.org/10.1021/acs.jctc.5c02073)
 
 ## Contributors
 
