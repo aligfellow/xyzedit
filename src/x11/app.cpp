@@ -52,6 +52,8 @@ static KeyEvent x11_key_event(KeySym ks, const char* text, int len, bool ctrl) {
 
 X11App::X11App(int argc, char** argv) {
     load_settings();
+    colors::load_custom_themes();  // ~/.config/xyzedit/themes/*.theme
+    load_element_overrides();      // ~/.config/xyzedit/elements
     std::string theme_name = settings().theme;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "-l") == 0) theme_name = "light";
@@ -82,6 +84,9 @@ int X11App::run() {
     else set_status("xyzedit - :e file to open, :help for commands");
 
     draw();
+
+    appearance_mtime_ = colors::appearance_mtime();
+    auto last_watch = std::chrono::steady_clock::now();
 
     XEvent ev;
     while (running_) {
@@ -114,6 +119,20 @@ int X11App::run() {
             }
         }
         if (tick_optimization()) draw();
+
+        // ~1s appearance-file watch: re-apply theme/element edits live.
+        auto now = std::chrono::steady_clock::now();
+        if (std::chrono::duration_cast<std::chrono::milliseconds>(now - last_watch).count() >= 1000) {
+            last_watch = now;
+            long long m = colors::appearance_mtime();
+            if (m != appearance_mtime_) {
+                appearance_mtime_ = m;
+                colors::load_custom_themes();
+                load_element_overrides();
+                colors::apply(settings().theme);
+                draw();
+            }
+        }
         if (!handled_event) usleep(12000);
     }
 

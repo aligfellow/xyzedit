@@ -11,6 +11,7 @@
 #include "core/settings.h"
 #include "gui/clean_choice.h"
 #include "gui/clean_slider.h"
+#include "gui/clean_value_input.h"
 #include "gui/theme.h"
 
 namespace xyzedit {
@@ -28,20 +29,14 @@ double round_dp(double v, int dp) {
     return std::round(v * f) / f;
 }
 
-// Value box: display 2 dp for a clean readout, but accept up to 3 dp when typed.
-class CleanValueInput : public Fl_Value_Input {
-public:
-    CleanValueInput(int x, int y, int w, int h) : Fl_Value_Input(x, y, w, h) {}
-    int format(char* buf) override { return snprintf(buf, 128, "%.2f", value()); }
-    // Re-render the box text at 2 dp even when the value didn't change (FLTK skips
-    // value_damage() then, leaving a freshly-typed 3-5 dp entry showing as-is).
-    void refresh() { char buf[128]; format(buf); input.value(buf); }
-};
-
 struct BondPreset { const char* label; uint32_t rgb; };
 constexpr BondPreset kBondPresets[] = {
     {"light grey", 0xC0C0C0}, {"grey", 0x808080}, {"dark grey", 0x606060},
     {"white", 0xFFFFFF}, {"black", 0x303030}, {"steel", 0x4A6A8A},
+};
+constexpr BondPreset kOutlinePresets[] = {
+    {"black", 0x000000}, {"dark grey", 0x303030}, {"grey", 0x808080},
+    {"white", 0xFFFFFF}, {"steel", 0x4A6A8A},
 };
 }  // namespace
 
@@ -99,9 +94,15 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
         return c;
     };
     theme_ = mk_choice("Theme");
-    theme_->add("dark");
-    theme_->add("light");
-    theme_->value(s.theme == "light" ? 1 : 0);
+    {
+        int tsel = 0, ti = 0;
+        for (const auto& name : colors::list_themes()) {
+            theme_->add(name.c_str());
+            if (name == s.theme) tsel = ti;
+            ++ti;
+        }
+        theme_->value(tsel);
+    }
     theme_->callback(theme_cb, this);
 
     bond_color_ = mk_choice("Bond colour");
@@ -112,6 +113,15 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
     }
     bond_color_->value(bsel);
     bond_color_->callback(bond_color_cb, this);
+
+    outline_color_ = mk_choice("Outline colour");
+    int osel = 0;
+    for (int i = 0; i < static_cast<int>(sizeof(kOutlinePresets) / sizeof(kOutlinePresets[0])); ++i) {
+        outline_color_->add(kOutlinePresets[i].label);
+        if (kOutlinePresets[i].rgb == s.outline_color) osel = i;
+    }
+    outline_color_->value(osel);
+    outline_color_->callback(outline_color_cb, this);
 
     // Cel-shade detail (fewer bands = cheaper over SSH). The Gradient slider sets
     // the shading intensity. Options are ordered to match atom_shading (0/1/2).
@@ -145,7 +155,7 @@ void PreferencesPanel::layout_children() {
     // panel is short so everything stays visible.
     int cw = std::min(w() - 2 * PAD, MAX_W);
     int gx = x() + (w() - cw) / 2;
-    int items = static_cast<int>(rows_.size()) + 3;  // sliders + theme + bond colour + shading
+    int items = static_cast<int>(rows_.size()) + 4;  // sliders + theme + bond + outline + shading
     int save_h = 22;
     int avail = h() - 2 * PAD - save_h - 4;
     int step = std::clamp(avail / std::max(items, 1), LBL + 14, LBL + ROWH + GAP);
@@ -157,9 +167,10 @@ void PreferencesPanel::layout_children() {
         r.input->resize(gx + cw - IN_W, cy + LBL, IN_W, ch);
         cy += step;
     }
-    theme_->resize(gx, cy + LBL, cw, step - LBL - 3);      cy += step;
-    bond_color_->resize(gx, cy + LBL, cw, step - LBL - 3); cy += step;
-    shading_->resize(gx, cy + LBL, cw, step - LBL - 3);    cy += step + 2;
+    theme_->resize(gx, cy + LBL, cw, step - LBL - 3);         cy += step;
+    bond_color_->resize(gx, cy + LBL, cw, step - LBL - 3);    cy += step;
+    outline_color_->resize(gx, cy + LBL, cw, step - LBL - 3); cy += step;
+    shading_->resize(gx, cy + LBL, cw, step - LBL - 3);       cy += step + 2;
     child(children() - 1)->resize(gx, cy, cw, save_h);     // Save button (last child)
 }
 
@@ -203,6 +214,14 @@ void PreferencesPanel::bond_color_cb(Fl_Widget* w, void* data) {
     if (d->on_change_) d->on_change_();
 }
 
+void PreferencesPanel::outline_color_cb(Fl_Widget* w, void* data) {
+    auto* d = static_cast<PreferencesPanel*>(data);
+    int i = static_cast<Fl_Choice*>(w)->value();
+    if (i >= 0 && i < static_cast<int>(sizeof(kOutlinePresets) / sizeof(kOutlinePresets[0])))
+        settings().outline_color = kOutlinePresets[i].rgb;
+    if (d->on_change_) d->on_change_();
+}
+
 void PreferencesPanel::shading_cb(Fl_Widget* w, void* data) {
     auto* d = static_cast<PreferencesPanel*>(data);
     settings().atom_shading = static_cast<Fl_Choice*>(w)->value();  // 0 flat / 1 simple / 2 full
@@ -220,7 +239,7 @@ void PreferencesPanel::retheme() {
         r.input->color(theme::fl_rgb(theme::BG_VIEWPORT));
         r.input->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     }
-    for (Fl_Choice* c : {theme_, bond_color_, shading_}) {
+    for (Fl_Choice* c : {theme_, bond_color_, outline_color_, shading_}) {
         c->color(theme::fl_rgb(theme::BG_VIEWPORT));
         c->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
         c->labelcolor(theme::fl_rgb(theme::TEXT_DIM));

@@ -64,6 +64,9 @@ private:
 
     bool pending_at_repeat_ = false;
 
+    long long appearance_mtime_ = 0;      // theme/element file stamp for live reload
+    static void watch_appearance_cb(void* self);
+
 public:
     void set_sidebar_ratio_from_x(int mouse_x);  // called by the splitter while dragging
 private:

@@ -24,8 +24,12 @@ bool is_metal(int Z);
 // Uses element-pair-specific multipliers on VDW sum (from xyzgraph).
 double bond_threshold(int Zi, int Zj);
 
-// CPK color as 0xRRGGBB
+// CPK color as 0xRRGGBB (a user override from ~/.config/xyzedit/elements wins).
 uint32_t cpk_color(int Z);
+
+// Load per-element colour overrides from ~/.config/xyzedit/elements (lines
+// "SYM = RRGGBB"); listed elements override cpk_color, others keep the CPK table.
+void load_element_overrides();
 
 // Standard valence (number of bonds) for common organic elements.
 // Returns 0 for elements without a standard organic valence.

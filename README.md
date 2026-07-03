@@ -129,6 +129,19 @@ restored.
 :o all c=1 m=2     charge +1, doublet, whole molecule
 ```
 
+## Theming
+
+The whole UI is driven by a [base16](https://github.com/chriskempson/base16) palette, chosen
+from **Preferences → Theme** (Nord, Catppuccin, Gruvbox, Dracula, Solarized, One Dark, and
+light/dark, plus your own). Preferences also sets bond / outline colour and the shading detail.
+
+Everything is read once at startup and **live-reloaded** when you edit a file (checked ~1s):
+
+- `~/.config/xyzedit/themes/*.theme` — a custom palette: 16 lines `base00=1e1e1e … base0F=…`.
+  The filename becomes its dropdown entry.
+- `~/.config/xyzedit/elements` — per-element atom colours, e.g. `H = EEEEEE` / `Fe = 33CC33`;
+  listed elements override CPK, the rest keep it.
+
 ## Install
 
 ### Prebuilt binaries (Linux x86_64, macOS arm64)
@@ -138,7 +151,7 @@ RDKit/Boost are bundled and FLTK is baked in, so it runs with no toolchain.
 
 ```bash
 # check Releases for the current version; macOS: swap linux-x86_64 -> macos-arm64
-curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.3.0/xyzedit-0.3.0-linux-x86_64.tar.xz
+curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.4.0/xyzedit-0.4.0-linux-x86_64.tar.xz
 tar -xf xyzedit-*.tar.xz
 ./xyzedit-*/bin/xyzedit molecule.xyz          # or add its bin/ to PATH
 ```

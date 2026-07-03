@@ -15,7 +15,8 @@ struct RenderSettings {
     double gradient_strength = 0.2;  // shading intensity (highlight<->shadow spread); 0 = flat
     int atom_shading = 3;            // 0 flat, 1 simple, 2 simple+fast-drag, 3 full+fast-drag, 4 full
     uint32_t bond_color = 0x808080;  // 0xRRGGBB bond colour (grey by default)
-    std::string theme = "dark";      // base16 chrome theme: dark | light
+    uint32_t outline_color = 0x000000;  // 0xRRGGBB atom outline disc colour (black by default)
+    std::string theme = "dark";      // base16 chrome theme name (built-in or custom)
     int opt_threads = 4;             // xTB OpenMP threads (OMP_NUM_THREADS); :o n=N overrides
 };
 

@@ -13,6 +13,7 @@
 #include <iostream>
 
 #include "core/constants.h"
+#include "core/elements.h"
 #include "core/paths.h"
 #include "core/selection.h"
 #include "core/settings.h"
@@ -93,6 +94,8 @@ public:
 
 App::App(int argc, char** argv) {
     load_settings();               // ~/.config/xyzedit/config (atom size, theme, ...)
+    colors::load_custom_themes();  // ~/.config/xyzedit/themes/*.theme
+    load_element_overrides();      // ~/.config/xyzedit/elements
     theme_name_ = settings().theme;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "-l") == 0) theme_name_ = "light";
@@ -150,6 +153,10 @@ App::App(int argc, char** argv) {
     window_->resizable(window_.get());
     window_->size_range(600, 400);
     window_->end();
+
+    // Live-reload appearance: poll the theme/element files ~1s and re-apply on edit.
+    appearance_mtime_ = colors::appearance_mtime();
+    Fl::add_timeout(1.0, watch_appearance_cb, this);
 
     // Collect all file args (skip flags)
     for (int i = 1; i < argc; ++i) {
@@ -353,6 +360,20 @@ void App::set_sidebar_ratio_from_x(int mouse_x) {
 }
 
 // --- Menu bar -----------------------------------------------------------------
+
+void App::watch_appearance_cb(void* self) {
+    auto* app = static_cast<App*>(self);
+    long long m = colors::appearance_mtime();
+    if (m != app->appearance_mtime_) {
+        app->appearance_mtime_ = m;
+        colors::load_custom_themes();
+        load_element_overrides();
+        colors::apply(settings().theme);  // pick up edits to the active theme
+        app->retheme();
+        app->viewport_->redraw();
+    }
+    Fl::repeat_timeout(1.0, watch_appearance_cb, self);
+}
 
 void App::build_menu() {
     menubar_ = new PanelMenuBar(0, 0, 900, 26);

@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "core/colors.h"
+#include "core/settings.h"
 
 namespace xyzedit {
 
@@ -49,10 +50,10 @@ void draw_scene(X11Window& win, const RenderScene& scene, const Rect& region,
 
             // Outline / selection halo: a disc under the atom fill (cheap XFillArc,
             // not a wide-arc stroke). Selected atoms colour it (gold, red for the hot
-            // atom) and widen it; others get the thin black outline (none at width 0).
+            // atom) and widen it; others get the outline colour (none at width 0).
             // Same approach/size/colours (base16) as the FLTK build.
             double disc_extra = scene.outline_px;
-            uint32_t disc_rgb = 0x000000;
+            uint32_t disc_rgb = settings().outline_color;
             if (a.ring_type > 0) {
                 disc_rgb = (a.ring_type == 2) ? colors::HOT_ATOM_COLOR : colors::SELECTION_COLOR;
                 disc_extra = std::max(scene.outline_px, 1.5 * scene.outline_unit_px);  // >= width-1.5 equiv
