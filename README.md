@@ -11,7 +11,22 @@ Two binaries:
 - **`xyzedit`** — the FLTK GUI, the primary cross-platform frontend (Linux/macOS/Windows)
 - **`xyzedit-x11`** — pure X11, lightweight, vim-style, Linux-only, ideal for clusters and SSH
 
-## Quick start
+## Install
+
+### Prebuilt binary (Linux x86_64)
+
+Each release ships a self-contained tarball ([Releases](https://github.com/aligfellow/xyzedit/releases)) that runs on current desktop Linux with no toolchain — RDKit/Boost are bundled and FLTK is baked in.
+
+```bash
+# needs the GitHub CLI (gh) for a private repo; use curl for a public one
+gh release download --repo aligfellow/xyzedit --pattern '*.tar.xz'
+tar -xf xyzedit-*-linux-x86_64.tar.xz
+./xyzedit-*/bin/xyzedit molecule.xyz          # or add its bin/ to PATH
+```
+
+For `:o` optimization, also put an [xTB binary](#xtb-for-geometry-optimization) on your `PATH`.
+
+### Build from source (any platform, older Linux, clusters)
 
 ```bash
 git clone <repo> && cd xyzedit
@@ -21,7 +36,7 @@ pixi run build            # builds build/bin/xyzedit (+ xyzedit-x11 on Linux)
 ./build/bin/xyzedit-x11 molecule.xyz    # lightweight X11 (Linux)
 ```
 
-See [Build](#build) for prerequisites (pixi) and the portable tarball.
+Prebuilt tarballs target the current LTS (glibc 2.39); on older systems / HPC clusters build from source. See [Build](#build) for details and [Cluster notes](#cluster-notes).
 
 ## Features
 
@@ -120,6 +135,16 @@ xyzedit-<version>-linux-x86_64/
 
 Only the base desktop stack (glibc, X11, cairo/pango, OpenGL) is assumed on the target.
 `xtb` remains an external `PATH` dependency (install separately, above).
+
+### Cluster notes
+
+- **Generator mismatch** (`Does not match the generator used previously: Unix Makefiles`):
+  a stale `build/` from an older Makefile build. Remove it once: `rm -rf build && pixi run build`.
+- **Network filesystem**: pixi warns and auto-redirects its cache off NFS/Lustre/GPFS to
+  local `/tmp` — that's expected and fine. To make it permanent, set `PIXI_CACHE_DIR` to a
+  local path.
+- **Old glibc**: prebuilt tarballs won't run (they target glibc 2.39); build from source with
+  `pixi run build`. The lightweight `xyzedit-x11` is ideal here.
 
 ## Usage
 
