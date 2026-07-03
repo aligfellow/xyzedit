@@ -79,6 +79,10 @@ std::vector<int> MolViewport::pick_atoms_in_rect(int x0, int y0, int x1, int y1)
 }
 
 void MolViewport::draw() {
+    // Clip to our own rectangle: atoms near the right edge would otherwise draw
+    // past it into the sidebar, and a viewport-only redraw leaves that overflow
+    // sitting on top of the sidebar until it repaints.
+    fl_push_clip(x(), y(), w(), h());
     fl_rectf(x(), y(), w(), h(), theme::fl_rgb(theme::BG_VIEWPORT));
 
     if (!mol_ || mol_->empty()) {
@@ -87,6 +91,7 @@ void MolViewport::draw() {
             fl_font(FL_HELVETICA, 14);
             fl_draw("No molecule loaded", x() + w() / 2 - 60, y() + h() / 2);
         }
+        fl_pop_clip();
         return;
     }
 
@@ -128,13 +133,20 @@ void MolViewport::draw() {
             const int icx = static_cast<int>(std::lround(ra.sx));
             const int icy = static_cast<int>(std::lround(ra.sy));
 
-            // Outline: a black disc `outline_px` larger, drawn first; the atom fill
-            // covers all but a thin ring. A cheap filled disc (XFillArc) instead of
-            // a wide arc stroke, which X11 renders as a slow filled polygon.
+            // Outline / selection halo: a disc under the atom fill (cheap XFillArc,
+            // not a slow wide-arc stroke). Selected atoms colour it (gold, or red for
+            // the hot atom) and widen it so the ring reads clearly; others get the
+            // thin black outline — none at outline width 0.
             set_ls(0, 0);  // thin rims for the fl_pie fills below
-            if (outline_px >= 0.5) {
-                const int rr = static_cast<int>(std::lround(R + outline_px));
-                fl_color(fl_rgb_color(0, 0, 0));
+            double disc_extra = outline_px;
+            uint32_t disc_rgb = 0x000000;
+            if (ra.ring_type > 0) {
+                disc_rgb = (ra.ring_type == 2) ? theme::HOT_ATOM_COLOR : theme::SELECTION_COLOR;
+                disc_extra = std::max(outline_px, 1.5 * scene.outline_unit_px);  // >= width-1.5 equiv
+            }
+            if (disc_extra >= 0.5) {
+                const int rr = static_cast<int>(std::lround(R + disc_extra));
+                fl_color(theme::fl_rgb(disc_rgb));
                 fl_pie(icx - rr, icy - rr, rr * 2, rr * 2, 0, 360);
             }
 
@@ -171,16 +183,6 @@ void MolViewport::draw() {
                 fl_pie(icx - rr, icy - rr, rr * 2, rr * 2, 0, 360);
             }
 
-            // Selection ring
-            if (ra.ring_type > 0) {
-                uint32_t ring_color = (ra.ring_type == 2) ? theme::HOT_ATOM_COLOR
-                                                          : theme::SELECTION_COLOR;
-                set_ls(FL_SOLID, 1);
-                fl_color(theme::fl_rgb(ring_color));
-                const int Rr = static_cast<int>(std::lround(R));
-                fl_arc(icx - Rr - 2, icy - Rr - 2, (Rr + 2) * 2, (Rr + 2) * 2, 0, 360);
-                fl_arc(icx - Rr - 3, icy - Rr - 3, (Rr + 3) * 2, (Rr + 3) * 2, 0, 360);
-            }
 
             // Atom label
             if (!ra.label.empty()) {
@@ -216,6 +218,7 @@ void MolViewport::draw() {
                 static_cast<int>(lbl.sx - tw / 2),
                 static_cast<int>(lbl.sy + th / 4));
     }
+    fl_pop_clip();
 }
 
 int MolViewport::handle(int event) {

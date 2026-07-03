@@ -20,6 +20,20 @@
 
 namespace xyzedit {
 
+// Map a sidebar panel title to its menu-bar item index (menu order: File, View,
+// Fragment, Optimise, Preferences, Help, About). The Files panel's title is "Files"
+// but the menu label is "File".
+static int menu_index_for_panel(const std::string& title) {
+    if (title == "Files")       return 0;
+    if (title == "View")        return 1;
+    if (title == "Fragment")    return 2;
+    if (title == "Optimise")    return 3;
+    if (title == "Preferences") return 4;
+    if (title == "Help")        return 5;
+    if (title == "About")       return 6;
+    return -1;
+}
+
 class AppWindow : public Fl_Double_Window {
 public:
     App* app = nullptr;
@@ -121,6 +135,13 @@ App::App(int argc, char** argv) {
                            [this] { execute_command(":w"); },
                            [this] { menu_save_as(); },
                            [this] { execute_command(":q"); });
+
+    // Mark the active menu item whenever the sidebar panel changes (incl. the
+    // initial Fragment panel shown during Sidebar construction).
+    sidebar_->set_on_panel_change([this](const std::string& title) {
+        menubar_->set_active(menu_index_for_panel(title));
+    });
+    menubar_->set_active(menu_index_for_panel(sidebar_->current_panel_title()));
 
     cmdbar_ = new CommandBar(0, 700 - CMDBAR_H, 900, CMDBAR_H);
     cmdbar_->set_fragments_dir(resolve_data_dir("data/fragments"));
@@ -334,7 +355,7 @@ void App::set_sidebar_ratio_from_x(int mouse_x) {
 // --- Menu bar -----------------------------------------------------------------
 
 void App::build_menu() {
-    menubar_ = new Fl_Menu_Bar(0, 0, 900, 26);
+    menubar_ = new PanelMenuBar(0, 0, 900, 26);
     menubar_->box(FL_FLAT_BOX);
     menubar_->color(theme::fl_rgb(theme::BG_TOOLBAR));
     menubar_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
