@@ -271,7 +271,7 @@ void App::opt_anim_cb(void* data) {
 }
 
 void App::start_optimization(bool optimize_all, XtbMethod method, int charge, int mult,
-                              const std::string& opt_level) {
+                              const std::string& opt_level, int threads) {
     handle_opt_tick();  // finalize any pending result
 
     if (!edits_allowed()) return;
@@ -280,6 +280,7 @@ void App::start_optimization(bool optimize_all, XtbMethod method, int charge, in
     OptimizeOptions opts;
     opts.method = method;
     opts.opt_level = opt_level;
+    opts.threads = threads;
     opts.charge = charge;
     opts.multiplicity = mult;
     opts.optimize_all = optimize_all;

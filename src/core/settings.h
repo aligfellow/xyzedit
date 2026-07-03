@@ -15,6 +15,7 @@ struct RenderSettings {
     double gradient_strength = 0.2;  // 0 = flat atoms, >0 = spherical shading
     uint32_t bond_color = 0x808080;  // 0xRRGGBB bond colour (grey by default)
     std::string theme = "dark";      // base16 chrome theme: dark | light
+    int opt_threads = 4;             // xTB OpenMP threads (OMP_NUM_THREADS); :o n=N overrides
 };
 
 // The single global settings instance (read by build_scene and the frontends).

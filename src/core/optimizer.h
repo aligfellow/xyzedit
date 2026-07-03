@@ -21,6 +21,7 @@ struct OptimizeOptions {
     int charge = 0;
     int multiplicity = 1;           // passed as --uhf (mult-1) to xtb
     bool optimize_all = false;
+    int threads = 4;                // xTB OpenMP threads (OMP_NUM_THREADS)
     std::vector<int> active_atoms;  // 0-based indices to optimize
     int neighbor_shells = 1;        // used when expanding active_atoms
     bool live_preview = false;      // stream rough intermediate geometries from xTB log

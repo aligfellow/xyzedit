@@ -4,6 +4,7 @@
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Group.H>
+#include <FL/Fl_Spinner.H>
 
 namespace xyzedit {
 
@@ -21,11 +22,13 @@ private:
     AppHost* host_ = nullptr;
     Fl_Choice* method_ = nullptr;
     Fl_Choice* level_ = nullptr;
+    Fl_Spinner* cores_ = nullptr;
     Fl_Button* run_ = nullptr;
     Fl_Box* hint_ = nullptr;
 
     void layout_children();
     static void run_cb(Fl_Widget*, void* data);
+    static void cores_cb(Fl_Widget*, void* data);
 };
 
 }  // namespace xyzedit
