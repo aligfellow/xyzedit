@@ -1,9 +1,13 @@
 name: CI
 
+# Runs only on the merge commit (push to main), not on every PR push — PRs are
+# built/tested locally before merge, so this validates what actually lands and
+# doesn't burn Actions minutes on each branch push. `workflow_dispatch` allows a
+# manual run when needed.
 on:
-  pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 # Cancel superseded runs on the same ref.
 concurrency:

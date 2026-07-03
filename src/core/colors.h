@@ -34,5 +34,10 @@ long long appearance_mtime();
 // Apply a theme by name (built-in or custom). Unknown name falls back to "dark".
 void apply(const std::string& name = "dark");
 
+// Restyle a CPK atom colour toward the active theme by `amount` (0 = unchanged ..
+// 1 = full): keep its hue (element identity) but grade saturation toward the theme's
+// accent level. Near-greys pass through unchanged.
+uint32_t themed_atom(uint32_t rgb, double amount);
+
 }  // namespace colors
 }  // namespace xyzedit

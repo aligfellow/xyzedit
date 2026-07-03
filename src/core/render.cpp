@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "core/colors.h"
 #include "core/constants.h"
 #include "core/elements.h"
 #include "core/settings.h"
@@ -43,12 +44,17 @@ static void shade(unsigned char& r, unsigned char& g, unsigned char& b,
                   double strength, bool lighten) {
     double h, l, s;
     rgb_to_hls(r / 255.0, g / 255.0, b / 255.0, h, l, s);
+    // Lightness always. The warm/cool hue+saturation shift is gated by the atom's own
+    // saturation (satw: 0 for greys .. 1 for vivid), so grey atoms — including
+    // fog-tinted near-greys — stay neutral rather than revealing their undefined hue
+    // as a spurious orange (shadow) or yellow (highlight).
+    const double satw = std::clamp((s - 0.05) / 0.15, 0.0, 1.0);
     const double target_hue = lighten ? 60.0 : 240.0;
     double d = std::fmod((target_hue - h + 180.0), 360.0) - 180.0;
-    h = std::fmod(h + d * 0.2 * strength + 360.0, 360.0);
+    h = std::fmod(h + d * 0.2 * strength * satw + 360.0, 360.0);
     if (lighten) { l = l + 0.2 * strength * (1 - l); s = s * (1 - 0.2 * strength); }
     else         { l = std::max(0.0, l * (1 - 0.2 * strength * 3));
-                   s = s + (1 - s) * 0.2 * strength; }
+                   s = s + (1 - s) * 0.2 * strength * satw; }
     double rr, gg, bb;
     hls_to_rgb(h, std::clamp(l, 0.0, 1.0), std::clamp(s, 0.0, 1.0), rr, gg, bb);
     r = static_cast<unsigned char>(std::clamp(rr, 0.0, 1.0) * 255);
@@ -183,6 +189,19 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
         if (grad > 0.0) {
             shade(hr, hg, hb, grad, /*lighten=*/true);
             shade(sr, sg, sb, grad, /*lighten=*/false);
+        }
+
+        // Grade CPK toward the palette *after* shading, so the highlight/shadow (yellow/
+        // blue) casts get muted with the base rather than sitting on top of a muted atom.
+        // A few HSV ops per atom in build_scene (not the draw path). Overrides untouched.
+        const double at = settings().atom_theme;
+        if (at > 0.0 && !element_overridden(da.Z)) {
+            auto th = [&](unsigned char& cr, unsigned char& cg, unsigned char& cb) {
+                uint32_t c = colors::themed_atom((cr << 16) | (cg << 8) | cb, at);
+                cr = (c >> 16) & 0xFF; cg = (c >> 8) & 0xFF; cb = c & 0xFF;
+            };
+            th(r, g, b);
+            if (grad > 0.0) { th(hr, hg, hb); th(sr, sg, sb); }
         }
 
         int ring = 0;

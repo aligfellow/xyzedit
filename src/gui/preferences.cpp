@@ -87,6 +87,7 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
     add_row("Outline width", 0.0, 5.0, &s.outline_width,     d.outline_width);
     add_row("Fog",           0.0, 2.0, &s.fog_strength,      d.fog_strength);
     add_row("Gradient",      0.0, 0.5, &s.gradient_strength, d.gradient_strength);
+    add_row("Atom theming",  0.0, 1.0, &s.atom_theme,        d.atom_theme);
 
     auto mk_choice = [&](const char* label) {
         auto* c = new CleanChoice(0, 0, 10, ROWH, label);

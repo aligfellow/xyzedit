@@ -354,6 +354,8 @@ uint32_t cpk_color(int Z) {
     return CPK[Z];
 }
 
+bool element_overridden(int Z) { return g_color_overrides.count(Z) != 0; }
+
 void load_element_overrides() {
     g_color_overrides.clear();
     std::ifstream f(config_dir() + "/elements");

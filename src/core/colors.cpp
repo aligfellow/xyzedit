@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -29,6 +30,35 @@ uint32_t BOND_COLOR      = 0xC0C0C0;
 
 namespace {
 
+double g_theme_sat = 0.5;  // mean saturation of the active theme's accents (base08..0F)
+
+void rgb_to_hsv(uint32_t rgb, double& h, double& s, double& v) {
+    double r = ((rgb >> 16) & 0xFF) / 255.0, g = ((rgb >> 8) & 0xFF) / 255.0, b = (rgb & 0xFF) / 255.0;
+    double mx = std::max({r, g, b}), mn = std::min({r, g, b}), d = mx - mn;
+    v = mx;
+    s = (mx <= 0.0) ? 0.0 : d / mx;
+    if (d <= 0.0) { h = 0.0; return; }
+    if (mx == r)      h = 60.0 * std::fmod((g - b) / d, 6.0);
+    else if (mx == g) h = 60.0 * ((b - r) / d + 2.0);
+    else              h = 60.0 * ((r - g) / d + 4.0);
+    if (h < 0.0) h += 360.0;
+}
+
+uint32_t hsv_to_rgb(double h, double s, double v) {
+    double c = v * s, x = c * (1.0 - std::fabs(std::fmod(h / 60.0, 2.0) - 1.0)), m = v - c;
+    double r, g, b;
+    if (h < 60)       { r = c; g = x; b = 0; }
+    else if (h < 120) { r = x; g = c; b = 0; }
+    else if (h < 180) { r = 0; g = c; b = x; }
+    else if (h < 240) { r = 0; g = x; b = c; }
+    else if (h < 300) { r = x; g = 0; b = c; }
+    else              { r = c; g = 0; b = x; }
+    auto ch = [&](double t) {
+        return static_cast<uint32_t>(std::clamp((t + m) * 255.0 + 0.5, 0.0, 255.0));
+    };
+    return (ch(r) << 16) | (ch(g) << 8) | ch(b);
+}
+
 // A base16 palette. base[0..7] run darkest-background to lightest-foreground;
 // base[8..15] are accents: red, orange, yellow, green, cyan, blue, magenta, brown.
 // Every UI role below is expressed as a level, so any base16 palette re-themes the
@@ -51,6 +81,10 @@ void apply_base16(const Base16& p) {
     // Removal ring: red, or magenta when red is already the selection accent.
     HOT_ATOM_COLOR  = p.base[hl == 8 ? 0xE : 0x8];
     TARGET_COLOR    = p.base[0xB];  // green accent (merge target)
+
+    double ssum = 0.0;  // mean accent saturation, for themed atom colours
+    for (int i = 8; i < 16; ++i) { double hh, ss, vv; rgb_to_hsv(p.base[i], hh, ss, vv); ssum += ss; }
+    g_theme_sat = ssum / 8.0;
 }
 
 // Built-in base16 schemes (order = display order). base00..base0F.
@@ -209,6 +243,16 @@ void apply(const std::string& name) {
     const Base16* p = find_palette(name);
     if (!p) p = find_palette("dark");
     if (p) apply_base16(*p);
+}
+
+uint32_t themed_atom(uint32_t rgb, double amount) {
+    double h, s, v;
+    rgb_to_hsv(rgb, h, s, v);
+    // Mute vivid CPK toward the theme's accent saturation (softer atoms under muted
+    // palettes); only reduce, never boost, so greys stay grey. Continuous at s == mean.
+    if (s <= g_theme_sat) return rgb;
+    double s2 = s + amount * (g_theme_sat - s);
+    return hsv_to_rgb(h, s2, v);
 }
 
 }  // namespace colors
