@@ -7,15 +7,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Classic layout: executables in build/bin/ (matches the installed bin/ layout).
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-# Don't bake the pixi/conda lib dir into the build-tree rpath. Linking RDKit by
-# absolute path would otherwise make CMake add ${CONDA_PREFIX}/lib to the rpath,
-# and the linker then resolves the system Pango stack's indirect libgio from the
-# env's newer glib — breaking the GUI link on other distros. Dev-tree binaries
-# and ctest find RDKit via LD_LIBRARY_PATH (pixi activation); RDKit's own boost
-# deps resolve through the RDKit libraries' embedded $ORIGIN RUNPATH; the
-# installed tarball uses INSTALL_RPATH=$ORIGIN/../lib.
-set(CMAKE_SKIP_BUILD_RPATH ON)
-
 add_compile_options(-Wall -Wextra)
 
 # --- RDKit (optional) ---
@@ -92,6 +83,7 @@ if(X11_FOUND)
     target_include_directories(xyzedit-x11 PRIVATE src ${X11_INCLUDE_DIR})
     target_link_libraries(xyzedit-x11 xyzedit_core ${X11_LIBRARIES})
     set_target_properties(xyzedit-x11 PROPERTIES
+        BUILD_RPATH "${RDKIT_ROOT}/lib"
         INSTALL_RPATH "$ORIGIN/../lib"
     )
     message(STATUS "X11 binary (xyzedit-x11): enabled")
@@ -171,7 +163,22 @@ if(FLTK_OK)
         endif()
     endif()
 
+    # FLTK's Pango stack needs libgio indirectly. Because we link RDKit from the
+    # pixi/conda lib dir, that dir is on the linker's implicit search path, and
+    # ld would otherwise satisfy this indirect libgio from the env's *newer* glib
+    # — breaking the link where the system glib is older. Link the SYSTEM libgio
+    # explicitly (system dirs only) so ld resolves it directly and never looks in
+    # the env. Harmless where glib versions already match.
+    if(UNIX AND NOT APPLE)
+        find_library(SYS_GIO NAMES gio-2.0
+            PATHS /usr/lib/x86_64-linux-gnu /usr/lib /usr/lib64 NO_DEFAULT_PATH)
+        if(SYS_GIO)
+            target_link_libraries(xyzedit ${SYS_GIO})
+        endif()
+    endif()
+
     set_target_properties(xyzedit PROPERTIES
+        BUILD_RPATH "${RDKIT_ROOT}/lib"
         INSTALL_RPATH "$ORIGIN/../lib"
     )
     message(STATUS "FLTK GUI (xyzedit): enabled")
