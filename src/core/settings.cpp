@@ -15,7 +15,7 @@ RenderSettings& settings() {
     return s;
 }
 
-static std::string config_dir() {
+std::string config_dir() {
 #if defined(_WIN32)
     const char* appdata = std::getenv("APPDATA");
     std::string base = (appdata && appdata[0]) ? appdata : ".";

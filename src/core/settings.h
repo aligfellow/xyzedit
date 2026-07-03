@@ -30,6 +30,9 @@ RenderSettings& settings();
 //   Windows: %APPDATA%\xyzedit\config
 std::string config_file_path();
 
+// The xyzedit config directory (~/.config/xyzedit, $XDG_CONFIG_HOME, or %APPDATA%).
+std::string config_dir();
+
 // Load the config file into settings() (missing file / keys keep defaults).
 void load_settings();
 

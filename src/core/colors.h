@@ -14,7 +14,6 @@ extern uint32_t BG_TOOLBAR;
 extern uint32_t BG_STATUSBAR;
 extern uint32_t BG_CMDBAR;    // command bar - faded, distinct from viewport & sidebar
 extern uint32_t TEXT_PRIMARY;
-extern uint32_t TEXT_SECONDARY;  // readable secondary text (dim text on panel/toolbar bg)
 extern uint32_t TEXT_DIM;
 extern uint32_t SELECTION_COLOR;
 extern uint32_t HOT_ATOM_COLOR;

@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -22,7 +21,6 @@ uint32_t BG_TOOLBAR     = 0x333333;
 uint32_t BG_STATUSBAR   = 0x1e1e1e;
 uint32_t BG_CMDBAR      = 0x2d2d30;
 uint32_t TEXT_PRIMARY   = 0xd4d4d4;
-uint32_t TEXT_SECONDARY = 0xb0b0b0;
 uint32_t TEXT_DIM       = 0x858585;
 uint32_t SELECTION_COLOR = 0xFFD700;
 uint32_t HOT_ATOM_COLOR  = 0xFF4444;
@@ -46,7 +44,6 @@ void apply_base16(const Base16& p) {
     BG_STATUSBAR    = p.base[0x0];
     BG_CMDBAR       = p.base[0x2];  // command strip: toolbar level, distinct from the sidebar
     TEXT_PRIMARY    = p.base[0x5];  // default foreground
-    TEXT_SECONDARY  = p.base[0x4];  // readable secondary (on panel/toolbar bg)
     TEXT_DIM        = p.base[0x3];  // comments / secondary (on the viewport bg)
     BOND_COLOR      = p.base[0x4];
     int hl = std::clamp(settings().highlight_slot, 8, 14);
@@ -108,20 +105,6 @@ const std::vector<NamedTheme>& builtins() {
 }
 
 std::vector<NamedTheme> g_custom;  // loaded from ~/.config/xyzedit/themes/*.theme
-
-std::string config_dir() {
-#if defined(_WIN32)
-    const char* appdata = std::getenv("APPDATA");
-    std::string base = (appdata && appdata[0]) ? appdata : ".";
-    return base + "\\xyzedit";
-#else
-    const char* xdg = std::getenv("XDG_CONFIG_HOME");
-    if (xdg && xdg[0]) return std::string(xdg) + "/xyzedit";
-    const char* home = std::getenv("HOME");
-    std::string h = (home && home[0]) ? home : ".";
-    return h + "/.config/xyzedit";
-#endif
-}
 
 std::string trim(const std::string& s) {
     size_t a = s.find_first_not_of(" \t\r\n");

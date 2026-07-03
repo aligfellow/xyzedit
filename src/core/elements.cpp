@@ -1,8 +1,9 @@
 #include "core/elements.h"
 
+#include "core/settings.h"
+
 #include <algorithm>
 #include <cctype>
-#include <cstdlib>
 #include <fstream>
 #include <unordered_map>
 
@@ -355,19 +356,7 @@ uint32_t cpk_color(int Z) {
 
 void load_element_overrides() {
     g_color_overrides.clear();
-#if defined(_WIN32)
-    const char* appdata = std::getenv("APPDATA");
-    std::string dir = (appdata && appdata[0]) ? std::string(appdata) + "\\xyzedit" : ".\\xyzedit";
-    std::string path = dir + "\\elements";
-#else
-    const char* xdg = std::getenv("XDG_CONFIG_HOME");
-    const char* home = std::getenv("HOME");
-    std::string dir = (xdg && xdg[0])   ? std::string(xdg) + "/xyzedit"
-                    : (home && home[0]) ? std::string(home) + "/.config/xyzedit"
-                                        : "./.config/xyzedit";
-    std::string path = dir + "/elements";
-#endif
-    std::ifstream f(path);
+    std::ifstream f(config_dir() + "/elements");
     if (!f) return;
     std::string line;
     while (std::getline(f, line)) {
