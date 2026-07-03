@@ -104,10 +104,7 @@ void MolViewport::draw() {
 
     // Only issue fl_line_style() when it actually changes — each call is an X11 GC
     // change (a round-trip over SSH), and bonds otherwise re-set the same width.
-    // Outline ring thickness in px, scaled with zoom and atom size so it stays
-    // proportional to the atoms; 0 width draws no ring (disc == atom).
-    const double outline_px = settings().outline_width
-                            * (view.zoom / constants::kDefaultZoom) * settings().atom_scale;
+    const double outline_px = scene.outline_px;  // shared, scaled with zoom + atom size
     int cur_ls_style = 0, cur_ls_width = 0;  // matches FLTK's default (fl_line_style(0))
     auto set_ls = [&](int style, int width) {
         if (style == cur_ls_style && width == cur_ls_width) return;

@@ -44,13 +44,18 @@ void draw_scene(X11Window& win, const RenderScene& scene, const Rect& region,
             int y = static_cast<int>(a.sy) - r;
             int sz = r * 2;
 
+            // Outline: a black disc `outline_px` larger under the atom fill (a cheap
+            // XFillArc); 0 width draws none. Same approach/size as the FLTK build.
+            if (scene.outline_px >= 0.5) {
+                int orr = r + static_cast<int>(scene.outline_px + 0.5);
+                XSetForeground(d, gc, win.rgb(0, 0, 0));
+                XFillArc(d, buf, gc, static_cast<int>(a.sx) - orr, static_cast<int>(a.sy) - orr,
+                         orr * 2, orr * 2, 0, 360 * 64);
+            }
+
             // Filled circle
             XSetForeground(d, gc, win.rgb(a.r, a.g, a.b));
             XFillArc(d, buf, gc, x, y, sz, sz, 0, 360 * 64);
-
-            // Black outline
-            XSetForeground(d, gc, win.rgb(0, 0, 0));
-            XDrawArc(d, buf, gc, x, y, sz, sz, 0, 360 * 64);
 
             // Selection ring
             if (a.ring_type > 0) {
