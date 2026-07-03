@@ -1,5 +1,4 @@
-build/
-build-debug/
+build*/
 compile_commands.json
 .claude/
 CLAUDE*

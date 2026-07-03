@@ -298,15 +298,55 @@ OptimizeResult optimize_geometry(const Molecule& input, const OptimizeOptions& o
     return optimize_with_xtb(input, options);
 }
 
-// Resolve xtb binary: compile-time path first, then PATH lookup.
-static std::string resolve_xtb_binary() {
-#ifdef XTB_BINARY_PATH
-    // Compile-time detected path
-    std::string compiled_path = XTB_BINARY_PATH;
-    if (fs::exists(compiled_path)) return compiled_path;
+// Search each PATH entry for an executable named `name`. Portable across
+// POSIX (':' separator) and Windows (';' + executable extensions). Returns the
+// full path, or "" if not found. Avoids shelling out to `command -v`.
+static std::string find_on_path(const std::string& name) {
+    const char* path_env = std::getenv("PATH");
+    if (!path_env) return "";
+    std::string paths = path_env;
+
+#if defined(_WIN32)
+    const char sep = ';';
+    const char* exts[] = {"", ".exe", ".bat", ".cmd"};
+#else
+    const char sep = ':';
+    const char* exts[] = {""};
 #endif
-    // Fall back to PATH
-    if (std::system("command -v xtb >/dev/null 2>&1") == 0) return "xtb";
+
+    for (size_t start = 0; start <= paths.size();) {
+        size_t end = paths.find(sep, start);
+        if (end == std::string::npos) end = paths.size();
+        std::string dir = paths.substr(start, end - start);
+        start = end + 1;
+        if (dir.empty()) continue;
+        for (const char* ext : exts) {
+            fs::path cand = fs::path(dir) / (name + ext);
+            std::error_code ec;
+            if (!fs::is_regular_file(cand, ec)) continue;
+#if !defined(_WIN32)
+            // Require at least one execute bit on POSIX.
+            auto perms = fs::status(cand, ec).permissions();
+            if ((perms & (fs::perms::owner_exec | fs::perms::group_exec |
+                          fs::perms::others_exec)) == fs::perms::none)
+                continue;
+#endif
+            return cand.string();
+        }
+    }
+    return "";
+}
+
+// Resolve the xtb executable. Prefer PATH so a shipped binary uses the user's
+// installed xtb; fall back to a compile-time path only if PATH has nothing
+// (dev convenience — release builds should not bake in a build-machine path).
+static std::string resolve_xtb_binary() {
+    std::string found = find_on_path("xtb");
+    if (!found.empty()) return found;
+#ifdef XTB_BINARY_PATH
+    std::error_code ec;
+    if (fs::exists(XTB_BINARY_PATH, ec)) return XTB_BINARY_PATH;
+#endif
     return "";
 }
 
