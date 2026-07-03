@@ -4,10 +4,18 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# Use the modern FetchContent timestamp behavior (silences the CMP0135 warning).
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
+
 # Classic layout: executables in build/bin/ (matches the installed bin/ layout).
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-add_compile_options(-Wall -Wextra)
+# Our warning flags apply to OUR targets only (see xyzedit_warnings below), not
+# to the FetchContent FLTK subtree — otherwise the build drowns in FLTK's own
+# -Wextra warnings, which we neither own nor can fix.
+set(XYZEDIT_WARNINGS -Wall -Wextra)
 
 # --- RDKit (optional) ---
 option(WITH_RDKIT "Build with RDKit for SMILES support" ON)
@@ -31,8 +39,12 @@ if(WITH_RDKIT)
 
     if(EXISTS "${RDKIT_ROOT}/include/rdkit/GraphMol/GraphMol.h" AND BOOST_INCLUDE_DIR)
         set(HAS_RDKIT ON)
-        include_directories("${RDKIT_ROOT}/include/rdkit")
-        include_directories("${BOOST_INCLUDE_DIR}")
+        # NB: applied per-target (xyzedit_core) below, NOT via global
+        # include_directories() — a global include would leak the conda/pixi
+        # include dir into the FetchContent FLTK subtree, and since that dir sits
+        # inside the source tree (./.pixi) CMake rejects it in FLTK's exported
+        # interface ("prefixed in the source directory") — breaking the build.
+        set(RDKIT_INCLUDE_DIRS "${RDKIT_ROOT}/include/rdkit" "${BOOST_INCLUDE_DIR}")
         # Link RDKit by absolute path (NOT link_directories + -lFoo): a global
         # -L${RDKIT_ROOT}/lib would put the conda/pixi lib dir on the linker's
         # search path and pull its newer glib/gio to satisfy the *system* Pango
@@ -65,6 +77,7 @@ add_library(xyzedit_core STATIC ${CORE_SRC})
 target_include_directories(xyzedit_core PUBLIC src)
 if(HAS_RDKIT)
     target_compile_definitions(xyzedit_core PUBLIC HAS_RDKIT=1)
+    target_include_directories(xyzedit_core SYSTEM PRIVATE ${RDKIT_INCLUDE_DIRS})
     target_link_libraries(xyzedit_core ${RDKIT_LIBS})
 endif()
 
@@ -203,6 +216,13 @@ if(Catch2_FOUND)
     target_link_libraries(xyzedit_tests xyzedit_core Catch2::Catch2WithMain)
     add_test(NAME xyzedit_tests COMMAND xyzedit_tests)
 endif()
+
+# Enable our warning flags on our own targets only (keeps FLTK's build quiet).
+foreach(_t xyzedit_core xyzedit xyzedit-x11 xyzedit_tests)
+    if(TARGET ${_t})
+        target_compile_options(${_t} PRIVATE ${XYZEDIT_WARNINGS})
+    endif()
+endforeach()
 
 # --- Install + packaging (portable tarball) ---
 # Layout: <prefix>/bin/{xyzedit, xyzedit-x11}, <prefix>/lib/*.so (bundled),
