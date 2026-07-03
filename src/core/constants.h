@@ -21,7 +21,8 @@ inline constexpr double kMinAtomRadius = 2.0;       // minimum rendered atom rad
 inline constexpr double kMinPickRadius = 5.0;        // minimum picking radius (px)
 
 // --- Fog ---
-inline constexpr double kFogOpacity = 0.65;
+inline constexpr double kFogNear = 1.0;   // Å of depth before fog starts
+inline constexpr double kMaxFog  = 0.70;  // opacity cap on the deepest atoms
 
 // --- Font ---
 // font_scale (3/4 keys) multiplies the zoom-derived label size. The clamp maxima

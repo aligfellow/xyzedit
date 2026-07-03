@@ -11,7 +11,7 @@ struct RenderSettings {
     double atom_scale = 1.25;        // multiplies the VDW-derived atom radius
     double bond_width = 3.0;         // bond line width, px
     double outline_width = 1.75;     // atom outline width, px
-    double fog_strength = 1.0;       // depth fog, 0 = off .. ~2 = strong
+    double fog_strength = 1.2;       // depth fog, 0 = off .. ~2 = strong
     double gradient_strength = 0.2;  // 0 = flat atoms, >0 = spherical shading
     uint32_t bond_color = 0x808080;  // 0xRRGGBB bond colour (grey by default)
     std::string theme = "dark";      // base16 chrome theme: dark | light
