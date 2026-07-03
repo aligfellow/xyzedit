@@ -230,7 +230,7 @@ void FragPanel::draw() {
     // Hot / expendable status along the bottom, colour-coded to the ring colours:
     // the hot atom in the selection colour, the removed atom in the removal colour.
     if (host_->hot_atom && *host_->hot_atom < host_->fragment.size()) {
-        fl_font(FL_COURIER, 11);
+        fl_font(FL_COURIER_BOLD, 11);
         int tx = vx + 6;
         const int ty = vy + vh - 6;
         auto seg = [&](uint32_t col, const char* s) {
@@ -241,13 +241,13 @@ void FragPanel::draw() {
         char b[32];
         const auto& ha = host_->fragment.atoms[*host_->hot_atom];
         snprintf(b, sizeof(b), "%s%d", ha.symbol.c_str(), *host_->hot_atom);
-        seg(theme::SELECTION_COLOR, b);
-        seg(theme::TEXT_PRIMARY, " hot");
+        seg(theme::TEXT_PRIMARY, b);              // C0 in normal text
+        seg(theme::SELECTION_COLOR, " hot");      // "hot" in the selection colour
         if (host_->expendable_h && *host_->expendable_h < host_->fragment.size()) {
             const auto& ea = host_->fragment.atoms[*host_->expendable_h];
             snprintf(b, sizeof(b), "  %s%d", ea.symbol.c_str(), *host_->expendable_h);
-            seg(theme::HOT_ATOM_COLOR, b);
-            seg(theme::TEXT_PRIMARY, " removed");
+            seg(theme::TEXT_PRIMARY, b);          // H8 in normal text
+            seg(theme::HOT_ATOM_COLOR, " removed");  // "removed" in the removal colour
         }
     }
 }
