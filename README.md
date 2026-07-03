@@ -5,280 +5,174 @@
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
 [![Built with pixi](https://img.shields.io/badge/built%20with-pixi-e5b31b?logo=condaforge&logoColor=white)](https://pixi.sh)
 
-A lightweight, vim-style molecular editor for XYZ files. Fast, native, keyboard-driven. Works over SSH with X11 forwarding.
+A fast, keyboard-driven molecular editor for XYZ files — build, tweak, and clean up
+structures with a vim-style `:` command bar. Every action is a short command; a click-driven
+sidebar mirrors them all if you prefer a mouse. Native and lightweight, so it's just as happy
+over SSH as on the desktop.
 
-Two binaries:
-- **`xyzedit`** — the FLTK GUI, the primary cross-platform frontend (Linux/macOS/Windows)
-- **`xyzedit-x11`** — pure X11, lightweight, vim-style, Linux-only, ideal for clusters and SSH
+- **`xyzedit`** — the GUI (Linux, macOS), the primary frontend.
+- **`xyzedit-x11`** — a tiny pure-X11 build for clusters and SSH (Linux only).
+
+## Why it's nice to use
+
+- **A `:` command for everything** — select, measure, edit, add/remove atoms, merge fragments,
+  optimise — all a keystroke or two away, with history (↑/↓) and `@:` to repeat the last one.
+- **Or just click** — the sidebar (File / View / Fragment / Optimise / Preferences) runs the
+  exact same commands, so you can mix and match.
+- **Measure and set geometry** — query or *set* a distance, angle, or torsion; nudge with `+`/`-`.
+- **Fragment building** — grow a molecule from SMILES (`:smi c1ccccc1`), a bare element
+  (`:atom Mn`), or the built-in fragment library, snapping onto a chosen atom.
+- **Smart hydrogens & bonds** — geometric H placement for any coordination; VDW-based bond
+  perception you can re-run or edit by hand.
+- **Rough optimisation built in** — relax the whole molecule or just your selection with xTB
+  (GFN-FF / GFN2 / g-xTB), right from `:o`.
+- **Trajectories & multi-file** — step through frames and files with `:n` / `:p` / `:j`.
+- **Comfortable to look at** — live appearance tweaks (atom size, bonds, fog, gradients),
+  dark/light themes, saved to your config.
+
+## A quick taste
+
+```
+:s 1-5            select atoms 1–5            :d 1 2 1.54     set the 1–2 distance to 1.54 Å
+:smi c1ccccc1     load benzene as a fragment  :a 1 2 3 109.5  set an angle
+:atom Mn          make a saturated Mn centre  :t 1 2 3 4 180  set a torsion
+:m 7              merge the fragment at atom 7 :swap O 3       turn atom 3 into oxygen
+:o                relax the current selection  :o all gfn2     full GFN2 optimisation
+```
+
+Type `:help` or just `:` in the app for the full list, or see the tables below.
+
+## Commands
+
+Every command has a short and long form (e.g. `:d` = `:dist`). Indices are 1-based; many
+commands act on the current selection when no atoms are given.
+
+| Command | Action |
+|---------|--------|
+| `:s i [i...]` | Select (`:s 1-5`, `:s 1,3,8`, `:s *`, `:s none`) |
+| `:d i j [val]` | Distance — query, or set to `val` Å |
+| `:a i j k [val]` | Angle — query or set (degrees) |
+| `:t i j k l [val]` | Torsion — query or set (degrees) |
+| `:b [i j]` | Toggle a bond (uses the selection if no args) |
+| `:bonds` | Re-detect all bonds from geometry |
+| `:swap sym [i]` | Swap an element in place (bonds unchanged) |
+| `:ah [i...]` / `:dh [i...]` | Add / remove hydrogens |
+| `:del [i...] \| *` | Delete atoms (`:del *` clears all) |
+| `:atom sym [i]` | Make a saturated atom fragment (or merge at atom `i`) |
+| `:smi SMILES` | Load a SMILES fragment |
+| `:smi` | Print the current molecule as SMILES (needs RDKit) |
+| `:f name\|path\|help\|clear` | Load a fragment from the library or an XYZ file |
+| `:inv [i]` | Invert a stereocentre |
+| `:h [i]` / `:hh [i]` | Set the hot atom / cycle the expendable H (or heavy) atom |
+| `:m i` | Merge the loaded fragment at atom `i` |
+| `:o [all] [gfnff\|gfn2\|gxtb] [n=N] [c=N] [m=N] [l=level]` | Geometry optimisation ([details](#geometry-optimisation-o)) |
+| `:w [file]` / `:e file` | Save / open |
+| `:n [N]` / `:p [N]` / `:j N` | Next / previous / jump to frame (falls through to the next file at a boundary) |
+| `@:` | Repeat the last command |
+| `:q` | Quit (`:q!` force, `:wq` save + quit) |
+
+## Keyboard & mouse
+
+| Input | Action |
+|-------|--------|
+| `:` | Command bar (↑/↓ history) |
+| `Esc` | Clear selection / cancel (also cancels a running `:o`) |
+| left-drag | Box-select atoms |
+| right / middle-drag, arrows | Rotate |
+| `wasd` | Pan |
+| scroll, `1` / `2` | Zoom |
+| `+` / `-` | Nudge the active distance/angle/torsion |
+| `3` / `4`, `5` / `6` | Font size, atom size |
+| `n` / `b` / `l` | Toggle atom numbers / bonds / bond lengths |
+| `g` / `G` | Grow / shrink the selection |
+| `z` | Print the current XYZ to stdout |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
+
+## Fragment building
+
+1. Load a fragment: SMILES (`:smi c1ccccc1`), an element (`:atom Mn`), or from the library /
+   a file (`:f` lists the library; `:f /path/to/frag.xyz` loads one).
+2. Pick the **hot atom** — click it in the fragment view (gold ring), or `:h idx`. Click again
+   (or `:h`) to cycle which hydrogen is the expendable one (red ring). For heavy leaving groups
+   (Br, Cl, …) use `:hh` to cycle a heavy expendable atom instead.
+3. Click the target atom in the main view — the fragment snaps on, the expendable atom is
+   removed, and the new atoms are selected.
+4. Optionally relax the join with `:o`.
+
+Library fragments live in `data/fragments/` (methyl, phenyl, cyclohexane, COOH, CF3, CN,
+amide, imidazole, and more).
+
+## Geometry optimisation (`:o`)
+
+Runs [xTB](https://github.com/grimme-lab/xtb) with the FIRE engine. xyzedit finds `xtb` on
+your `PATH` at runtime — nothing is baked in.
+
+**Getting xTB:** download a prebuilt binary from the
+[grimme-lab/g-xtb releases](https://github.com/grimme-lab/g-xtb/tree/main/binaries), extract
+it, and put its `bin/` on your `PATH`. That build does classic xTB (GFN-FF / GFN2) **and**
+g-xTB, so `:o gxtb` works too.
+
+| Argument | Meaning | Default |
+|----------|---------|---------|
+| `all` | Optimise every atom (else just the selection) | selection |
+| `gfn2` / `gxtb` | Method (else GFN-FF) | `gfnff` |
+| `n=N` | Threads (also the Preferences → Cores box, saved to config) | `4` |
+| `c=N` / `m=N` | Charge / spin multiplicity | `0` / `1` |
+| `l=LEVEL` | Convergence: `crude`…`extreme` | `loose` |
+
+With atoms selected, only those move and the rest are constrained — handy for relaxing a
+freshly merged fragment (which is auto-selected). Press **Esc** to cancel; the geometry is
+restored.
+
+```
+:o                 GFN-FF, relax the selection
+:o all             GFN-FF, whole molecule
+:o gfn2 l=tight    GFN2, tight convergence
+:o gxtb            g-xTB
+:o all c=1 m=2     charge +1, doublet, whole molecule
+```
 
 ## Install
 
 ### Prebuilt binaries (Linux x86_64, macOS arm64)
 
-Each release ships self-contained tarballs ([Releases](https://github.com/aligfellow/xyzedit/releases))
-that run with no toolchain — RDKit/Boost are bundled and FLTK is baked in.
+Grab a self-contained tarball from [Releases](https://github.com/aligfellow/xyzedit/releases) —
+RDKit/Boost are bundled and FLTK is baked in, so it runs with no toolchain.
 
 ```bash
-# needs the GitHub CLI (gh) for a private repo; use curl for a public one
+# `gh` (GitHub CLI) works for private repos; use curl for a public one
 gh release download --repo aligfellow/xyzedit --pattern '*-linux-x86_64.tar.xz'   # or *-macos-arm64.tar.xz
 tar -xf xyzedit-*.tar.xz
 ./xyzedit-*/bin/xyzedit molecule.xyz          # or add its bin/ to PATH
 ```
 
-For `:o` optimization, also put an [xTB binary](#xtb-for-geometry-optimization) on your `PATH`.
+**Windows:** use [WSL](https://learn.microsoft.com/windows/wsl/) and follow the Linux steps —
+the Linux build runs natively there, `:o`/xTB included.
 
-**Windows:** use [WSL](https://learn.microsoft.com/windows/wsl/) and follow the Linux
-instructions — the Linux build runs natively under WSL, including `:o`/xTB. (There is no
-native Windows build; comp-chem workflows generally have a Linux environment anyway.)
+### Build from source
 
-### Build from source (any platform, older Linux, clusters)
+Uses [pixi](https://pixi.sh) for a reproducible environment (RDKit/Boost from conda-forge;
+FLTK built from source):
 
 ```bash
+curl -fsSL https://pixi.sh/install.sh | sh      # once
 git clone <repo> && cd xyzedit
-pixi run build            # builds build/bin/xyzedit (+ xyzedit-x11 on Linux)
-
-./build/bin/xyzedit molecule.xyz        # GUI
-./build/bin/xyzedit-x11 molecule.xyz    # lightweight X11 (Linux)
+pixi run build        # -> build/bin/xyzedit (+ xyzedit-x11 on Linux)
+pixi run test         # ctest
+pixi run package      # -> a self-contained tarball
 ```
 
-Prebuilt tarballs target the current LTS (glibc 2.39); on older systems / HPC clusters build from source. See [Build](#build) for details and [Cluster notes](#cluster-notes).
-
-## Features
-
-- Load, view, and edit XYZ molecular structure files
-- Multi-frame XYZ trajectory support (`:n`/`:p` or `:N` to navigate; rolls over into the next/previous file when at a boundary)
-- Multi-file XYZ support (`:n`/`:p` or `:N` to navigate)
-- Vim-style `:` command bar with history (Up/Down arrows, `@:` to repeat last command)
-- Distance, angle, and torsion editing with `+`/`-` nudge keys
-- Bond detection using xyzgraph-style VDW thresholds with geometric cleanup
-- Fragment library: merge pre-built XYZ or SMILES-generated fragments
-- Geometric hydrogen placement for any coordination number (tetrahedral through octahedral+)
-- Rough optimization via xTB (`:o` for GFN-FF, `:o gfn2` for GFN2-xTB, `:o gxtb` for g-xTB, with charge/mult support)
-- Stereocenter inversion (`:inv`)
-- Element swap (`:swap`), atom addition (`:atom`), deletion (`:del`)
-- Undo/redo (Ctrl+Z/Y), dark/light themes (`-d`/`-l`)
-- Keyboard zoom (`1`/`2`) and mouse scroll zoom
-- Font scaling (`3`/`4`), atom size (`5`/`6`), atom numbers (`n`), bond lengths (`l`)
-- Print XYZ to stdout (`z`)
-- **Interactive GUI (`xyzedit`):** menu-driven sidebar (File / View / Fragment / Optimise / Preferences / Help), each opening a panel; every button runs the same command as its keypress. Fragment merge/swap modes, a distance/angle/torsion slider (Edit), and method/level optimisation controls
-- **Appearance preferences** (atom size, bond width/colour, outline, fog, spherical atom gradients, base16 dark/light theme) editable live and saved to `~/.config/xyzedit/config`
-
-## Build
-
-### With [pixi](https://pixi.sh) (recommended)
-
-[pixi](https://pixi.sh) provides a reproducible, project-local build environment from a
-committed lockfile — no global conda env, no manual dependency hunting.
-
-```bash
-# 1. Install pixi (once): https://pixi.sh/latest/#installation
-curl -fsSL https://pixi.sh/install.sh | sh
-
-# 2. Build, test, package
-pixi run build       # configure + build (Ninja) into build/
-pixi run test        # ctest
-pixi run package     # cpack -> build/xyzedit-<version>-linux-x86_64.tar.xz
-```
-
-`pixi run build` fetches RDKit (C++ libs + headers) and Boost from conda-forge into a
-project-local `.pixi/` env, then builds. **FLTK 1.4 is built from source** via CMake
-`FetchContent` and statically linked — no system FLTK needed. Only the base desktop stack
-(glibc, X11, cairo/pango) must be present. Use `pixi shell` for an interactive dev shell.
-
-### Without pixi
-
-You can build against system/other-managed dependencies directly with CMake:
-
-```bash
-cmake -B build            # add -DWITH_RDKIT=OFF to skip SMILES
-cmake --build build -j
-```
-
-Needs a C++20 compiler, CMake ≥ 3.18, and X11 dev headers. RDKit (for `:smi`) is
-auto-detected from `$CONDA_PREFIX`/`/usr`; without it, `:smi` is disabled but element
-input and XYZ fragments still work. FLTK 1.4 is built from source by default; to use a
-prebuilt FLTK instead, pass `-DFLTK_LIB=/path/to/libfltk.so` (optionally with
-`-DFLTK_INCLUDE_DIR=...`).
-
-### Build outputs
-
-```
-build/bin/xyzedit       — FLTK GUI version (primary frontend, all platforms)
-build/bin/xyzedit-x11   — pure X11, keyboard-driven (Linux only)
-```
-
-### xTB for geometry optimization
-
-The `:o` command shells out to the [xTB](https://github.com/grimme-lab/xtb) binary,
-resolved from `PATH` at runtime (nothing is compiled into xyzedit). Recommended: grab a
-prebuilt, statically-linked binary from the
-[grimme-lab/g-xtb releases](https://github.com/grimme-lab/g-xtb/tree/main/binaries)
-(Linux/macOS/Windows), extract it, and put its `bin/` on your `PATH`:
-
-```bash
-tar xf xtb-6.7.1-gxtb-*-linux-x86_64.tar.xz
-export PATH="$PWD/xtb-6.7.1/bin:$PATH"     # persist in your shell rc
-```
-
-That build doubles as classic xTB (GFN-FF/GFN2) **and** g-xTB (`:o gxtb`), needs no
-parameter files, and is found automatically inside `pixi run`/`pixi shell` (which inherit
-your `PATH`). Any xTB ≥ 6.6 works for GFN-FF/GFN2; `gxtb` specifically needs a g-xtb build.
-
-### Portable tarball (Linux)
-
-`pixi run package` (or `cpack` from `build/`) produces a self-contained tarball that runs
-with no pixi/conda/toolchain: RDKit/Boost are bundled in `lib/` (found via
-`$ORIGIN/../lib`), FLTK is statically linked, and `data/fragments` installs under
-`share/xyzedit`.
-
-```
-xyzedit-<version>-linux-x86_64/
-├── bin/{xyzedit, xyzedit-x11}
-├── lib/            # bundled RDKit + Boost closure
-└── share/xyzedit/fragments/
-```
-
-Only the base desktop stack (glibc, X11, cairo/pango, OpenGL) is assumed on the target.
-`xtb` remains an external `PATH` dependency (install separately, above).
-
-### Cluster / older Linux notes
-
-- **Old glibc**: prebuilt tarballs target glibc 2.39 and won't run on older systems — build
-  from source with `pixi run build` (the lightweight `xyzedit-x11` is ideal for SSH).
-- **Stale `build/`** (`Does not match the generator used previously`): remove it once with
-  `rm -rf build && pixi run build`.
-
-## Usage
-
-```
-xyzedit [options] [file.xyz]        # GUI (primary)
-xyzedit-x11 [options] [file.xyz]    # lightweight X11 (Linux)
-
-Options:
-  -h    Show help
-  -d    Dark theme (default)
-  -l    Light theme
-```
-
-## Keys
-
-| Key | Action |
-|-----|--------|
-| `:` | Command mode |
-| `Esc` | Clear selection / cancel |
-| `wasd` | Pan |
-| arrows | Rotate |
-| left-drag | Box-select atoms (replace selection) |
-| right/middle-drag | Rotate |
-| `1` `2` | Zoom in/out |
-| scroll | Zoom |
-| `+` `-` | Nudge distance/angle/torsion |
-| `3` `4` | Font size |
-| `5` `6` | Atom size |
-| `n` `b` `l` | Toggle numbers/bonds/lengths |
-| `z` | Print XYZ to stdout |
-| `g` `G` | Grow/shrink selection | 
-| `h` | Show help |
-| `Ctrl+Z/Y` | Undo/redo |
-
-## Commands
-
-| Command | Action |
-|---------|--------|
-| `:d i j [val]` | Distance (query or set) |
-| `:a i j k [val]` | Angle |
-| `:t i j k l [val]` | Torsion |
-| `:b [i j]` | Toggle bond (uses selection if no args) |
-| `:bonds` | Re-detect all bonds from geometry (VDW thresholds) |
-| `:s i [i...]` | Toggle selection (`:s 1-5`, `:s 1,3,8`, `:s *`, `:s none`) |
-| `:swap sym [i]` | Swap element in place (bonds unchanged) |
-| `:ah [i...]` | Add hydrogen |
-| `:dh [i...]` | Remove hydrogen |
-| `:del [i...] \| *` | Delete atoms (`:del *` deletes all) |
-| `:atom sym [i]` | Generate saturated atom as fragment, or merge at atom i |
-| `:f name\|path\|help\|clear` | Load fragment from library name or XYZ file path |
-| `:inv [i]` | Invert stereocenter |
-| `:smi SMILES` | Load SMILES fragment |
-| `:smi` | Output current molecule as SMILES to stdout (requires RDKit) |
-| `:h [i]` | Set hot atom / cycle expendable H |
-| `:hh [i]` | Set hot atom / cycle expendable heavy (non-H) terminal atom |
-| `:m i` | Merge fragment at atom |
-| `:o [all] [gfnff\|gfn2\|gxtb] [n=N] [c=N] [m=N] [l=loose]` | Geometry optimization (see below) |
-| `:err` | Show last full error message (GUI) |
-| `:w [file]` | Save |
-| `:e file` | Open |
-| `:n [N]` / `:p [N]` (or `:N`) | Next/prev frame (step N, default 1); falls through to next/previous file at a boundary |
-| `:j N` | Jump to frame N (1-based, within the current file) |
-| `@:` | Repeat last command |
-| `:q` | Quit (`:q!` force, `:wq` save+quit) |
-
-## Fragment workflow
-
-1. Type SMILES (*e.g.* `:smi c1ccccc1`), element (`:atom Mn`), or load an XYZ fragment (`:f` lists available fragments) or from file (`:f /path/to/file.xyz`)
-2. Click atom (or `:h idx`) in fragment viewer to select as hot atom (gold ring) — click again (or `:h`) to cycle expendable H (red ring)
-3. For non-H terminal removal (*e.g.* Br, Cl leaving groups), click again to cycle the expendable atom (red ring) or use `:hh` to cycle heavy expendable, or `:hh idx` for direct hot atom selection with heavy atom as expendable.
-4. Click target atom in main viewport — fragment merges, expendable atom removed, new atoms highlighted
-5. Optionally pre-optimise merged selection with `:o` (see below)
-
-Pre-built fragments in `data/fragments/`: CH3, OH, NH2, phenyl, benzene, cyclohexane, COOH, CF3, CN, CHO, SH, PH3, NO2, vinyl, ethylene, acetyl, isopropyl.
-
-## Geometry optimization (`:o`)
-
-Runs [xTB](https://github.com/grimme-lab/xtb) geometry optimization using the FIRE engine. xyzedit finds the `xtb` executable on your `PATH` at runtime.
-
-**Installing xTB:** grab a prebuilt, statically-linked binary for your platform from the
-[grimme-lab/g-xtb releases](https://github.com/grimme-lab/g-xtb/tree/main/binaries)
-(Linux/macOS/Windows), extract it, and put its `bin` directory on your `PATH`. That build
-doubles as both classic xTB (GFN-FF / GFN2) **and** g-xTB (`--gxtb`), so it unlocks every
-method below. Any xTB >= 6.6 works for GFN-FF/GFN2; the `gxtb` method specifically needs a
-g-xtb build.
-
-**Syntax:** `:o [all] [gfnff|gfn2|gxtb] [n=N] [c=N] [m=N] [l=LEVEL]`
-
-| Argument | Description | Default |
-|----------|-------------|---------|
-| `all` | Optimize all atoms (full optimization) | partial (selection only) |
-| `gfn2` | Use GFN2-xTB method (slower, more accurate) | `gfnff` |
-| `gxtb` | Use g-xTB method (needs a [g-xtb](https://github.com/grimme-lab/g-xtb) build of xtb) | `gfnff` |
-| `n=N` | xTB OpenMP thread count (`OMP_NUM_THREADS`) | `4` (Preferences: Cores) |
-| `c=N` | Charge | 0 |
-| `m=N` | Spin multiplicity | 1 |
-| `l=LEVEL` | Convergence level | `loose` |
-
-The **Cores** value in the Optimise panel is persisted to the config file and reloaded on
-next launch. xyzedit sets a fixed `OMP_STACKSIZE=4G` (and raises the stack `rlimit` on
-Linux/macOS) before invoking xTB to avoid the classic large-molecule stack-overflow crash.
-If `OMP_NUM_THREADS` matters to you, `n=N` (or the Cores box) is authoritative.
-
-**Convergence levels:** `crude`, `sloppy`, `loose`, `lax`, `normal`, `tight`, `vtight`, `extreme` (xTB flags)
-
-**Partial vs full optimization:**
-- With atoms selected (`:s` or click): the selected atoms are optimized. All other atoms are constrained (`$constrain` with force constant 5.0), so neighboring atoms are essentially fixed but may still shift slightly. The status bar shows e.g. `GFN-FF (8/45 atoms)`.
-- Without selection: full optimization of all atoms.
-- After a fragment merge (`:m`), the new atoms are auto-selected — run `:o` to relax the join region.
-
-**Examples:**
-```
-:o                   GFN-FF, loose, partial (selection)
-:o all               GFN-FF, loose, full molecule
-:o gfn2              GFN2-xTB, loose, partial
-:o gfn2 l=tight      GFN2-xTB, tight convergence
-:o gxtb              g-xTB, loose, partial
-:o gfn2 n=8          GFN2-xTB on 8 threads
-:o all c=1 m=2       GFN-FF, charge +1, doublet, full
-```
-
-Press **Esc** to cancel a running optimization (geometry is restored).
+Prebuilt tarballs target current desktop Linux (glibc 2.39); on older systems or clusters,
+build from source — one `pixi run build`. To use a system/prebuilt FLTK instead of the
+source build, pass `-DFLTK_LIB=/path/to/libfltk`.
 
 ## Acknowledgements
 
-- van der Waals Radii: Jorge Charry and Alexandre Tkatchenko, J. Chem. Theory Comput., 2024, 20, 7469–7478. [DOI](https://doi.org/10.1021/acs.jctc.4c00784). (*via* [**xyzgraph**](https://github.com/aligfellow/xyzgraph)) 
-- Bond detection: element-pair VDW thresholds with geometric cleanup (from [**xyzgraph**](https://github.com/aligfellow/xyzgraph)) 
+- van der Waals radii: Charry & Tkatchenko, *J. Chem. Theory Comput.* 2024, **20**, 7469–7478.
+  [DOI](https://doi.org/10.1021/acs.jctc.4c00784) — via [**xyzgraph**](https://github.com/aligfellow/xyzgraph).
+- Bond detection: element-pair VDW thresholds with geometric cleanup (from
+  [**xyzgraph**](https://github.com/aligfellow/xyzgraph)).
 
 ## Contributors
 
 - [James O'Brien (@JamesOBrien2)](https://github.com/JamesOBrien2) — optimisation integration.
-
-## Future work
-
-- CI-built precompiled binaries against modern FLTK for Linux/macOS/Windows.
