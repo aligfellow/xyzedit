@@ -39,6 +39,7 @@ private:
     std::vector<Row> rows_;
     Fl_Choice* theme_ = nullptr;
     Fl_Choice* bond_color_ = nullptr;
+    Fl_Choice* shading_ = nullptr;
 
     void add_row(const char* label, double lo, double hi, double* target, double def);
     void apply_all();
@@ -47,6 +48,7 @@ private:
     static void input_cb(Fl_Widget*, void* data);
     static void theme_cb(Fl_Widget*, void* data);
     static void bond_color_cb(Fl_Widget*, void* data);
+    static void shading_cb(Fl_Widget*, void* data);
     static void save_cb(Fl_Widget*, void* data);
 };
 

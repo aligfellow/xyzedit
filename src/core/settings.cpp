@@ -59,6 +59,7 @@ void load_settings() {
             else if (key == "outline_width")    s.outline_width = std::stod(val);
             else if (key == "fog_strength")     s.fog_strength = std::stod(val);
             else if (key == "gradient_strength") s.gradient_strength = std::stod(val);
+            else if (key == "simple_shading")   s.simple_shading = (std::stoi(val) != 0);
             else if (key == "bond_color")       s.bond_color = std::stoul(val, nullptr, 0);
             else if (key == "theme")            s.theme = val;
             else if (key == "opt_threads")      s.opt_threads = std::max(1, std::stoi(val));
@@ -79,6 +80,7 @@ void save_settings() {
       << "outline_width = " << s.outline_width << "\n"
       << "fog_strength = " << s.fog_strength << "\n"
       << "gradient_strength = " << s.gradient_strength << "\n"
+      << "simple_shading = " << (s.simple_shading ? 1 : 0) << "  # 1 = fewer cel-shade bands\n"
       << "bond_color = " << s.bond_color << "  # 0 = default grey, else decimal 0xRRGGBB\n"
       << "opt_threads = " << s.opt_threads << "  # xTB OpenMP thread count\n";
 }

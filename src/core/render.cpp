@@ -191,7 +191,10 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
             contrast_text(r, g, b, lr, lg, lb);
             lbl = std::to_string(da.idx);
         }
-        int cel_stops = (da.Z == 1) ? 2 : 3;  // H is small; fewer bands, element-based
+        // Element-based cel-shade bands (H is small -> fewer); simple_shading drops
+        // one more (H flat, heavier 2) for cheaper drawing over SSH.
+        int cel_stops = (da.Z == 1) ? 2 : 3;
+        if (settings().simple_shading) cel_stops -= 1;
         scene.atoms.push_back({da.idx, da.sx, da.sy, da.sz, radius, r, g, b, ring,
                                lbl, lr, lg, lb, lsz, hr, hg, hb, sr, sg, sb, cel_stops});
     }

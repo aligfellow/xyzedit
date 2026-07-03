@@ -124,10 +124,12 @@ void MolViewport::draw() {
 
             // Highlight/base/shadow cel-shade (light from the upper-left), or flat
             // when tiny. Stops are element-based (H=2, heavier=3) so the look is
-            // consistent regardless of zoom; each band is one fill op.
-            if (settings().gradient_strength > 0.0 && R >= 3.0) {
+            // consistent regardless of zoom; each band is one fill op. While
+            // dragging, drop one band (H->flat, heavier->2) to halve the fill ops
+            // over SSH — restored on release.
+            const int steps = dragging_ ? ra.cel_stops - 1 : ra.cel_stops;
+            if (settings().gradient_strength > 0.0 && R >= 3.0 && steps >= 2) {
                 const double hx = cx - 0.30 * R, hy = cy - 0.30 * R;  // highlight centre
-                const int steps = ra.cel_stops;
                 for (int k = steps; k >= 1; --k) {
                     double f = static_cast<double>(k) / steps;  // 1 = edge .. small = centre
                     auto lerp = [f](unsigned char a, unsigned char b, double t) {
@@ -296,9 +298,13 @@ int MolViewport::handle(int event) {
                     do_callback();
                 }
             }
+            bool was_dragging = dragging_;
             box_selecting_ = false;
             dragging_ = false;
             drag_button_ = 0;
+            // A rotate/pan drag ends here without hitting the redraw paths above;
+            // repaint so the reduced-detail drag frame is replaced by full shading.
+            if (was_dragging) redraw();
             return 1;
         }
 

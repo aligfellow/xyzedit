@@ -92,6 +92,14 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
     bond_color_->value(bsel);
     bond_color_->callback(bond_color_cb, this);
 
+    // Cel-shade detail (with the Gradient slider at 0 for fully flat). Fewer bands
+    // is cheaper to draw over SSH.
+    shading_ = mk_choice("Shading");
+    shading_->add("full");
+    shading_->add("simple");
+    shading_->value(s.simple_shading ? 1 : 0);
+    shading_->callback(shading_cb, this);
+
     auto* save = new Fl_Button(0, 0, 10, 24, "Save to config");
     save->box(FL_RFLAT_BOX);
     save->color(theme::fl_rgb(theme::BG_TOOLBAR));
@@ -113,7 +121,7 @@ void PreferencesPanel::layout_children() {
     // panel is short so everything stays visible.
     int cw = std::min(w() - 2 * PAD, MAX_W);
     int gx = x() + (w() - cw) / 2;
-    int items = static_cast<int>(rows_.size()) + 2;  // sliders + theme + bond colour
+    int items = static_cast<int>(rows_.size()) + 3;  // sliders + theme + bond colour + shading
     int save_h = 22;
     int avail = h() - 2 * PAD - save_h - 4;
     int step = std::clamp(avail / std::max(items, 1), LBL + 14, LBL + ROWH + GAP);
@@ -126,7 +134,8 @@ void PreferencesPanel::layout_children() {
         cy += step;
     }
     theme_->resize(gx, cy + LBL, cw, step - LBL - 3);      cy += step;
-    bond_color_->resize(gx, cy + LBL, cw, step - LBL - 3); cy += step + 2;
+    bond_color_->resize(gx, cy + LBL, cw, step - LBL - 3); cy += step;
+    shading_->resize(gx, cy + LBL, cw, step - LBL - 3);    cy += step + 2;
     child(children() - 1)->resize(gx, cy, cw, save_h);     // Save button (last child)
 }
 
@@ -163,6 +172,12 @@ void PreferencesPanel::bond_color_cb(Fl_Widget* w, void* data) {
     if (d->on_change_) d->on_change_();
 }
 
+void PreferencesPanel::shading_cb(Fl_Widget* w, void* data) {
+    auto* d = static_cast<PreferencesPanel*>(data);
+    settings().simple_shading = (static_cast<Fl_Choice*>(w)->value() == 1);
+    if (d->on_change_) d->on_change_();
+}
+
 void PreferencesPanel::save_cb(Fl_Widget*, void*) { save_settings(); }
 
 void PreferencesPanel::retheme() {
@@ -174,7 +189,7 @@ void PreferencesPanel::retheme() {
         r.input->color(theme::fl_rgb(theme::BG_VIEWPORT));
         r.input->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     }
-    for (Fl_Choice* c : {theme_, bond_color_}) {
+    for (Fl_Choice* c : {theme_, bond_color_, shading_}) {
         c->color(theme::fl_rgb(theme::BG_VIEWPORT));
         c->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
         c->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
