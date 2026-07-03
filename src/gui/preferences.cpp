@@ -87,6 +87,7 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
     add_row("Outline width", 0.0, 5.0, &s.outline_width,     d.outline_width);
     add_row("Fog",           0.0, 2.0, &s.fog_strength,      d.fog_strength);
     add_row("Gradient",      0.0, 0.5, &s.gradient_strength, d.gradient_strength);
+    add_row("Atom theming",  0.0, 1.0, &s.atom_theme,        d.atom_theme);
 
     auto mk_choice = [&](const char* label) {
         auto* c = new CleanChoice(0, 0, 10, ROWH, label);
@@ -137,12 +138,6 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
     highlight_->value(hsel);
     highlight_->callback(highlight_cb, this);
 
-    atom_theme_ = mk_choice("Atom colours");
-    atom_theme_->add("CPK");     // 0 — standard
-    atom_theme_->add("themed");  // 1 — graded toward the palette (overrides untouched)
-    atom_theme_->value(std::clamp(s.atom_theme, 0, 1));
-    atom_theme_->callback(atom_theme_cb, this);
-
     // Cel-shade detail (fewer bands = cheaper over SSH). The Gradient slider sets
     // the shading intensity. Options are ordered to match atom_shading (0/1/2).
     shading_ = mk_choice("Shading");
@@ -175,7 +170,7 @@ void PreferencesPanel::layout_children() {
     // panel is short so everything stays visible.
     int cw = std::min(w() - 2 * PAD, MAX_W);
     int gx = x() + (w() - cw) / 2;
-    int items = static_cast<int>(rows_.size()) + 6;  // sliders + 6 choices
+    int items = static_cast<int>(rows_.size()) + 5;  // sliders + 5 choices
     int save_h = 22;
     int avail = h() - 2 * PAD - save_h - 4;
     int step = std::clamp(avail / std::max(items, 1), LBL + 14, LBL + ROWH + GAP);
@@ -191,7 +186,6 @@ void PreferencesPanel::layout_children() {
     bond_color_->resize(gx, cy + LBL, cw, step - LBL - 3);    cy += step;
     outline_color_->resize(gx, cy + LBL, cw, step - LBL - 3); cy += step;
     highlight_->resize(gx, cy + LBL, cw, step - LBL - 3);     cy += step;
-    atom_theme_->resize(gx, cy + LBL, cw, step - LBL - 3);    cy += step;
     shading_->resize(gx, cy + LBL, cw, step - LBL - 3);       cy += step + 2;
     child(children() - 1)->resize(gx, cy, cw, save_h);     // Save button (last child)
 }
@@ -253,12 +247,6 @@ void PreferencesPanel::highlight_cb(Fl_Widget* w, void* data) {
     if (d->on_set_theme_) d->on_set_theme_(settings().theme);
 }
 
-void PreferencesPanel::atom_theme_cb(Fl_Widget* w, void* data) {
-    auto* d = static_cast<PreferencesPanel*>(data);
-    settings().atom_theme = static_cast<Fl_Choice*>(w)->value();  // 0 CPK / 1 themed
-    if (d->on_change_) d->on_change_();
-}
-
 void PreferencesPanel::shading_cb(Fl_Widget* w, void* data) {
     auto* d = static_cast<PreferencesPanel*>(data);
     settings().atom_shading = static_cast<Fl_Choice*>(w)->value();  // 0 flat / 1 simple / 2 full
@@ -276,7 +264,7 @@ void PreferencesPanel::retheme() {
         r.input->color(theme::fl_rgb(theme::BG_VIEWPORT));
         r.input->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     }
-    for (Fl_Choice* c : {theme_, bond_color_, outline_color_, highlight_, atom_theme_, shading_}) {
+    for (Fl_Choice* c : {theme_, bond_color_, outline_color_, highlight_, shading_}) {
         c->color(theme::fl_rgb(theme::BG_VIEWPORT));
         c->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
         c->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));

@@ -245,11 +245,10 @@ void apply(const std::string& name) {
     if (p) apply_base16(*p);
 }
 
-uint32_t themed_atom(uint32_t rgb) {
+uint32_t themed_atom(uint32_t rgb, double amount) {
     double h, s, v;
     rgb_to_hsv(rgb, h, s, v);
     if (s < 0.08) return rgb;  // near-greys/whites (C, H, metals) keep their CPK colour
-    constexpr double amount = 0.5;  // blend saturation halfway toward the theme
     double s2 = std::clamp(s + amount * (g_theme_sat - s), 0.0, 1.0);
     return hsv_to_rgb(h, s2, v);
 }

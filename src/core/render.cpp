@@ -175,10 +175,10 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
 
         double depth = max_z - da.sz;
         uint32_t base_color = cpk_color(da.Z);
-        // Themed mode grades CPK toward the palette, but never touches an element the
-        // user has explicitly overridden (that colour is gospel).
-        if (settings().atom_theme && !element_overridden(da.Z))
-            base_color = colors::themed_atom(base_color);
+        // Grade CPK toward the palette by the atom_theme amount, but never touch an
+        // element the user has explicitly overridden (that colour is gospel).
+        if (settings().atom_theme > 0.0 && !element_overridden(da.Z))
+            base_color = colors::themed_atom(base_color, settings().atom_theme);
         unsigned char r, g, b;
         fog_color(base_color, depth, z_range, bg_color, 1.0, r, g, b);
 
