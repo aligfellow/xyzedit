@@ -11,7 +11,7 @@ permissions:
 jobs:
   linux:
     name: Linux tarball
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -19,7 +19,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            g++-12 xvfb \
+            g++-14 xvfb \
             libx11-dev libxext-dev libxft-dev libxinerama-dev libxcursor-dev \
             libxrender-dev libxfixes-dev libcairo2-dev libpango1.0-dev \
             libglib2.0-dev libfontconfig1-dev
@@ -31,7 +31,7 @@ jobs:
 
       - name: Build + test
         env:
-          CXX: g++-12
+          CXX: g++-14
         run: |
           pixi run build
           pixi run test

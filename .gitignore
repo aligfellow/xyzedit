@@ -10,5 +10,4 @@ CLAUDE*
 *.a
 *.so
 deps/
-# pixi environment
 .pixi/
