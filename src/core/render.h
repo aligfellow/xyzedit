@@ -20,6 +20,7 @@ struct RenderAtom {
     int label_size;
     unsigned char hr, hg, hb; // gradient highlight (centre) - toward yellow
     unsigned char sr, sg, sb; // gradient shadow (edge) - toward blue
+    int cel_stops;            // cel-shade bands: 2 for H, 3 for heavier atoms
 };
 
 // A renderable bond line.

@@ -122,12 +122,12 @@ void MolViewport::draw() {
             const auto& ra = scene.atoms[cmd.index];
             const double cx = ra.sx, cy = ra.sy, R = ra.radius;
 
-            // Atom fill: flat, or a radial highlight->base->shadow gradient whose
-            // bright spot is offset toward the upper-left (light from that side).
-            // Tiny atoms draw flat (gradient bands wouldn't be visible and cost draws).
+            // Highlight/base/shadow cel-shade (light from the upper-left), or flat
+            // when tiny. Stops are element-based (H=2, heavier=3) so the look is
+            // consistent regardless of zoom; each band is one fill op.
             if (settings().gradient_strength > 0.0 && R >= 3.0) {
                 const double hx = cx - 0.30 * R, hy = cy - 0.30 * R;  // highlight centre
-                const int steps = std::clamp(static_cast<int>(R / 2.5), 4, 12);  // scale with size
+                const int steps = ra.cel_stops;
                 for (int k = steps; k >= 1; --k) {
                     double f = static_cast<double>(k) / steps;  // 1 = edge .. small = centre
                     auto lerp = [f](unsigned char a, unsigned char b, double t) {

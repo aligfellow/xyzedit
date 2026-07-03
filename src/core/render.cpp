@@ -122,11 +122,13 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
                 const auto& ai = draw_atoms[i];
                 const auto& aj = draw_atoms[j];
 
-                // Clip bond at 3D sphere surfaces, then project
+                // Clip bond at the 3D sphere surfaces (matching the drawn radius,
+                // incl. the user's atom_scale) so bonds meet atoms cleanly at any size.
+                double as = settings().atom_scale;
                 double si = (ai.Z == 1) ? constants::kAtomScaleH : constants::kAtomScaleHeavy;
-                double ri3 = vdw_radius(ai.Z) * si;
+                double ri3 = vdw_radius(ai.Z) * si * as;
                 double sj = (aj.Z == 1) ? constants::kAtomScaleH : constants::kAtomScaleHeavy;
-                double rj3 = vdw_radius(aj.Z) * sj;
+                double rj3 = vdw_radius(aj.Z) * sj * as;
 
                 // 3D distance from screen deltas and z
                 double dx = aj.sx - ai.sx, dy = aj.sy - ai.sy;
@@ -189,8 +191,9 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
             contrast_text(r, g, b, lr, lg, lb);
             lbl = std::to_string(da.idx);
         }
+        int cel_stops = (da.Z == 1) ? 2 : 3;  // H is small; fewer bands, element-based
         scene.atoms.push_back({da.idx, da.sx, da.sy, da.sz, radius, r, g, b, ring,
-                               lbl, lr, lg, lb, lsz, hr, hg, hb, sr, sg, sb});
+                               lbl, lr, lg, lb, lsz, hr, hg, hb, sr, sg, sb, cel_stops});
     }
 
     // Build unified draw order (back to front by z-depth)
