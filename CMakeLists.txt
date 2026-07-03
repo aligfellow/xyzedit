@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-project(xyzedit LANGUAGES CXX)
+project(xyzedit VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -57,14 +57,11 @@ if(HAS_RDKIT)
     target_link_libraries(xyzedit_core ${RDKIT_LIBS})
 endif()
 
-# --- xTB binary (optional, for :opt command) ---
-find_program(XTB_BINARY xtb PATHS "$ENV{CONDA_PREFIX}/bin" ENV PATH)
-if(XTB_BINARY)
-    message(STATUS "xTB: found ${XTB_BINARY}")
-    target_compile_definitions(xyzedit_core PUBLIC XTB_BINARY_PATH="${XTB_BINARY}")
-else()
-    message(STATUS "xTB: not found (will check PATH at runtime)")
-endif()
+# --- xTB (runtime dependency, for the :o command) ---
+# xTB is launched as a subprocess and resolved from PATH at runtime
+# (find_on_path in optimizer.cpp). No path is baked into the binary, so release
+# builds stay portable. Install a g-xtb build of xtb and put it on PATH.
+message(STATUS "xTB: resolved from PATH at runtime (not linked, not baked in)")
 
 # --- xyzedit (pure X11, lightweight — only if X11 available) ---
 find_package(X11 QUIET)
@@ -76,7 +73,7 @@ if(X11_FOUND)
     target_link_libraries(xyzedit xyzedit_core ${X11_LIBRARIES})
     set_target_properties(xyzedit PROPERTIES
         BUILD_RPATH "${RDKIT_ROOT}/lib"
-        INSTALL_RPATH "$ORIGIN/lib"
+        INSTALL_RPATH "$ORIGIN/../lib"
     )
     message(STATUS "X11 binary: enabled")
 else()
@@ -125,7 +122,7 @@ if(FLTK_OK)
 
     set_target_properties(xyzedit-gui PROPERTIES
         BUILD_RPATH "${RDKIT_ROOT}/lib"
-        INSTALL_RPATH "$ORIGIN/lib"
+        INSTALL_RPATH "$ORIGIN/../lib"
     )
     message(STATUS "FLTK GUI: enabled (xyzedit-gui)")
 else()
@@ -149,3 +146,31 @@ if(Catch2_FOUND)
     target_link_libraries(xyzedit_tests xyzedit_core Catch2::Catch2WithMain)
     add_test(NAME xyzedit_tests COMMAND xyzedit_tests)
 endif()
+
+# --- Install + packaging (portable tarball) ---
+# Layout: <prefix>/bin/xyzedit[-gui], <prefix>/lib/*.so (bundled),
+#         <prefix>/share/xyzedit/fragments/*.xyz.
+# resolve_data_dir() finds fragments via <exe>/../share/xyzedit/fragments and
+# the binaries carry INSTALL_RPATH $ORIGIN/../lib to load the bundled libs.
+if(FLTK_OK)
+    install(TARGETS xyzedit-gui RUNTIME DESTINATION bin)
+endif()
+if(TARGET xyzedit)
+    install(TARGETS xyzedit RUNTIME DESTINATION bin)
+endif()
+install(DIRECTORY data/fragments DESTINATION share/xyzedit)
+
+# Copy the non-system runtime libs (RDKit/Boost/FLTK/...) next to the binary so
+# the package runs without conda. Linux only for now (macOS/Windows later).
+if(UNIX AND NOT APPLE AND FLTK_OK)
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/bundle_linux_libs.cmake.in"
+                   "${CMAKE_CURRENT_BINARY_DIR}/bundle_linux_libs.cmake" @ONLY)
+    install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/bundle_linux_libs.cmake")
+endif()
+
+set(CPACK_PACKAGE_NAME "xyzedit")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_FILE_NAME "xyzedit-${PROJECT_VERSION}-linux-x86_64")
+set(CPACK_GENERATOR "TGZ")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Terminal/GUI XYZ molecular structure editor")
+include(CPack)

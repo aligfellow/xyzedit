@@ -75,8 +75,23 @@ The `:o` command uses the [xTB](https://github.com/grimme-lab/xtb) binary for ro
 conda install -c conda-forge xtb
 ```
 
-xTB is detected at build time from the conda env and the path is compiled in. If not found at build time, it falls back to PATH lookup at runtime. 
-- if using a precompiled binary, ensure that xTB is available on PATH
+xTB is resolved from `PATH` at runtime (no path is compiled into the binary), so the
+same build is portable — just ensure `xtb` is on `PATH`. See [Geometry optimization](#geometry-optimization-o)
+for installing a g-xtb build that also enables the `gxtb` method.
+
+### Portable tarball (Linux)
+
+`cpack` builds a self-contained tarball that runs without conda — the RDKit/Boost/FLTK
+runtime libraries are bundled next to the binary (found via `$ORIGIN/../lib`), and
+`data/fragments` is installed under `share/xyzedit`:
+
+```bash
+cd build && cpack           # -> xyzedit-<version>-linux-x86_64.tar.gz
+```
+
+Layout: `bin/xyzedit[-gui]`, `lib/*.so` (bundled deps), `share/xyzedit/fragments/`.
+Only the base desktop stack (glibc, X11, cairo/pango, OpenGL) is assumed present on the
+target. `xtb` is still an external `PATH` dependency (install separately).
 
 ## Usage
 

@@ -43,6 +43,11 @@ reflecting the decisions made 2026-07-03.
 
 ## Phase C — CMake install + CPack
 
+> **Status (Linux done):** `install()` + CPack TGZ landed; `cmake/bundle_linux_libs.cmake.in`
+> bundles the RDKit/Boost/FLTK/ICU closure into `lib/` (ldd-driven, allowlisted, no
+> patchelf — conda libs carry `RPATH=$ORIGIN/.`). Verified in a clean conda-free env:
+> ldd fully resolves, GUI launches. macOS/Windows bundling still TODO.
+
 6. Rewrite the stale FLTK detection block (drop the "prefer conda FLTK" comment; use
    system/CI FLTK ≥1.4; consider FetchContent later).
 7. `install(TARGETS xyzedit xyzedit-gui RUNTIME DESTINATION bin)` +
