@@ -138,7 +138,7 @@ RDKit/Boost are bundled and FLTK is baked in, so it runs with no toolchain.
 
 ```bash
 # check Releases for the current version; macOS: swap linux-x86_64 -> macos-arm64
-curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.2.6/xyzedit-0.2.6-linux-x86_64.tar.xz
+curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.2.7/xyzedit-0.2.7-linux-x86_64.tar.xz
 tar -xf xyzedit-*.tar.xz
 ./xyzedit-*/bin/xyzedit molecule.xyz          # or add its bin/ to PATH
 ```
@@ -163,7 +163,7 @@ Prebuilt tarballs target current desktop Linux (glibc 2.39); on older systems or
 build from source — one `pixi run build`. To use a system/prebuilt FLTK instead of the
 source build, pass `-DFLTK_LIB=/path/to/libfltk`.
 
-# References
+## References
 
 - van der Waals radii: J. Charry and A. Tkatchenko\*, *J. Chem. Theory Comput.* 2024, **20**, 7469–7478. [doi](https://doi.org/10.1021/acs.jctc.4c00784).
 - Bond detection from [**xyzgraph**](https://github.com/aligfellow/xyzgraph): A.S. Goodfellow\* and B.N. Nguyen, *J. Chem. Theory Comput.*, 2026, **22**, 2348–2357. [doi](https://doi.org/10.1021/acs.jctc.5c02073)

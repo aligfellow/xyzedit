@@ -150,7 +150,7 @@ static constexpr double VDW[] = {
 // Source: xyzrender/src/xyzrender/colors.py (_CPK array)
 static constexpr uint32_t CPK[] = {
     0x999999,  // 0   X  (dummy)
-    0xFFFFFF,  // 1   H
+    0xF0F0F0,  // 1   H   (off-white; CPK 0xFFFFFF)
     0xD9FFFF,  // 2   He
     0xCC80FF,  // 3   Li
     0xC2FF00,  // 4   Be

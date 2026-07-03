@@ -39,8 +39,9 @@ pixi run package    # cpack -> a self-contained tarball
 
 - **No AI attribution in git.** Never add `Co-Authored-By` / "Generated with" to commits
   or PRs. The user owns all code.
-- **Workflow:** branch → PR → CI green → squash-merge → delete branch. Don't commit to
-  `main` directly.
+- **Workflow:** branch → PR → CI green → squash-merge → delete branch; never commit to
+  `main` directly. Check with the user before committing / opening a PR, and again before
+  merging — don't self-merge without an explicit go-ahead.
 - **Versioning:** bump `project(... VERSION)` in `CMakeLists.txt` for notable changes.
   Tag `v*` **deliberately** (that triggers a release build); don't tag every bump.
 - **Keep it simple.** Prefer the smallest correct change. Comments are terse and
