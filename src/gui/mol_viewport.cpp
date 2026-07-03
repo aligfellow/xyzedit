@@ -125,10 +125,10 @@ void MolViewport::draw() {
             const double cx = ra.sx, cy = ra.sy, R = ra.radius;
 
             // Highlight/base/shadow cel-shade (light from the upper-left), or flat
-            // when tiny. cel_stops is element-based (H fewer). In "full (ease)" mode
-            // (atom_shading==2) drop one band while dragging to halve the fill ops
-            // over SSH, restored on release; "full steady" (3) keeps it constant.
-            const bool drag_ease = (settings().atom_shading == 2);
+            // when tiny. cel_stops is element-based (H fewer). The "fast drag" modes
+            // (atom_shading 2 = simple, 3 = full) drop one band while dragging to
+            // halve the fill ops over SSH, restored on release.
+            const bool drag_ease = (settings().atom_shading == 2 || settings().atom_shading == 3);
             const int steps = (dragging_ && drag_ease) ? ra.cel_stops - 1 : ra.cel_stops;
             if (R >= 3.0 && steps >= 2) {
                 const double hx = cx - 0.30 * R, hy = cy - 0.30 * R;  // highlight centre

@@ -194,12 +194,13 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
             contrast_text(r, g, b, lr, lg, lb);
             lbl = std::to_string(da.idx);
         }
-        // Element-based cel-shade bands (H is small -> fewer). atom_shading trims:
-        // full = H2/heavier3, simple = H flat/heavier2, flat = all flat. Zero
-        // intensity draws flat too (nothing to shade) and saves the ops.
+        // Element-based cel-shade bands (H is small -> fewer). atom_shading level:
+        // 0 flat, 1/2 simple (H flat, heavier 2), 3/4 full (H2, heavier 3); the
+        // odd/even pairs differ only in drag behaviour (handled by the frontend).
+        // Zero intensity draws flat too (nothing to shade) and saves the ops.
         int base = (da.Z == 1) ? 2 : 3;
-        int cel_stops = (settings().atom_shading >= 2) ? base
-                      : (settings().atom_shading == 1) ? base - 1 : 1;
+        int cel_stops = (settings().atom_shading >= 3) ? base
+                      : (settings().atom_shading >= 1) ? base - 1 : 1;
         if (settings().gradient_strength <= 0.0) cel_stops = 1;
         scene.atoms.push_back({da.idx, da.sx, da.sy, da.sz, radius, r, g, b, ring,
                                lbl, lr, lg, lb, lsz, hr, hg, hb, sr, sg, sb, cel_stops});

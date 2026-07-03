@@ -33,6 +33,9 @@ class CleanValueInput : public Fl_Value_Input {
 public:
     CleanValueInput(int x, int y, int w, int h) : Fl_Value_Input(x, y, w, h) {}
     int format(char* buf) override { return snprintf(buf, 128, "%.2f", value()); }
+    // Re-render the box text at 2 dp even when the value didn't change (FLTK skips
+    // value_damage() then, leaving a freshly-typed 3-5 dp entry showing as-is).
+    void refresh() { char buf[128]; format(buf); input.value(buf); }
 };
 
 struct BondPreset { const char* label; uint32_t rgb; };
@@ -110,11 +113,12 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
     // Cel-shade detail (fewer bands = cheaper over SSH). The Gradient slider sets
     // the shading intensity. Options are ordered to match atom_shading (0/1/2).
     shading_ = mk_choice("Shading");
-    shading_->add("flat");            // 0
-    shading_->add("simple");          // 1
-    shading_->add("full, fast drag"); // 2 — drops a band while dragging (snappier)
-    shading_->add("full");            // 3 — always full detail
-    shading_->value(std::clamp(s.atom_shading, 0, 3));
+    shading_->add("flat");              // 0
+    shading_->add("simple");            // 1
+    shading_->add("simple, fast drag"); // 2 — simple, drops a band while dragging
+    shading_->add("full, fast drag");   // 3 — full, drops a band while dragging
+    shading_->add("full");              // 4 — always full detail
+    shading_->value(std::clamp(s.atom_shading, 0, 4));
     shading_->callback(shading_cb, this);
 
     auto* save = new Fl_Button(0, 0, 10, 24, "Save to config");
@@ -165,7 +169,8 @@ void PreferencesPanel::slider_cb(Fl_Widget* w, void* data) {
     for (const Row& r : d->rows_)
         if (r.slider == w) {
             double v = round_dp(r.slider->value(), 2);  // sliders snap to 2 dp
-            *r.target = v; r.slider->value(v); r.input->value(v); break;
+            *r.target = v; r.slider->value(v);
+            r.input->value(v); static_cast<CleanValueInput*>(r.input)->refresh(); break;
         }
     d->apply_all();
 }
@@ -174,8 +179,9 @@ void PreferencesPanel::input_cb(Fl_Widget* w, void* data) {
     auto* d = static_cast<PreferencesPanel*>(data);
     for (const Row& r : d->rows_)
         if (r.input == w) {
-            double v = round_dp(r.input->value(), 3);   // typed values up to 3 dp
-            *r.target = v; r.input->value(v); r.slider->value(v); break;
+            double v = round_dp(r.input->value(), 3);   // typed values snap to 3 dp
+            *r.target = v; r.slider->value(v);
+            r.input->value(v); static_cast<CleanValueInput*>(r.input)->refresh(); break;
         }
     d->apply_all();
 }
