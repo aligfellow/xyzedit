@@ -56,9 +56,12 @@ static void shade(unsigned char& r, unsigned char& g, unsigned char& b,
     b = static_cast<unsigned char>(std::clamp(bb, 0.0, 1.0) * 255);
 }
 
-static void fog_color(uint32_t base_rgb, double z_norm, uint32_t bg,
-                      unsigned char& r, unsigned char& g, unsigned char& b) {
-    double fog = std::clamp((1.0 - z_norm) * constants::kFogOpacity * settings().fog_strength, 0.0, 1.0);
+// depth = distance behind the front atom (Å); ctx_mul = 1.0 atoms, 0.75 bonds.
+static void fog_color(uint32_t base_rgb, double depth, double z_range, uint32_t bg,
+                      double ctx_mul, unsigned char& r, unsigned char& g, unsigned char& b) {
+    double nd = std::clamp((depth - constants::kFogNear) / z_range, 0.0, 1.0);
+    double f = settings().fog_strength * nd * ctx_mul;
+    double fog = std::min(f * f, constants::kMaxFog);
     unsigned char br = (base_rgb >> 16) & 0xFF;
     unsigned char bg_c = (base_rgb >> 8) & 0xFF;
     unsigned char bb = base_rgb & 0xFF;
@@ -134,10 +137,10 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
                 // Screen offset = 2D delta * (3D_radius / 3D_distance)
                 double fi = ri3 / len3, fj = rj3 / len3;
 
-                double avg_z = (ai.sz + aj.sz - 2 * min_z) / (2 * z_range);
+                double avg_depth = max_z - (ai.sz + aj.sz) / 2.0;
                 unsigned char r, g, b;
                 uint32_t bond_rgb = settings().bond_color ? settings().bond_color : 0x808080;
-                fog_color(bond_rgb, avg_z, bg_color, r, g, b);
+                fog_color(bond_rgb, avg_depth, z_range, bg_color, 0.75, r, g, b);
                 double bond_sz = (ai.sz + aj.sz) / 2.0;
                 scene.bonds.push_back({ai.sx + dx * fi, ai.sy + dy * fi,
                                        aj.sx - dx * fj, aj.sy - dy * fj,
@@ -157,10 +160,10 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
         double radius = vdw_radius(da.Z) * zoom * scale * settings().atom_scale;
         if (radius < constants::kMinAtomRadius) radius = constants::kMinAtomRadius;
 
-        double z_norm = (da.sz - min_z) / z_range;
+        double depth = max_z - da.sz;
         uint32_t base_color = cpk_color(da.Z);
         unsigned char r, g, b;
-        fog_color(base_color, z_norm, bg_color, r, g, b);
+        fog_color(base_color, depth, z_range, bg_color, 1.0, r, g, b);
 
         // Spherical shading: highlight (centre) and shadow (edge) from the fogged base.
         unsigned char hr = r, hg = g, hb = b, sr = r, sg = g, sb = b;
