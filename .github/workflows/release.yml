@@ -29,9 +29,14 @@ jobs:
           pixi-version: v0.68.0
           cache: true
 
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: release-linux
+
       - name: Build + test
         env:
           CXX: g++-14
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
           pixi run build
           pixi run test
@@ -90,7 +95,13 @@ jobs:
           pixi-version: v0.68.0
           cache: true
 
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: release-macos
+
       - name: Build + test
+        env:
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
           pixi run build
           pixi run test

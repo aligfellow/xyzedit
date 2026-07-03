@@ -34,9 +34,16 @@ jobs:
           pixi-version: v0.68.0
           cache: true
 
+      # Cache compiled objects across runs — the bulk of the build is FLTK from
+      # source, which ccache then skips on unchanged inputs.
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ci-linux
+
       - name: Build
         env:
           CXX: g++-14
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: pixi run build
 
       - name: Test
