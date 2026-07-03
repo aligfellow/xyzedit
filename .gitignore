@@ -10,3 +10,6 @@ CLAUDE*
 *.a
 *.so
 deps/
+# pixi environments
+.pixi/*
+!.pixi/config.toml

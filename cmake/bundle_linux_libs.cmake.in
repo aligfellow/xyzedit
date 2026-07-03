@@ -1,0 +1,54 @@
+# Bundle the non-system runtime libraries next to the installed binary so the
+# tarball runs on a machine with no conda / no build toolchain. Linux only.
+# Configured from bundle_linux_libs.cmake.in (@ONLY) and run via install(SCRIPT).
+#
+# We ldd the *build-tree* binary — its BUILD_RPATH resolves the conda RDKit/Boost
+# libs, whereas the installed binary's rpath is already rewritten to $ORIGIN/../lib
+# and would report them "not found". The installed executable has the identical
+# DT_NEEDED set, so this closure is what it needs at runtime.
+#
+# We copy exactly the libs a base desktop Linux does NOT provide — RDKit, Boost,
+# FLTK, and the support libs RDKit drags (ICU, compression, libstdc++/libgcc).
+# The graphics stack (X11, cairo, pango, glib, fontconfig, GL) is treated as
+# system. Conda RDKit/Boost libs carry RPATH=$ORIGIN/. so, once co-located in
+# lib/, they resolve each other with no patching; the executables get $ORIGIN/../lib.
+
+set(_gui_built "@CMAKE_BINARY_DIR@/xyzedit-gui")
+if(NOT EXISTS "${_gui_built}")
+    message(WARNING "bundle_linux_libs: ${_gui_built} not found; skipping lib bundling")
+    return()
+endif()
+
+set(_libdir "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/lib")
+file(MAKE_DIRECTORY "${_libdir}")
+
+execute_process(COMMAND ldd "${_gui_built}" OUTPUT_VARIABLE _ldd RESULT_VARIABLE _rc)
+if(NOT _rc EQUAL 0)
+    message(WARNING "bundle_linux_libs: ldd failed on ${_gui_built}; skipping")
+    return()
+endif()
+
+# Basenames we ship. Everything else is assumed present on the target system.
+set(_want "^lib(RDKit|boost_|fltk|pcre2|icu|stdc\\+\\+|gcc_s|bz2|lzma|zstd)")
+
+string(REPLACE "\n" ";" _lines "${_ldd}")
+set(_count 0)
+set(_missing "")
+foreach(_line IN LISTS _lines)
+    # ldd lines look like:  libFoo.so.1 => /abs/path/libFoo.so.1 (0x00..)
+    if(_line MATCHES "^[ \t]*([^ ]+) => not found")
+        list(APPEND _missing "${CMAKE_MATCH_1}")
+    elseif(_line MATCHES "=> (/[^ ]+)")
+        set(_path "${CMAKE_MATCH_1}")
+        get_filename_component(_name "${_path}" NAME)
+        if(_name MATCHES "${_want}" AND EXISTS "${_path}")
+            file(INSTALL "${_path}" DESTINATION "${_libdir}" FOLLOW_SYMLINK_CHAIN)
+            math(EXPR _count "${_count} + 1")
+        endif()
+    endif()
+endforeach()
+
+if(_missing)
+    message(WARNING "bundle_linux_libs: ldd reported unresolved libs (build env issue?): ${_missing}")
+endif()
+message(STATUS "bundle_linux_libs: bundled ${_count} libs into ${_libdir}")

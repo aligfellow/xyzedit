@@ -39,44 +39,81 @@ git clone <repo> && cd xyzedit
 
 ## Build
 
-### With FLTK, SMILES and optimiser support from conda
+### With [pixi](https://pixi.sh) (recommended)
+
+[pixi](https://pixi.sh) provides a reproducible, project-local build environment from a
+committed lockfile — no global conda env, no manual dependency hunting.
 
 ```bash
-conda env create -f environment.yml
-conda activate xyzedit-build
-make clean && make
+# 1. Install pixi (once): https://pixi.sh/latest/#installation
+curl -fsSL https://pixi.sh/install.sh | sh
+
+# 2. Build, test, package
+pixi run build       # configure + build (Ninja) into build/
+pixi run test        # ctest
+pixi run package     # cpack -> build/xyzedit-<version>-linux-x86_64.tar.gz
 ```
 
-The conda env provides xTB, RDKit (C++ headers + libs) and Boost headers. Everything else uses system tools (g++, cmake, X11).
+`pixi run build` fetches RDKit (C++ libs + headers) and Boost from conda-forge into a
+project-local `.pixi/` env, then builds. **FLTK 1.4 is built from source** via CMake
+`FetchContent` and statically linked — no system FLTK needed. Only the base desktop stack
+(glibc, X11, cairo/pango) must be present. Use `pixi shell` for an interactive dev shell.
 
-The FLTK GUI (`xyzedit-gui`) requires **system FLTK ≥ 1.4** (for antialiased Cairo/Pango rendering); it is not taken from conda. On Arch: `pacman -S fltk`; on Debian/Ubuntu: `apt install libfltk1.4-dev`. Point cmake at it if needed with `-DFLTK_INCLUDE_DIR=/usr/include -DFLTK_LIB=/usr/lib/libfltk.so`.
+### Without pixi
 
-### Without conda (no SMILES and FLTK may break)
+You can build against system/other-managed dependencies directly with CMake:
 
 ```bash
-make clean && make
+cmake -B build            # add -DWITH_RDKIT=OFF to skip SMILES
+cmake --build build -j
 ```
 
-Requires only a C++17 compiler, cmake, and X11 dev headers. Builds everything except `:smi` — element input and XYZ fragment loading still work.
+Needs a C++20 compiler, CMake ≥ 3.18, and X11 dev headers. RDKit (for `:smi`) is
+auto-detected from `$CONDA_PREFIX`/`/usr`; without it, `:smi` is disabled but element
+input and XYZ fragments still work. FLTK 1.4 is built from source by default; to use a
+prebuilt FLTK instead, pass `-DFLTK_LIB=/path/to/libfltk.so` (optionally with
+`-DFLTK_INCLUDE_DIR=...`).
 
 ### Build outputs
 
 ```
-./xyzedit       — pure X11, keyboard-driven (default)
-./xyzedit-gui   — FLTK GUI version (built automatically if FLTK is found)
+build/xyzedit       — pure X11, keyboard-driven (Linux only)
+build/xyzedit-gui   — FLTK GUI version (primary frontend)
 ```
 
 ### xTB for geometry optimization
 
-The `:o` command uses the [xTB](https://github.com/grimme-lab/xtb) binary for rough geometry optimization. Install via conda (included in `environment.yml`) or system package manager:
+The `:o` command shells out to the [xTB](https://github.com/grimme-lab/xtb) binary,
+resolved from `PATH` at runtime (nothing is compiled into xyzedit). Recommended: grab a
+prebuilt, statically-linked binary from the
+[grimme-lab/g-xtb releases](https://github.com/grimme-lab/g-xtb/tree/main/binaries)
+(Linux/macOS/Windows), extract it, and put its `bin/` on your `PATH`:
 
 ```bash
-# Already in the conda build env, or:
-conda install -c conda-forge xtb
+tar xf xtb-6.7.1-gxtb-*-linux-x86_64.tar.xz
+export PATH="$PWD/xtb-6.7.1/bin:$PATH"     # persist in your shell rc
 ```
 
-xTB is detected at build time from the conda env and the path is compiled in. If not found at build time, it falls back to PATH lookup at runtime. 
-- if using a precompiled binary, ensure that xTB is available on PATH
+That build doubles as classic xTB (GFN-FF/GFN2) **and** g-xTB (`:o gxtb`), needs no
+parameter files, and is found automatically inside `pixi run`/`pixi shell` (which inherit
+your `PATH`). Any xTB ≥ 6.6 works for GFN-FF/GFN2; `gxtb` specifically needs a g-xtb build.
+
+### Portable tarball (Linux)
+
+`pixi run package` (or `cpack` from `build/`) produces a self-contained tarball that runs
+with no pixi/conda/toolchain: RDKit/Boost are bundled in `lib/` (found via
+`$ORIGIN/../lib`), FLTK is statically linked, and `data/fragments` installs under
+`share/xyzedit`.
+
+```
+xyzedit-<version>-linux-x86_64/
+├── bin/{xyzedit, xyzedit-gui}
+├── lib/            # bundled RDKit + Boost closure
+└── share/xyzedit/fragments/
+```
+
+Only the base desktop stack (glibc, X11, cairo/pango, OpenGL) is assumed on the target.
+`xtb` remains an external `PATH` dependency (install separately, above).
 
 ## Usage
 

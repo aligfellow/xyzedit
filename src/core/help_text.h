@@ -116,7 +116,7 @@ inline std::string cli_help() {
         return line + help + "\n";
     };
     return
-        "xyzedit - lightweight molecular editor for XYZ files\n"
+        "xyzedit - A lightweight, vim-style molecular editor for XYZ files.\n"
         "\n"
         "Usage: xyzedit [options] [file.xyz]\n"
         "\n"

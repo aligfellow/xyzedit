@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-project(xyzedit LANGUAGES CXX)
+project(xyzedit VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -57,14 +57,11 @@ if(HAS_RDKIT)
     target_link_libraries(xyzedit_core ${RDKIT_LIBS})
 endif()
 
-# --- xTB binary (optional, for :opt command) ---
-find_program(XTB_BINARY xtb PATHS "$ENV{CONDA_PREFIX}/bin" ENV PATH)
-if(XTB_BINARY)
-    message(STATUS "xTB: found ${XTB_BINARY}")
-    target_compile_definitions(xyzedit_core PUBLIC XTB_BINARY_PATH="${XTB_BINARY}")
-else()
-    message(STATUS "xTB: not found (will check PATH at runtime)")
-endif()
+# --- xTB (runtime dependency, for the :o command) ---
+# xTB is launched as a subprocess and resolved from PATH at runtime
+# (find_on_path in optimizer.cpp). No path is baked into the binary, so release
+# builds stay portable. Install a g-xtb build of xtb and put it on PATH.
+message(STATUS "xTB: resolved from PATH at runtime (not linked, not baked in)")
 
 # --- xyzedit (pure X11, lightweight — only if X11 available) ---
 find_package(X11 QUIET)
@@ -76,7 +73,7 @@ if(X11_FOUND)
     target_link_libraries(xyzedit xyzedit_core ${X11_LIBRARIES})
     set_target_properties(xyzedit PROPERTIES
         BUILD_RPATH "${RDKIT_ROOT}/lib"
-        INSTALL_RPATH "$ORIGIN/lib"
+        INSTALL_RPATH "$ORIGIN/../lib"
     )
     message(STATUS "X11 binary: enabled")
 else()
@@ -84,29 +81,56 @@ else()
 endif()
 
 # --- xyzedit-gui (optional: FLTK GUI) ---
+# Two ways to get FLTK >= 1.4 (needed for anti-aliased Cairo/Pango rendering):
+#   1. FLTK_FROM_SOURCE=ON (default): FetchContent builds a pinned FLTK 1.4.x
+#      static — reproducible, no system dependency, links into the binary.
+#   2. Pass -DFLTK_LIB=<path> (and optionally -DFLTK_INCLUDE_DIR): use that
+#      system/prebuilt FLTK instead (override; disables the source build).
 option(WITH_FLTK "Build FLTK GUI version" ON)
+option(FLTK_FROM_SOURCE "Build FLTK 1.4 from source via FetchContent" ON)
 set(FLTK_OK OFF)
+set(FLTK_IMPORTED "")  # set to fltk::fltk when built from source
 if(WITH_FLTK)
-    # Try to find FLTK headers and library directly — avoids broken CONFIG
-    # files on clusters (e.g., missing fluid binary causes hard cmake error)
-    # Prefer conda FLTK (1.4) over system FLTK (may be 1.3)
-    find_path(FLTK_INCLUDE_DIR FL/Fl.H
-        PATHS "$ENV{CONDA_PREFIX}/include" NO_DEFAULT_PATH)
-    find_library(FLTK_LIB fltk
-        PATHS "$ENV{CONDA_PREFIX}/lib" NO_DEFAULT_PATH)
-    if(NOT FLTK_INCLUDE_DIR)
-        find_path(FLTK_INCLUDE_DIR FL/Fl.H
-            PATHS /usr/include /usr/local/include)
-    endif()
-    if(NOT FLTK_LIB)
-        find_library(FLTK_LIB fltk
-            PATHS /usr/lib /usr/lib64 /usr/local/lib)
-    endif()
-    if(FLTK_INCLUDE_DIR AND FLTK_LIB)
-        set(FLTK_OK ON)
-        message(STATUS "FLTK: found ${FLTK_LIB}")
+    if(FLTK_FROM_SOURCE AND NOT FLTK_LIB)
+        include(FetchContent)
+        # Trim FLTK to what we ship: static lib, X11 only, Pango/Cairo AA text,
+        # no GL (app renders in software), no fluid/tests/examples/forms.
+        set(FLTK_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+        set(FLTK_BUILD_TEST        OFF CACHE BOOL "" FORCE)
+        set(FLTK_BUILD_EXAMPLES    OFF CACHE BOOL "" FORCE)
+        set(FLTK_BUILD_FLUID       OFF CACHE BOOL "" FORCE)
+        set(FLTK_BUILD_FLTK_OPTIONS OFF CACHE BOOL "" FORCE)
+        set(FLTK_BUILD_FORMS       OFF CACHE BOOL "" FORCE)
+        set(FLTK_BUILD_GL          OFF CACHE BOOL "" FORCE)
+        set(FLTK_BACKEND_WAYLAND   OFF CACHE BOOL "" FORCE)
+        set(FLTK_BACKEND_X         ON  CACHE BOOL "" FORCE)
+        set(FLTK_USE_PANGO         ON  CACHE BOOL "" FORCE)
+        set(FLTK_GRAPHICS_CAIRO    ON  CACHE BOOL "" FORCE)
+        FetchContent_Declare(fltk
+            URL https://github.com/fltk/fltk/releases/download/release-1.4.5/fltk-1.4.5-source.tar.gz
+            URL_HASH SHA256=eede1fb2b8e9c2e581e77082e15252145855c79aad30070ee3b24aabe2f926f1
+            EXCLUDE_FROM_ALL  # we static-link FLTK; keep its install rules out of our package
+        )
+        message(STATUS "FLTK: building 1.4.5 from source (static, X11, Pango/Cairo)")
+        FetchContent_MakeAvailable(fltk)
+        if(TARGET fltk::fltk)
+            set(FLTK_OK ON)
+            set(FLTK_IMPORTED fltk::fltk)
+        else()
+            message(WARNING "FLTK: source build did not produce fltk::fltk target")
+        endif()
     else()
-        message(STATUS "FLTK GUI: disabled (FLTK not found)")
+        # Override path: locate a prebuilt/system FLTK. Direct find (no CONFIG)
+        # avoids broken cluster CONFIG files (e.g. missing fluid → hard error).
+        if(NOT FLTK_INCLUDE_DIR)
+            find_path(FLTK_INCLUDE_DIR FL/Fl.H PATHS /usr/include /usr/local/include)
+        endif()
+        if(FLTK_INCLUDE_DIR AND FLTK_LIB)
+            set(FLTK_OK ON)
+            message(STATUS "FLTK: using ${FLTK_LIB}")
+        else()
+            message(STATUS "FLTK GUI: disabled (FLTK not found; set FLTK_LIB or FLTK_FROM_SOURCE=ON)")
+        endif()
     endif()
 endif()
 
@@ -115,17 +139,22 @@ if(FLTK_OK)
     add_executable(xyzedit-gui ${UI_SRC} src/main.cpp)
     target_include_directories(xyzedit-gui PRIVATE src)
 
-    target_include_directories(xyzedit-gui SYSTEM PRIVATE ${FLTK_INCLUDE_DIR})
-    target_link_libraries(xyzedit-gui xyzedit_core ${FLTK_LIB})
-
-    find_library(PCRE2_LIB pcre2-8 PATHS /usr/lib /usr/lib64 NO_DEFAULT_PATH)
-    if(PCRE2_LIB)
-        target_link_libraries(xyzedit-gui ${PCRE2_LIB})
+    if(FLTK_IMPORTED)
+        # Source build: fltk::fltk carries its own include dirs + transitive
+        # link deps (system pango/cairo/X11/fontconfig, an internal PCRE).
+        target_link_libraries(xyzedit-gui xyzedit_core ${FLTK_IMPORTED})
+    else()
+        target_include_directories(xyzedit-gui SYSTEM PRIVATE ${FLTK_INCLUDE_DIR})
+        target_link_libraries(xyzedit-gui xyzedit_core ${FLTK_LIB})
+        find_library(PCRE2_LIB pcre2-8 PATHS /usr/lib /usr/lib64 NO_DEFAULT_PATH)
+        if(PCRE2_LIB)
+            target_link_libraries(xyzedit-gui ${PCRE2_LIB})
+        endif()
     endif()
 
     set_target_properties(xyzedit-gui PROPERTIES
         BUILD_RPATH "${RDKIT_ROOT}/lib"
-        INSTALL_RPATH "$ORIGIN/lib"
+        INSTALL_RPATH "$ORIGIN/../lib"
     )
     message(STATUS "FLTK GUI: enabled (xyzedit-gui)")
 else()
@@ -149,3 +178,31 @@ if(Catch2_FOUND)
     target_link_libraries(xyzedit_tests xyzedit_core Catch2::Catch2WithMain)
     add_test(NAME xyzedit_tests COMMAND xyzedit_tests)
 endif()
+
+# --- Install + packaging (portable tarball) ---
+# Layout: <prefix>/bin/xyzedit[-gui], <prefix>/lib/*.so (bundled),
+#         <prefix>/share/xyzedit/fragments/*.xyz.
+# resolve_data_dir() finds fragments via <exe>/../share/xyzedit/fragments and
+# the binaries carry INSTALL_RPATH $ORIGIN/../lib to load the bundled libs.
+if(FLTK_OK)
+    install(TARGETS xyzedit-gui RUNTIME DESTINATION bin)
+endif()
+if(TARGET xyzedit)
+    install(TARGETS xyzedit RUNTIME DESTINATION bin)
+endif()
+install(DIRECTORY data/fragments DESTINATION share/xyzedit)
+
+# Copy the non-system runtime libs (RDKit/Boost/FLTK/...) next to the binary so
+# the package runs without conda. Linux only for now (macOS/Windows later).
+if(UNIX AND NOT APPLE AND FLTK_OK)
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/bundle_linux_libs.cmake.in"
+                   "${CMAKE_CURRENT_BINARY_DIR}/bundle_linux_libs.cmake" @ONLY)
+    install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/bundle_linux_libs.cmake")
+endif()
+
+set(CPACK_PACKAGE_NAME "xyzedit")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_FILE_NAME "xyzedit-${PROJECT_VERSION}-linux-x86_64")
+set(CPACK_GENERATOR "TGZ")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Terminal/GUI XYZ molecular structure editor")
+include(CPack)
