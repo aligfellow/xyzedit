@@ -30,7 +30,7 @@ uint32_t BOND_COLOR      = 0xC0C0C0;
 
 namespace {
 
-double g_theme_val = 0.8;  // mean value/brightness of the active theme's accents (base08..0F)
+double g_theme_sat = 0.5;  // mean saturation of the active theme's accents (base08..0F)
 
 void rgb_to_hsv(uint32_t rgb, double& h, double& s, double& v) {
     double r = ((rgb >> 16) & 0xFF) / 255.0, g = ((rgb >> 8) & 0xFF) / 255.0, b = (rgb & 0xFF) / 255.0;
@@ -82,9 +82,9 @@ void apply_base16(const Base16& p) {
     HOT_ATOM_COLOR  = p.base[hl == 8 ? 0xE : 0x8];
     TARGET_COLOR    = p.base[0xB];  // green accent (merge target)
 
-    double vsum = 0.0;  // mean accent brightness, for themed atom colours
-    for (int i = 8; i < 16; ++i) { double hh, ss, vv; rgb_to_hsv(p.base[i], hh, ss, vv); vsum += vv; }
-    g_theme_val = vsum / 8.0;
+    double ssum = 0.0;  // mean accent saturation, for themed atom colours
+    for (int i = 8; i < 16; ++i) { double hh, ss, vv; rgb_to_hsv(p.base[i], hh, ss, vv); ssum += ss; }
+    g_theme_sat = ssum / 8.0;
 }
 
 // Built-in base16 schemes (order = display order). base00..base0F.
@@ -248,10 +248,11 @@ void apply(const std::string& name) {
 uint32_t themed_atom(uint32_t rgb, double amount) {
     double h, s, v;
     rgb_to_hsv(rgb, h, s, v);
-    // Lighten/darken toward the theme (like xyzrender's HLS shading), keeping hue and
-    // saturation. Because saturation is untouched, greys stay grey — no hue jumping.
-    double v2 = std::clamp(v + amount * (g_theme_val - v), 0.0, 1.0);
-    return hsv_to_rgb(h, s, v2);
+    // Mute vivid CPK toward the theme's accent saturation (softer atoms under muted
+    // palettes); only reduce, never boost, so greys stay grey. Continuous at s == mean.
+    if (s <= g_theme_sat) return rgb;
+    double s2 = s + amount * (g_theme_sat - s);
+    return hsv_to_rgb(h, s2, v);
 }
 
 }  // namespace colors

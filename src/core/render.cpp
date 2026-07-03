@@ -44,12 +44,17 @@ static void shade(unsigned char& r, unsigned char& g, unsigned char& b,
                   double strength, bool lighten) {
     double h, l, s;
     rgb_to_hls(r / 255.0, g / 255.0, b / 255.0, h, l, s);
+    // Lightness always. The warm/cool hue+saturation shift is gated by the atom's own
+    // saturation (satw: 0 for greys .. 1 for vivid), so grey atoms — including
+    // fog-tinted near-greys — stay neutral rather than revealing their undefined hue
+    // as a spurious orange (shadow) or yellow (highlight).
+    const double satw = std::clamp((s - 0.05) / 0.15, 0.0, 1.0);
     const double target_hue = lighten ? 60.0 : 240.0;
     double d = std::fmod((target_hue - h + 180.0), 360.0) - 180.0;
-    h = std::fmod(h + d * 0.2 * strength + 360.0, 360.0);
+    h = std::fmod(h + d * 0.2 * strength * satw + 360.0, 360.0);
     if (lighten) { l = l + 0.2 * strength * (1 - l); s = s * (1 - 0.2 * strength); }
     else         { l = std::max(0.0, l * (1 - 0.2 * strength * 3));
-                   s = s + (1 - s) * 0.2 * strength; }
+                   s = s + (1 - s) * 0.2 * strength * satw; }
     double rr, gg, bb;
     hls_to_rgb(h, std::clamp(l, 0.0, 1.0), std::clamp(s, 0.0, 1.0), rr, gg, bb);
     r = static_cast<unsigned char>(std::clamp(rr, 0.0, 1.0) * 255);
