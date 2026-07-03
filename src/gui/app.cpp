@@ -2,7 +2,6 @@
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
-#include <FL/Fl_Menu_Bar.H>
 #include <FL/Fl_Native_File_Chooser.H>
 #include <FL/fl_ask.H>
 #include <FL/fl_draw.H>
@@ -12,6 +11,7 @@
 #include <cstring>
 #include <iostream>
 
+#include "core/colors.h"
 #include "core/constants.h"
 #include "core/elements.h"
 #include "core/paths.h"

@@ -1,5 +1,7 @@
 #include "core/colors.h"
 
+#include "core/settings.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -42,12 +44,12 @@ void apply_base16(const Base16& p) {
     BG_PANEL        = p.base[0x1];  // sidebar
     BG_TOOLBAR      = p.base[0x2];  // controls / tab bar
     BG_STATUSBAR    = p.base[0x0];
-    BG_CMDBAR       = p.base[0x1];  // command input strip
+    BG_CMDBAR       = p.base[0x2];  // command strip: toolbar level, distinct from the sidebar
     TEXT_PRIMARY    = p.base[0x5];  // default foreground
     TEXT_SECONDARY  = p.base[0x4];  // readable secondary (on panel/toolbar bg)
     TEXT_DIM        = p.base[0x3];  // comments / secondary (on the viewport bg)
     BOND_COLOR      = p.base[0x4];
-    SELECTION_COLOR = p.base[0xA];  // yellow accent (selection ring)
+    SELECTION_COLOR = p.base[std::clamp(settings().highlight_slot, 8, 14)];  // user-chosen accent
     HOT_ATOM_COLOR  = p.base[0x8];  // red accent (expendable ring)
     TARGET_COLOR    = p.base[0xB];  // green accent (merge target)
 }
@@ -160,7 +162,10 @@ bool parse_theme_file(const fs::path& path, Base16& out) {
         if (eq == std::string::npos) continue;
         int idx = parse_index(trim(line.substr(0, eq)));
         uint32_t col;
-        if (idx >= 0 && parse_hex(line.substr(eq + 1), col)) { out.base[idx] = col; got[idx] = true; }
+        if (idx >= 0 && parse_hex(line.substr(eq + 1), col)) {
+            out.base[idx] = col;
+            got[idx] = true;
+        }
     }
     for (bool g : got) if (!g) return false;
     return true;

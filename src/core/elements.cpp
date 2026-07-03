@@ -362,8 +362,9 @@ void load_element_overrides() {
 #else
     const char* xdg = std::getenv("XDG_CONFIG_HOME");
     const char* home = std::getenv("HOME");
-    std::string dir = (xdg && xdg[0]) ? std::string(xdg) + "/xyzedit"
-                    : (home && home[0]) ? std::string(home) + "/.config/xyzedit" : "./.config/xyzedit";
+    std::string dir = (xdg && xdg[0])   ? std::string(xdg) + "/xyzedit"
+                    : (home && home[0]) ? std::string(home) + "/.config/xyzedit"
+                                        : "./.config/xyzedit";
     std::string path = dir + "/elements";
 #endif
     std::ifstream f(path);
@@ -383,8 +384,9 @@ void load_element_overrides() {
         val = val.substr(va);
         int Z = element_number(sym);
         if (Z <= 0) continue;
-        try { g_color_overrides[Z] = static_cast<uint32_t>(std::stoul(val, nullptr, 16)) & 0xFFFFFF; }
-        catch (...) {}
+        try {
+            g_color_overrides[Z] = static_cast<uint32_t>(std::stoul(val, nullptr, 16)) & 0xFFFFFF;
+        } catch (...) {}
     }
 }
 

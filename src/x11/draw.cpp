@@ -56,7 +56,7 @@ void draw_scene(X11Window& win, const RenderScene& scene, const Rect& region,
             uint32_t disc_rgb = settings().outline_color;
             if (a.ring_type > 0) {
                 disc_rgb = (a.ring_type == 2) ? colors::HOT_ATOM_COLOR : colors::SELECTION_COLOR;
-                disc_extra = std::max(scene.outline_px, 1.5 * scene.outline_unit_px);  // >= width-1.5 equiv
+                disc_extra = std::max(scene.outline_px, 1.5 * scene.outline_unit_px);
             }
             if (disc_extra >= 0.5) {
                 int orr = r + static_cast<int>(disc_extra + 0.5);

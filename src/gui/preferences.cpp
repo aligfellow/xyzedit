@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 
 #include "core/app_host.h"
 #include "core/settings.h"
@@ -38,6 +37,12 @@ constexpr BondPreset kOutlinePresets[] = {
     {"black", 0x000000}, {"dark grey", 0x303030}, {"grey", 0x808080},
     {"white", 0xFFFFFF}, {"steel", 0x4A6A8A},
 };
+// base16 accent slots the selection highlight can use (each theme styles its own).
+struct AccentSlot { const char* label; int slot; };
+constexpr AccentSlot kAccentSlots[] = {
+    {"red", 8}, {"orange", 9}, {"yellow", 10}, {"green", 11},
+    {"cyan", 12}, {"blue", 13}, {"magenta", 14},
+};
 }  // namespace
 
 void PreferencesPanel::add_row(const char* label, double lo, double hi, double* target, double def) {
@@ -45,7 +50,7 @@ void PreferencesPanel::add_row(const char* label, double lo, double hi, double* 
     s->copy_label(label);
     s->default_value = def;
     s->align(FL_ALIGN_TOP_LEFT);
-    s->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
+    s->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));
     s->labelsize(11);
     s->bounds(lo, hi);
     s->value(*target);
@@ -89,7 +94,7 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
         c->box(FL_RFLAT_BOX);
         c->color(theme::fl_rgb(theme::BG_VIEWPORT));
         c->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-        c->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
+        c->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));
         c->labelsize(11);
         return c;
     };
@@ -123,6 +128,15 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
     outline_color_->value(osel);
     outline_color_->callback(outline_color_cb, this);
 
+    highlight_ = mk_choice("Highlight");
+    int hsel = 2;  // yellow (slot 10) default
+    for (int i = 0; i < static_cast<int>(sizeof(kAccentSlots) / sizeof(kAccentSlots[0])); ++i) {
+        highlight_->add(kAccentSlots[i].label);
+        if (kAccentSlots[i].slot == s.highlight_slot) hsel = i;
+    }
+    highlight_->value(hsel);
+    highlight_->callback(highlight_cb, this);
+
     // Cel-shade detail (fewer bands = cheaper over SSH). The Gradient slider sets
     // the shading intensity. Options are ordered to match atom_shading (0/1/2).
     shading_ = mk_choice("Shading");
@@ -155,7 +169,7 @@ void PreferencesPanel::layout_children() {
     // panel is short so everything stays visible.
     int cw = std::min(w() - 2 * PAD, MAX_W);
     int gx = x() + (w() - cw) / 2;
-    int items = static_cast<int>(rows_.size()) + 4;  // sliders + theme + bond + outline + shading
+    int items = static_cast<int>(rows_.size()) + 5;  // sliders + theme/bond/outline/highlight/shading
     int save_h = 22;
     int avail = h() - 2 * PAD - save_h - 4;
     int step = std::clamp(avail / std::max(items, 1), LBL + 14, LBL + ROWH + GAP);
@@ -170,6 +184,7 @@ void PreferencesPanel::layout_children() {
     theme_->resize(gx, cy + LBL, cw, step - LBL - 3);         cy += step;
     bond_color_->resize(gx, cy + LBL, cw, step - LBL - 3);    cy += step;
     outline_color_->resize(gx, cy + LBL, cw, step - LBL - 3); cy += step;
+    highlight_->resize(gx, cy + LBL, cw, step - LBL - 3);     cy += step;
     shading_->resize(gx, cy + LBL, cw, step - LBL - 3);       cy += step + 2;
     child(children() - 1)->resize(gx, cy, cw, save_h);     // Save button (last child)
 }
@@ -222,6 +237,15 @@ void PreferencesPanel::outline_color_cb(Fl_Widget* w, void* data) {
     if (d->on_change_) d->on_change_();
 }
 
+void PreferencesPanel::highlight_cb(Fl_Widget* w, void* data) {
+    auto* d = static_cast<PreferencesPanel*>(data);
+    int i = static_cast<Fl_Choice*>(w)->value();
+    if (i >= 0 && i < static_cast<int>(sizeof(kAccentSlots) / sizeof(kAccentSlots[0])))
+        settings().highlight_slot = kAccentSlots[i].slot;
+    // Re-apply the theme so SELECTION_COLOR picks up the new accent slot.
+    if (d->on_set_theme_) d->on_set_theme_(settings().theme);
+}
+
 void PreferencesPanel::shading_cb(Fl_Widget* w, void* data) {
     auto* d = static_cast<PreferencesPanel*>(data);
     settings().atom_shading = static_cast<Fl_Choice*>(w)->value();  // 0 flat / 1 simple / 2 full
@@ -235,14 +259,14 @@ void PreferencesPanel::retheme() {
     for (const Row& r : rows_) {
         r.slider->color(theme::fl_rgb(theme::BG_VIEWPORT));
         r.slider->selection_color(theme::fl_rgb(theme::TEXT_DIM));
-        r.slider->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
+        r.slider->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));
         r.input->color(theme::fl_rgb(theme::BG_VIEWPORT));
         r.input->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     }
-    for (Fl_Choice* c : {theme_, bond_color_, outline_color_, shading_}) {
+    for (Fl_Choice* c : {theme_, bond_color_, outline_color_, highlight_, shading_}) {
         c->color(theme::fl_rgb(theme::BG_VIEWPORT));
         c->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
-        c->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
+        c->labelcolor(theme::fl_rgb(theme::TEXT_SECONDARY));
     }
     redraw();
 }

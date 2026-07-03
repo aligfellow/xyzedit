@@ -142,7 +142,7 @@ void MolViewport::draw() {
             uint32_t disc_rgb = settings().outline_color;
             if (ra.ring_type > 0) {
                 disc_rgb = (ra.ring_type == 2) ? theme::HOT_ATOM_COLOR : theme::SELECTION_COLOR;
-                disc_extra = std::max(outline_px, 1.5 * scene.outline_unit_px);  // >= width-1.5 equiv
+                disc_extra = std::max(outline_px, 1.5 * scene.outline_unit_px);
             }
             if (disc_extra >= 0.5) {
                 const int rr = static_cast<int>(std::lround(R + disc_extra));
