@@ -4,6 +4,9 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# Classic layout: executables in build/bin/ (matches the installed bin/ layout).
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+
 add_compile_options(-Wall -Wextra)
 
 # --- RDKit (optional) ---
@@ -30,8 +33,14 @@ if(WITH_RDKIT)
         set(HAS_RDKIT ON)
         include_directories("${RDKIT_ROOT}/include/rdkit")
         include_directories("${BOOST_INCLUDE_DIR}")
-        link_directories("${RDKIT_ROOT}/lib")
-        set(RDKIT_LIBS
+        # Link RDKit by absolute path (NOT link_directories + -lFoo): a global
+        # -L${RDKIT_ROOT}/lib would put the conda/pixi lib dir on the linker's
+        # search path and pull its newer glib/gio to satisfy the *system* Pango
+        # stack's indirect deps — breaking the link on older distros. Full paths
+        # confine pixi to exactly these libs; RDKit's own boost deps resolve via
+        # the RDKit libs' embedded $ORIGIN RUNPATH.
+        set(RDKIT_LIBS "")
+        foreach(_rk
             RDKitSmilesParse RDKitGraphMol RDKitFileParsers
             RDKitDistGeomHelpers RDKitDistGeometry
             RDKitForceField RDKitForceFieldHelpers
@@ -39,6 +48,8 @@ if(WITH_RDKIT)
             RDKitEigenSolvers RDKitMolTransforms
             RDKitSubstructMatch RDKitAlignment
             RDKitDetermineBonds)
+            list(APPEND RDKIT_LIBS "${RDKIT_ROOT}/lib/lib${_rk}.so")
+        endforeach()
         message(STATUS "RDKit: FOUND (${RDKIT_ROOT})")
     else()
         message(STATUS "RDKit: NOT FOUND (SMILES disabled, XYZ fragments still work)")
@@ -68,19 +79,19 @@ find_package(X11 QUIET)
 if(X11_FOUND)
     file(GLOB X11_SRC "src/x11/*.cpp")
     list(FILTER X11_SRC EXCLUDE REGEX "main\\.cpp$")
-    add_executable(xyzedit src/x11/main.cpp ${X11_SRC})
-    target_include_directories(xyzedit PRIVATE src ${X11_INCLUDE_DIR})
-    target_link_libraries(xyzedit xyzedit_core ${X11_LIBRARIES})
-    set_target_properties(xyzedit PROPERTIES
+    add_executable(xyzedit-x11 src/x11/main.cpp ${X11_SRC})
+    target_include_directories(xyzedit-x11 PRIVATE src ${X11_INCLUDE_DIR})
+    target_link_libraries(xyzedit-x11 xyzedit_core ${X11_LIBRARIES})
+    set_target_properties(xyzedit-x11 PROPERTIES
         BUILD_RPATH "${RDKIT_ROOT}/lib"
         INSTALL_RPATH "$ORIGIN/../lib"
     )
-    message(STATUS "X11 binary: enabled")
+    message(STATUS "X11 binary (xyzedit-x11): enabled")
 else()
     message(STATUS "X11 binary: disabled (X11 not found)")
 endif()
 
-# --- xyzedit-gui (optional: FLTK GUI) ---
+# --- xyzedit (FLTK GUI, primary frontend) ---
 # Two ways to get FLTK >= 1.4 (needed for anti-aliased Cairo/Pango rendering):
 #   1. FLTK_FROM_SOURCE=ON (default): FetchContent builds a pinned FLTK 1.4.x
 #      static — reproducible, no system dependency, links into the binary.
@@ -136,27 +147,41 @@ endif()
 
 if(FLTK_OK)
     file(GLOB UI_SRC "src/gui/*.cpp")
-    add_executable(xyzedit-gui ${UI_SRC} src/main.cpp)
-    target_include_directories(xyzedit-gui PRIVATE src)
+    add_executable(xyzedit ${UI_SRC} src/main.cpp)
+    target_include_directories(xyzedit PRIVATE src)
 
     if(FLTK_IMPORTED)
         # Source build: fltk::fltk carries its own include dirs + transitive
         # link deps (system pango/cairo/X11/fontconfig, an internal PCRE).
-        target_link_libraries(xyzedit-gui xyzedit_core ${FLTK_IMPORTED})
+        target_link_libraries(xyzedit xyzedit_core ${FLTK_IMPORTED})
     else()
-        target_include_directories(xyzedit-gui SYSTEM PRIVATE ${FLTK_INCLUDE_DIR})
-        target_link_libraries(xyzedit-gui xyzedit_core ${FLTK_LIB})
+        target_include_directories(xyzedit SYSTEM PRIVATE ${FLTK_INCLUDE_DIR})
+        target_link_libraries(xyzedit xyzedit_core ${FLTK_LIB})
         find_library(PCRE2_LIB pcre2-8 PATHS /usr/lib /usr/lib64 NO_DEFAULT_PATH)
         if(PCRE2_LIB)
-            target_link_libraries(xyzedit-gui ${PCRE2_LIB})
+            target_link_libraries(xyzedit ${PCRE2_LIB})
         endif()
     endif()
 
-    set_target_properties(xyzedit-gui PROPERTIES
+    # FLTK's Pango stack needs libgio indirectly. Because we link RDKit from the
+    # pixi/conda lib dir, that dir is on the linker's implicit search path, and
+    # ld would otherwise satisfy this indirect libgio from the env's *newer* glib
+    # — breaking the link where the system glib is older. Link the SYSTEM libgio
+    # explicitly (system dirs only) so ld resolves it directly and never looks in
+    # the env. Harmless where glib versions already match.
+    if(UNIX AND NOT APPLE)
+        find_library(SYS_GIO NAMES gio-2.0
+            PATHS /usr/lib/x86_64-linux-gnu /usr/lib /usr/lib64 NO_DEFAULT_PATH)
+        if(SYS_GIO)
+            target_link_libraries(xyzedit ${SYS_GIO})
+        endif()
+    endif()
+
+    set_target_properties(xyzedit PROPERTIES
         BUILD_RPATH "${RDKIT_ROOT}/lib"
         INSTALL_RPATH "$ORIGIN/../lib"
     )
-    message(STATUS "FLTK GUI: enabled (xyzedit-gui)")
+    message(STATUS "FLTK GUI (xyzedit): enabled")
 else()
     message(STATUS "FLTK GUI: disabled (FLTK not found)")
 endif()
@@ -180,15 +205,16 @@ if(Catch2_FOUND)
 endif()
 
 # --- Install + packaging (portable tarball) ---
-# Layout: <prefix>/bin/xyzedit[-gui], <prefix>/lib/*.so (bundled),
+# Layout: <prefix>/bin/{xyzedit, xyzedit-x11}, <prefix>/lib/*.so (bundled),
 #         <prefix>/share/xyzedit/fragments/*.xyz.
-# resolve_data_dir() finds fragments via <exe>/../share/xyzedit/fragments and
-# the binaries carry INSTALL_RPATH $ORIGIN/../lib to load the bundled libs.
-if(FLTK_OK)
-    install(TARGETS xyzedit-gui RUNTIME DESTINATION bin)
-endif()
+# xyzedit is the FLTK GUI (primary frontend); xyzedit-x11 is the Linux-only X11
+# build. resolve_data_dir() finds fragments via <exe>/../share/xyzedit/fragments
+# and the binaries carry INSTALL_RPATH $ORIGIN/../lib to load the bundled libs.
 if(TARGET xyzedit)
     install(TARGETS xyzedit RUNTIME DESTINATION bin)
+endif()
+if(TARGET xyzedit-x11)
+    install(TARGETS xyzedit-x11 RUNTIME DESTINATION bin)
 endif()
 install(DIRECTORY data/fragments DESTINATION share/xyzedit)
 
@@ -203,6 +229,6 @@ endif()
 set(CPACK_PACKAGE_NAME "xyzedit")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 set(CPACK_PACKAGE_FILE_NAME "xyzedit-${PROJECT_VERSION}-linux-x86_64")
-set(CPACK_GENERATOR "TGZ")
+set(CPACK_GENERATOR "TXZ")   # .tar.xz — ~30% smaller than gzip for this payload
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Terminal/GUI XYZ molecular structure editor")
 include(CPack)

@@ -1,0 +1,77 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:   # manual test runs (builds + smoke-tests, no upload)
+
+permissions:
+  contents: write      # needed to attach artifacts to the release
+
+jobs:
+  linux:
+    name: Linux tarball
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build deps + xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++-14 xvfb \
+            libx11-dev libxext-dev libxft-dev libxinerama-dev libxcursor-dev \
+            libxrender-dev libxfixes-dev libcairo2-dev libpango1.0-dev \
+            libglib2.0-dev libfontconfig1-dev
+
+      - uses: prefix-dev/setup-pixi@v0.10.0
+        with:
+          pixi-version: v0.68.0
+          cache: true
+
+      - name: Build + test
+        env:
+          CXX: g++-14
+        run: |
+          pixi run build
+          pixi run test
+
+      - name: Package
+        run: pixi run package
+
+      # Prove the packaged artifact runs with the build env removed — this
+      # catches missing-lib / missing-data regressions the build step hides.
+      - name: Clean-room smoke test
+        run: |
+          set -euo pipefail
+          tarball=$(ls build/xyzedit-*-linux-x86_64.tar.xz)
+          echo "Smoke-testing $tarball"
+          mkdir -p /tmp/smoke && tar xf "$tarball" -C /tmp/smoke
+          dir=$(echo /tmp/smoke/xyzedit-*-linux-x86_64)
+          # 1. every library resolves with the build env stripped out
+          for bin in xyzedit xyzedit-x11; do
+            if env -i PATH=/usr/bin:/bin ldd "$dir/bin/$bin" | grep -i "not found"; then
+              echo "::error::$bin has unresolved libraries"; exit 1
+            fi
+          done
+          # 2. the GUI launches headlessly (xvfb) and stays alive
+          printf '3\nwater\nO 0 0 0\nH 0.96 0 0\nH -0.24 0.93 0\n' > /tmp/water.xyz
+          xvfb-run -a "$dir/bin/xyzedit" /tmp/water.xyz & pid=$!
+          sleep 4
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "GUI alive after 4s — OK"; kill "$pid" 2>/dev/null || true
+          else
+            wait "$pid" || true; echo "::error::GUI exited early (crash?)"; exit 1
+          fi
+
+      - name: Upload tarball as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xyzedit-linux-x86_64
+          path: build/xyzedit-*-linux-x86_64.tar.xz
+
+      - name: Attach tarball to the GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/xyzedit-*-linux-x86_64.tar.xz
