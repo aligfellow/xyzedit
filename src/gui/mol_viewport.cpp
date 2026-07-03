@@ -298,9 +298,13 @@ int MolViewport::handle(int event) {
                     do_callback();
                 }
             }
+            bool was_dragging = dragging_;
             box_selecting_ = false;
             dragging_ = false;
             drag_button_ = 0;
+            // A rotate/pan drag ends here without hitting the redraw paths above;
+            // repaint so the reduced-detail drag frame is replaced by full shading.
+            if (was_dragging) redraw();
             return 1;
         }
 
