@@ -12,13 +12,19 @@
 #include <fstream>
 #include <queue>
 #include <set>
-#include <signal.h>
 #include <sstream>
 #include <string>
-#include <sys/wait.h>
 #include <thread>
-#include <unistd.h>
 #include <vector>
+
+#if defined(_WIN32)
+#  include <stdlib.h>  // _putenv_s
+#else
+#  include <signal.h>
+#  include <sys/resource.h>  // getrlimit/setrlimit
+#  include <sys/wait.h>
+#  include <unistd.h>
+#endif
 
 #include "core/elements.h"
 #include "core/string_utils.h"
@@ -351,6 +357,36 @@ static std::string resolve_xtb_binary() {
     return "";
 }
 
+// Set an environment variable in this process; the child xtb inherits it.
+static void set_env(const char* name, const std::string& value) {
+#if defined(_WIN32)
+    _putenv_s(name, value.c_str());
+#else
+    setenv(name, value.c_str(), /*overwrite=*/1);
+#endif
+}
+
+// Configure xtb's OpenMP runtime portably before launching it. xyzedit owns
+// these values (KISS): thread count from the options, a fixed 4 GB stack to
+// avoid xtb's classic large-molecule stack overflow. The child inherits our env.
+static void configure_xtb_runtime(int threads) {
+    if (threads < 1) threads = 1;
+    std::string n = std::to_string(threads);
+    set_env("OMP_NUM_THREADS", n);
+    set_env("MKL_NUM_THREADS", n);
+    set_env("OMP_MAX_ACTIVE_LEVELS", "1");
+    set_env("OMP_STACKSIZE", "4G");
+#if !defined(_WIN32)
+    // Raise the master-thread stack to the hard cap (best-effort); OMP_STACKSIZE
+    // covers the worker threads. Windows sets stack size per-thread, not via rlimit.
+    struct rlimit rl;
+    if (getrlimit(RLIMIT_STACK, &rl) == 0 && rl.rlim_cur != rl.rlim_max) {
+        rl.rlim_cur = rl.rlim_max;
+        setrlimit(RLIMIT_STACK, &rl);
+    }
+#endif
+}
+
 OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& options) {
     OptimizeResult out;
     out.mol = input;
@@ -366,6 +402,8 @@ OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& o
         out.msg = "xTB not found (install via conda or add to PATH)";
         return out;
     }
+
+    configure_xtb_runtime(options.threads);
 
     // Decide active scope
     std::vector<int> active;

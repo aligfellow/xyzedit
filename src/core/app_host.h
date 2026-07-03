@@ -61,7 +61,7 @@ public:
     void save_file(const std::string& path);
     virtual bool confirm_overwrite_multiframe() { return false; }  // FLTK shows dialog
     virtual void start_optimization(bool all, XtbMethod method, int charge, int mult,
-                                     const std::string& level) = 0;
+                                     const std::string& level, int threads) = 0;
     virtual ViewState& get_view() = 0;     // access frontend's view state
     virtual void do_redraw() = 0;          // frontend-specific redraw
     virtual void on_fragment_loaded() {}   // new fragment data — reset viewport

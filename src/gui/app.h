@@ -33,7 +33,7 @@ public:
     void quit() override;
     bool confirm_overwrite_multiframe() override;
     void start_optimization(bool all, XtbMethod method, int charge, int mult,
-                             const std::string& level) override;
+                             const std::string& level, int threads) override;
     void on_fragment_loaded() override;
     void on_fragment_changed() override;
     void on_frame_changed() override;

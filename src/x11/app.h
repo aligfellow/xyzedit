@@ -28,7 +28,7 @@ public:
     void clear_selection() override;
     void quit() override;
     void start_optimization(bool all, XtbMethod method, int charge, int mult,
-                             const std::string& level) override;
+                             const std::string& level, int threads) override;
     void on_frame_changed() override;
     void on_selection_changed() override { update_selection_info(); }
 

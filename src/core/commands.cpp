@@ -88,7 +88,7 @@ const std::vector<CommandSpec>& command_specs() {
         {CmdType::HOT,      {"h", "hot"},       ":h [i]",             "Set hot atom / cycle expendable H",      "Fragment"},
         {CmdType::HOT_DEL,  {"hh"},             ":hh [i]",            "Set hot atom / cycle heavy expendable",  "Fragment"},
         {CmdType::MERGE,    {"m", "merge"},     ":m [i]",             "Merge fragment at atom",                 "Fragment"},
-        {CmdType::OPT,      {"opt", "o"},       ":o [all] [gfnff|gfn2|gxtb] [c=N] [m=N] [l=level]", "Geometry optimization (xTB)", "File"},
+        {CmdType::OPT,      {"opt", "o"},       ":o [all] [gfnff|gfn2|gxtb] [n=N] [c=N] [m=N] [l=level]", "Geometry optimization (xTB)", "File"},
         {CmdType::WRITE,    {"w", "write"},     ":w [file]",          "Save",                                   "File"},
         {CmdType::EDIT,     {"e", "edit"},      ":e file",            "Open",                                   "File"},
         {CmdType::NEXT,     {"n", "next"},      ":n [N]",             "Next frame/file (step N)",               "File"},

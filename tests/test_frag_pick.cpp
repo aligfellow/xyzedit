@@ -17,7 +17,7 @@ struct TestHost : public AppHost {
     std::vector<int> get_selection() override { return sel; }
     void clear_selection() override { sel.clear(); }
     void quit() override {}
-    void start_optimization(bool, XtbMethod, int, int, const std::string&) override {}
+    void start_optimization(bool, XtbMethod, int, int, const std::string&, int) override {}
     ViewState& get_view() override { return view; }
     void do_redraw() override {}
 };

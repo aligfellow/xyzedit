@@ -133,7 +133,7 @@ Options:
 | `:h [i]` | Set hot atom / cycle expendable H |
 | `:hh [i]` | Set hot atom / cycle expendable heavy (non-H) terminal atom |
 | `:m i` | Merge fragment at atom |
-| `:o [all] [gfnff\|gfn2\|gxtb] [c=N] [m=N] [l=loose]` | Geometry optimization (see below) |
+| `:o [all] [gfnff\|gfn2\|gxtb] [n=N] [c=N] [m=N] [l=loose]` | Geometry optimization (see below) |
 | `:err` | Show last full error message (GUI) |
 | `:w [file]` | Save |
 | `:e file` | Open |
@@ -163,16 +163,22 @@ doubles as both classic xTB (GFN-FF / GFN2) **and** g-xTB (`--gxtb`), so it unlo
 method below. Any xTB >= 6.6 works for GFN-FF/GFN2; the `gxtb` method specifically needs a
 g-xtb build.
 
-**Syntax:** `:o [all] [gfnff|gfn2|gxtb] [c=N] [m=N] [l=LEVEL]`
+**Syntax:** `:o [all] [gfnff|gfn2|gxtb] [n=N] [c=N] [m=N] [l=LEVEL]`
 
 | Argument | Description | Default |
 |----------|-------------|---------|
 | `all` | Optimize all atoms (full optimization) | partial (selection only) |
 | `gfn2` | Use GFN2-xTB method (slower, more accurate) | `gfnff` |
 | `gxtb` | Use g-xTB method (needs a [g-xtb](https://github.com/grimme-lab/g-xtb) build of xtb) | `gfnff` |
+| `n=N` | xTB OpenMP thread count (`OMP_NUM_THREADS`) | `4` (Preferences: Cores) |
 | `c=N` | Charge | 0 |
 | `m=N` | Spin multiplicity | 1 |
 | `l=LEVEL` | Convergence level | `loose` |
+
+The **Cores** value in the Optimise panel is persisted to the config file and reloaded on
+next launch. xyzedit sets a fixed `OMP_STACKSIZE=4G` (and raises the stack `rlimit` on
+Linux/macOS) before invoking xTB to avoid the classic large-molecule stack-overflow crash.
+If `OMP_NUM_THREADS` matters to you, `n=N` (or the Cores box) is authoritative.
 
 **Convergence levels:** `crude`, `sloppy`, `loose`, `lax`, `normal`, `tight`, `vtight`, `extreme` (xTB flags)
 
@@ -188,6 +194,7 @@ g-xtb build.
 :o gfn2              GFN2-xTB, loose, partial
 :o gfn2 l=tight      GFN2-xTB, tight convergence
 :o gxtb              g-xTB, loose, partial
+:o gfn2 n=8          GFN2-xTB on 8 threads
 :o all c=1 m=2       GFN-FF, charge +1, doublet, full
 ```
 
