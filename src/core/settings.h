@@ -17,7 +17,7 @@ struct RenderSettings {
     uint32_t bond_color = 0x808080;  // 0xRRGGBB bond colour (grey by default)
     uint32_t outline_color = 0x000000;  // 0xRRGGBB atom outline disc colour (black by default)
     int highlight_slot = 0x0A;       // base16 accent slot for the selection highlight (8..14)
-    double atom_theme = 0.0;         // CPK grade toward the theme: 0 = standard CPK .. 1 = full
+    double atom_theme = 0.75;        // CPK grade toward the theme: 0 = off (CPK) .. 1 = full
     std::string theme = "dark";      // base16 chrome theme name (built-in or custom)
     int opt_threads = 4;             // xTB OpenMP threads (OMP_NUM_THREADS); :o n=N overrides
 };

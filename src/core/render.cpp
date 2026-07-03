@@ -175,10 +175,6 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
 
         double depth = max_z - da.sz;
         uint32_t base_color = cpk_color(da.Z);
-        // Grade CPK toward the palette by the atom_theme amount, but never touch an
-        // element the user has explicitly overridden (that colour is gospel).
-        if (settings().atom_theme > 0.0 && !element_overridden(da.Z))
-            base_color = colors::themed_atom(base_color, settings().atom_theme);
         unsigned char r, g, b;
         fog_color(base_color, depth, z_range, bg_color, 1.0, r, g, b);
 
@@ -188,6 +184,19 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
         if (grad > 0.0) {
             shade(hr, hg, hb, grad, /*lighten=*/true);
             shade(sr, sg, sb, grad, /*lighten=*/false);
+        }
+
+        // Grade CPK toward the palette *after* shading, so the highlight/shadow (yellow/
+        // blue) casts get muted with the base rather than sitting on top of a muted atom.
+        // A few HSV ops per atom in build_scene (not the draw path). Overrides untouched.
+        const double at = settings().atom_theme;
+        if (at > 0.0 && !element_overridden(da.Z)) {
+            auto th = [&](unsigned char& cr, unsigned char& cg, unsigned char& cb) {
+                uint32_t c = colors::themed_atom((cr << 16) | (cg << 8) | cb, at);
+                cr = (c >> 16) & 0xFF; cg = (c >> 8) & 0xFF; cb = c & 0xFF;
+            };
+            th(r, g, b);
+            if (grad > 0.0) { th(hr, hg, hb); th(sr, sg, sb); }
         }
 
         int ring = 0;
