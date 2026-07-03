@@ -10,8 +10,14 @@ catch2 = ">=3.15.1,<4"              # unit tests
 cmake = ">=4.3.4,<5"
 ninja = ">=1.13.2,<2"
 
-# xtb for the :o optimizer is resolved from PATH at runtime (see README). pixi
-# inherits the system PATH, so a normally-installed xtb is found in-env too.
+# Expose the env's RDKit/Boost to the *runtime* of the dev-tree binaries and
+# ctest. We deliberately do NOT put this dir on the link rpath (that would make
+# the linker resolve the system Pango stack's indirect libgio from the env's
+# newer glib and break the GUI link on other distros); the installed tarball
+# uses $ORIGIN/../lib instead. xtb is still found via the inherited PATH.
+[activation.env]
+LD_LIBRARY_PATH = "$CONDA_PREFIX/lib"
+
 [tasks]
 build = "cmake -G Ninja -S . -B build && cmake --build build"
 test = { cmd = "ctest --test-dir build --output-on-failure", depends-on = ["build"] }
