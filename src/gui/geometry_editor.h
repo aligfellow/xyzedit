@@ -3,7 +3,8 @@
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Slider.H>
-#include <FL/Fl_Value_Input.H>
+
+#include "gui/clean_value_input.h"
 
 #include <vector>
 
@@ -25,7 +26,7 @@ private:
     std::vector<int> sel_;
     Fl_Box* label_ = nullptr;
     Fl_Slider* slider_ = nullptr;
-    Fl_Value_Input* input_ = nullptr;
+    CleanValueInput* input_ = nullptr;
 
     void apply(double value);
     void layout_children();

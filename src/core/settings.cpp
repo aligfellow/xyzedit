@@ -15,7 +15,7 @@ RenderSettings& settings() {
     return s;
 }
 
-static std::string config_dir() {
+std::string config_dir() {
 #if defined(_WIN32)
     const char* appdata = std::getenv("APPDATA");
     std::string base = (appdata && appdata[0]) ? appdata : ".";
@@ -61,6 +61,8 @@ void load_settings() {
             else if (key == "gradient_strength") s.gradient_strength = std::stod(val);
             else if (key == "atom_shading")     s.atom_shading = std::clamp(std::stoi(val), 0, 4);
             else if (key == "bond_color")       s.bond_color = std::stoul(val, nullptr, 0);
+            else if (key == "outline_color")    s.outline_color = std::stoul(val, nullptr, 0);
+            else if (key == "highlight_slot")   s.highlight_slot = std::clamp(std::stoi(val), 8, 14);
             else if (key == "theme")            s.theme = val;
             else if (key == "opt_threads")      s.opt_threads = std::max(1, std::stoi(val));
         } catch (...) { /* ignore malformed values */ }
@@ -82,6 +84,8 @@ void save_settings() {
       << "gradient_strength = " << s.gradient_strength << "\n"
       << "atom_shading = " << s.atom_shading << "  # 0 flat 1 simple 2 simple-fast 3 full-fast 4 full\n"
       << "bond_color = " << s.bond_color << "  # 0 = default grey, else decimal 0xRRGGBB\n"
+      << "outline_color = " << s.outline_color << "  # atom outline disc, decimal 0xRRGGBB\n"
+      << "highlight_slot = " << s.highlight_slot << "  # base16 accent slot for selection (8-14)\n"
       << "opt_threads = " << s.opt_threads << "  # xTB OpenMP thread count\n";
 }
 

@@ -65,6 +65,7 @@ private:
     int box_start_x_ = 0, box_start_y_ = 0;
     int box_end_x_ = 0, box_end_y_ = 0;
     bool running_ = true;
+    long long appearance_mtime_ = 0;  // theme/element file stamp for live reload
 
 
     void draw();

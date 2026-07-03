@@ -1,7 +1,10 @@
 #include "core/elements.h"
 
+#include "core/settings.h"
+
 #include <algorithm>
 #include <cctype>
+#include <fstream>
 #include <unordered_map>
 
 namespace xyzedit {
@@ -341,9 +344,39 @@ double bond_threshold(int Zi, int Zj) {
     }
     return factor * vdw_sum;
 }
+// User per-element colour overrides (Z -> 0xRRGGBB), loaded from config.
+static std::unordered_map<int, uint32_t> g_color_overrides;
+
 uint32_t cpk_color(int Z) {
+    auto it = g_color_overrides.find(Z);
+    if (it != g_color_overrides.end()) return it->second;
     if (Z < 0 || Z >= MAX_ELEMENT) return 0x999999;
     return CPK[Z];
+}
+
+void load_element_overrides() {
+    g_color_overrides.clear();
+    std::ifstream f(config_dir() + "/elements");
+    if (!f) return;
+    std::string line;
+    while (std::getline(f, line)) {
+        size_t a = line.find_first_not_of(" \t\r\n");
+        if (a == std::string::npos || line[a] == '#' || line[a] == ';') continue;
+        size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        std::string sym = line.substr(a, eq - a);
+        sym.erase(sym.find_last_not_of(" \t\r\n") + 1);
+        std::string val = line.substr(eq + 1);
+        size_t va = val.find_first_not_of(" \t\r\n#");
+        if (va == std::string::npos) continue;
+        if (val.compare(va, 2, "0x") == 0 || val.compare(va, 2, "0X") == 0) va += 2;
+        val = val.substr(va);
+        int Z = element_number(sym);
+        if (Z <= 0) continue;
+        try {
+            g_color_overrides[Z] = static_cast<uint32_t>(std::stoul(val, nullptr, 16)) & 0xFFFFFF;
+        } catch (...) {}
+    }
 }
 
 int standard_valence(int Z) {

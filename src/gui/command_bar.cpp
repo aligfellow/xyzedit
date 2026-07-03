@@ -67,7 +67,7 @@ CommandBar::CommandBar(int x, int y, int w, int h) : Fl_Group(x, y, w, h) {
     int info_w = 200;
     info_ = new Fl_Box(x + w - info_w, y, info_w, h, "");
     info_->box(FL_NO_BOX);
-    info_->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
+    info_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     info_->labelfont(FL_COURIER);
     info_->labelsize(16);
     info_->align(FL_ALIGN_RIGHT | FL_ALIGN_INSIDE);
@@ -83,7 +83,7 @@ void CommandBar::retheme() {
     input_->color(theme::fl_rgb(theme::BG_CMDBAR));
     input_->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     input_->cursor_color(theme::fl_rgb(theme::TEXT_PRIMARY));
-    info_->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
+    info_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     redraw();
 }
 
