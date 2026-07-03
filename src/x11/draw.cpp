@@ -25,11 +25,11 @@ void draw_scene(X11Window& win, const RenderScene& scene, const Rect& region,
     bool bond_mode = false;
     for (auto& cmd : scene.draw_order) {
         if (cmd.type == DrawCommand::BOND) {
+            auto& b = scene.bonds[cmd.index];
             if (!bond_mode) {
-                XSetLineAttributes(d, gc, 2, LineSolid, CapRound, JoinRound);
+                XSetLineAttributes(d, gc, b.width, LineSolid, CapRound, JoinRound);
                 bond_mode = true;
             }
-            auto& b = scene.bonds[cmd.index];
             XSetForeground(d, gc, win.rgb(b.r, b.g, b.b));
             XDrawLine(d, buf, gc, static_cast<int>(b.x1), static_cast<int>(b.y1),
                       static_cast<int>(b.x2), static_cast<int>(b.y2));

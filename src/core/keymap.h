@@ -13,6 +13,8 @@ enum class InputAction {
     ToggleNumbers, ToggleBonds, ToggleLengths,
     FontInc, FontDec,
     AtomBigger, AtomSmaller,
+    BondThicker, BondThinner,
+    OutlineThicker, OutlineThinner,
     GrowSelection, ShrinkSelection,
     NudgePlus, NudgeMinus,
     DumpXyz,

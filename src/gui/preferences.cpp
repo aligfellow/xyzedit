@@ -95,10 +95,11 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
     // Cel-shade detail (fewer bands = cheaper over SSH). The Gradient slider sets
     // the shading intensity. Options are ordered to match atom_shading (0/1/2).
     shading_ = mk_choice("Shading");
-    shading_->add("flat");
-    shading_->add("simple");
-    shading_->add("full");
-    shading_->value(std::clamp(s.atom_shading, 0, 2));
+    shading_->add("flat");            // 0
+    shading_->add("simple");          // 1
+    shading_->add("full, ease drag"); // 2 — drops a band while dragging (snappier)
+    shading_->add("full, steady");    // 3 — constant detail, no drag ease
+    shading_->value(std::clamp(s.atom_shading, 0, 3));
     shading_->callback(shading_cb, this);
 
     auto* save = new Fl_Button(0, 0, 10, 24, "Save to config");

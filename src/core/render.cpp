@@ -116,6 +116,9 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
 
     // Bonds - clipped to atom surfaces
     if (show_bonds_flag) {
+        // Zoom-scaled line width (same for every bond), shared by both frontends.
+        const int bond_w = std::max(1, static_cast<int>(
+            settings().bond_width * zoom / constants::kDefaultZoom + 0.5));
         for (int i = 0; i < mol.size(); ++i) {
             for (int j : mol.adj[i]) {
                 if (j <= i) continue;
@@ -146,7 +149,7 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
                 double bond_sz = (ai.sz + aj.sz) / 2.0;
                 scene.bonds.push_back({ai.sx + dx * fi, ai.sy + dy * fi,
                                        aj.sx - dx * fj, aj.sy - dy * fj,
-                                       r, g, b, bond_sz});
+                                       r, g, b, bond_sz, bond_w});
             }
         }
     }

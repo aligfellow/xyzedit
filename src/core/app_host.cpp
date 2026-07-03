@@ -88,6 +88,10 @@ bool AppHost::dispatch_action(InputAction action) {
 
         case InputAction::AtomBigger:  settings().atom_scale = std::min(3.0, settings().atom_scale + 0.1); redraw(); return true;
         case InputAction::AtomSmaller: settings().atom_scale = std::max(0.3, settings().atom_scale - 0.1); redraw(); return true;
+        case InputAction::BondThicker: settings().bond_width = std::min(6.0, settings().bond_width + 0.5); redraw(); return true;
+        case InputAction::BondThinner: settings().bond_width = std::max(1.0, settings().bond_width - 0.5); redraw(); return true;
+        case InputAction::OutlineThicker: settings().outline_width = std::min(4.0, settings().outline_width + 0.25); redraw(); return true;
+        case InputAction::OutlineThinner: settings().outline_width = std::max(0.0, settings().outline_width - 0.25); redraw(); return true;
 
         case InputAction::GrowSelection:   { auto s = grow_selection(mol, get_selection(),  1); set_selection(s); on_selection_changed(); return true; }
         case InputAction::ShrinkSelection: { auto s = grow_selection(mol, get_selection(), -1); set_selection(s); on_selection_changed(); return true; }

@@ -13,7 +13,7 @@ struct RenderSettings {
     double outline_width = 1.75;     // atom outline width, px
     double fog_strength = 1.2;       // depth fog, 0 = off .. ~2 = strong
     double gradient_strength = 0.2;  // shading intensity (highlight<->shadow spread); 0 = flat
-    int atom_shading = 2;            // cel-shade detail: 0 flat, 1 simple (H flat/heavier 2), 2 full
+    int atom_shading = 2;            // 0 flat, 1 simple, 2 full (ease while dragging), 3 full steady
     uint32_t bond_color = 0x808080;  // 0xRRGGBB bond colour (grey by default)
     std::string theme = "dark";      // base16 chrome theme: dark | light
     int opt_threads = 4;             // xTB OpenMP threads (OMP_NUM_THREADS); :o n=N overrides

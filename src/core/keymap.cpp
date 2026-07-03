@@ -28,6 +28,10 @@ InputAction map_key(const KeyEvent& ev) {
         case '3': return InputAction::FontDec;
         case '6': return InputAction::AtomBigger;
         case '5': return InputAction::AtomSmaller;
+        case '8': return InputAction::BondThicker;
+        case '7': return InputAction::BondThinner;
+        case '0': return InputAction::OutlineThicker;
+        case '9': return InputAction::OutlineThinner;
         case 'g': return InputAction::GrowSelection;
         case 'G': return InputAction::ShrinkSelection;
         case '+':

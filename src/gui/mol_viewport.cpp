@@ -104,9 +104,7 @@ void MolViewport::draw() {
 
     // Only issue fl_line_style() when it actually changes — each call is an X11 GC
     // change (a round-trip over SSH), and outlines/bonds otherwise re-set the same
-    // width every atom. bw/ow are constant for the frame.
-    const int bw = std::max(1, static_cast<int>(
-        settings().bond_width * view.zoom / constants::kDefaultZoom + 0.5));
+    // width every atom. ow is constant for the frame; bond width comes from the scene.
     const int ow = std::max(1, static_cast<int>(settings().outline_width + 0.5));
     int cur_ls_style = 0, cur_ls_width = 0;  // matches FLTK's default (fl_line_style(0))
     auto set_ls = [&](int style, int width) {
@@ -117,8 +115,8 @@ void MolViewport::draw() {
     // Draw scene: bonds and atoms interleaved by z-depth
     for (const auto& cmd : scene.draw_order) {
         if (cmd.type == DrawCommand::BOND) {
-            set_ls(FL_SOLID, bw);
             const auto& bd = scene.bonds[cmd.index];
+            set_ls(FL_SOLID, bd.width);
             fl_color(bd.r, bd.g, bd.b);
             fl_line(static_cast<int>(bd.x1), static_cast<int>(bd.y1),
                     static_cast<int>(bd.x2), static_cast<int>(bd.y2));
@@ -127,11 +125,11 @@ void MolViewport::draw() {
             const double cx = ra.sx, cy = ra.sy, R = ra.radius;
 
             // Highlight/base/shadow cel-shade (light from the upper-left), or flat
-            // when tiny. Stops are element-based (H=2, heavier=3) so the look is
-            // consistent regardless of zoom; each band is one fill op. While
-            // dragging, drop one band (H->flat, heavier->2) to halve the fill ops
-            // over SSH — restored on release.
-            const int steps = dragging_ ? ra.cel_stops - 1 : ra.cel_stops;
+            // when tiny. cel_stops is element-based (H fewer). In "full (ease)" mode
+            // (atom_shading==2) drop one band while dragging to halve the fill ops
+            // over SSH, restored on release; "full steady" (3) keeps it constant.
+            const bool drag_ease = (settings().atom_shading == 2);
+            const int steps = (dragging_ && drag_ease) ? ra.cel_stops - 1 : ra.cel_stops;
             if (R >= 3.0 && steps >= 2) {
                 const double hx = cx - 0.30 * R, hy = cy - 0.30 * R;  // highlight centre
                 for (int k = steps; k >= 1; --k) {

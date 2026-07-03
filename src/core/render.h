@@ -28,6 +28,7 @@ struct RenderBond {
     double x1, y1, x2, y2;
     unsigned char r, g, b;
     double sz;                // z-depth for sorting
+    int width;                // line width, px (from bond_width, zoom-scaled) — both frontends
 };
 
 // A draw command: either a bond or an atom, sorted by z-depth.
