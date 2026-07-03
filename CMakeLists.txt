@@ -73,6 +73,10 @@ if(NOT HAS_RDKIT)
 endif()
 add_library(xyzedit_core STATIC ${CORE_SRC})
 target_include_directories(xyzedit_core PUBLIC src)
+# std::thread needs libpthread linked explicitly on older glibc (<2.34), where
+# pthread isn't yet merged into libc. No-op on newer systems.
+find_package(Threads REQUIRED)
+target_link_libraries(xyzedit_core Threads::Threads)
 if(HAS_RDKIT)
     target_compile_definitions(xyzedit_core PUBLIC HAS_RDKIT=1)
     target_include_directories(xyzedit_core SYSTEM PRIVATE ${RDKIT_INCLUDE_DIRS})
