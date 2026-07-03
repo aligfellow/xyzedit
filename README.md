@@ -133,7 +133,7 @@ Options:
 | `:h [i]` | Set hot atom / cycle expendable H |
 | `:hh [i]` | Set hot atom / cycle expendable heavy (non-H) terminal atom |
 | `:m i` | Merge fragment at atom |
-| `:o [all] [gfn2\|gxtb] [c=N] [m=N] [l=loose]` | Geometry optimization (see below) |
+| `:o [all] [gfnff\|gfn2\|gxtb] [c=N] [m=N] [l=loose]` | Geometry optimization (see below) |
 | `:err` | Show last full error message (GUI) |
 | `:w [file]` | Save |
 | `:e file` | Open |
@@ -163,7 +163,7 @@ doubles as both classic xTB (GFN-FF / GFN2) **and** g-xTB (`--gxtb`), so it unlo
 method below. Any xTB >= 6.6 works for GFN-FF/GFN2; the `gxtb` method specifically needs a
 g-xtb build.
 
-**Syntax:** `:o [all] [gfn2|gfnff|gxtb] [c=N] [m=N] [l=LEVEL]`
+**Syntax:** `:o [all] [gfnff|gfn2|gxtb] [c=N] [m=N] [l=LEVEL]`
 
 | Argument | Description | Default |
 |----------|-------------|---------|

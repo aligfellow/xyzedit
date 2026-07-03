@@ -1080,7 +1080,7 @@ void AppHost::cmd_jump(const Command& cmd) {
 
 void AppHost::cmd_opt(const Command& cmd) {
     auto o = parse_opt_args(cmd.args);
-    if (o.error) { set_warning("Usage: :o [all] [gfn2|gxtb] [c=N] [m=N] [l=loose]"); return; }
+    if (o.error) { set_warning("Usage: :o [all] [gfnff|gfn2|gxtb] [c=N] [m=N] [l=loose]"); return; }
     start_optimization(o.all, o.method, o.charge, o.mult, o.level);
 }
 
