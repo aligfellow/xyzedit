@@ -1,0 +1,18 @@
+[workspace]
+name = "xyzedit"
+channels = ["conda-forge"]
+platforms = ["linux-64"]
+
+[dependencies]
+librdkit-dev = ">=2026.3.3,<2027"   # RDKit C++ headers + libs (:smi)
+libboost-devel = ">=1.90.0,<2"      # Boost headers (RDKit build dep)
+catch2 = ">=3.15.1,<4"              # unit tests
+cmake = ">=4.3.4,<5"
+ninja = ">=1.13.2,<2"
+
+# xtb for the :o optimizer is resolved from PATH at runtime (see README). pixi
+# inherits the system PATH, so a normally-installed xtb is found in-env too.
+[tasks]
+build = "cmake -G Ninja -S . -B build && cmake --build build"
+test = { cmd = "ctest --test-dir build --output-on-failure", depends-on = ["build"] }
+package = { cmd = "cpack", cwd = "build", depends-on = ["build"] }
