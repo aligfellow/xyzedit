@@ -98,6 +98,9 @@ public:
 
     // Geometry nudge: adjust distance/angle/torsion by +/- step. Returns true if applied.
     bool nudge_geometry(const std::vector<int>& sel, double sign);
+    // Set a distance/angle/torsion to an absolute value (slider drag), coalescing
+    // consecutive edits into a single undo via the same nudge_active_ path.
+    bool set_geometry(const std::vector<int>& sel, double value);
     bool nudge_active_ = false;
 
     // Common post-merge bookkeeping: select new atoms, update state, return status message

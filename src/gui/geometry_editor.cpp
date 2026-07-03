@@ -69,11 +69,9 @@ void GeometryEditor::set_target(const std::vector<int>& sel) {
 
 void GeometryEditor::apply(double value) {
     if (sel_.size() < 2 || sel_.size() > 4) return;
-    const char* verb = (sel_.size() == 2) ? "d" : (sel_.size() == 3) ? "a" : "t";
-    std::string cmd = std::string(":") + verb;
-    for (int i : sel_) cmd += " " + std::to_string(i);
-    cmd += " " + std::to_string(value);
-    host_->execute_command(cmd);
+    // Same coalesced-undo path as the +/- nudge keybind (one undo per drag), rather
+    // than a per-tick :d/:a/:t command that each pushes undo.
+    host_->set_geometry(sel_, value);
 }
 
 void GeometryEditor::slider_cb(Fl_Widget*, void* data) {

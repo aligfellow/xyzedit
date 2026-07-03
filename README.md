@@ -133,14 +133,40 @@ restored.
 
 The whole UI is driven by a [base16](https://github.com/chriskempson/base16) palette, chosen
 from **Preferences → Theme** (Nord, Catppuccin, Gruvbox, Dracula, Solarized, One Dark, and
-light/dark, plus your own). Preferences also sets bond / outline colour and the shading detail.
+light/dark, plus your own). Preferences also picks the **highlight** accent, **bond** and
+**outline** colours, and the shading.
 
-Everything is read once at startup and **live-reloaded** when you edit a file (checked ~1s):
+The override files below are read at startup and **live-reloaded** on edit (checked ~1s), so you
+can tweak a file and watch the app update.
 
-- `~/.config/xyzedit/themes/*.theme` — a custom palette: 16 lines `base00=1e1e1e … base0F=…`.
-  The filename becomes its dropdown entry.
-- `~/.config/xyzedit/elements` — per-element atom colours, e.g. `H = EEEEEE` / `Fe = 33CC33`;
-  listed elements override CPK, the rest keep it.
+**A custom UI theme** — drop a 16-colour base16 palette in `~/.config/xyzedit/themes/<name>.theme`;
+the filename (`mytheme`) becomes its Theme-dropdown entry:
+
+```ini
+# ~/.config/xyzedit/themes/mytheme.theme   (base00 darkest bg .. base07 lightest fg;
+base00 = 1e1e2e   # base08..0F are accents: red, orange, yellow, green, cyan, blue, magenta, brown)
+base01 = 181825
+base02 = 313244
+...                # all 16 (base00..base0F) required
+base0A = f9e2af    # yellow accent — used for the selection highlight
+```
+
+**Atom colours** — override individual elements in `~/.config/xyzedit/elements`; anything not
+listed keeps its standard CPK colour:
+
+```ini
+# ~/.config/xyzedit/elements
+H  = EEEEEE        # SYMBOL = RRGGBB
+C  = 3a3a3a
+Fe = 33CC33
+```
+
+**Bond / outline colours** — set from Preferences, or in `~/.config/xyzedit/config`:
+
+```ini
+bond_color    = 0xFF8800
+outline_color = 0x101010
+```
 
 ## Install
 
@@ -151,7 +177,7 @@ RDKit/Boost are bundled and FLTK is baked in, so it runs with no toolchain.
 
 ```bash
 # check Releases for the current version; macOS: swap linux-x86_64 -> macos-arm64
-curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.4.0/xyzedit-0.4.0-linux-x86_64.tar.xz
+curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.4.1/xyzedit-0.4.1-linux-x86_64.tar.xz
 tar -xf xyzedit-*.tar.xz
 ./xyzedit-*/bin/xyzedit molecule.xyz          # or add its bin/ to PATH
 ```
