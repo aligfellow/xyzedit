@@ -42,7 +42,11 @@ pixi run package    # cpack -> a self-contained tarball
 - **Workflow:** branch → PR → CI green → squash-merge → delete branch; never commit to
   `main` directly. Check with the user before committing / opening a PR, and again before
   merging — don't self-merge without an explicit go-ahead.
-- **Versioning:** bump `project(... VERSION)` in `CMakeLists.txt` for notable changes.
+- **Versioning:** bump `project(... VERSION)` in `CMakeLists.txt` (and the README curl URL) by
+  **one patch level per change** — `0.4.9 → 0.4.10 → 0.4.11 …`; keep incrementing the patch,
+  **never** roll to a new minor (`0.5.0`) after `.9` (that advances versions far too fast).
+  If a change is genuinely major (or the user implies it), **ask** whether to bump the major
+  (or minor) version instead of just the patch — never make that call unprompted.
   Tag `v*` **deliberately** (that triggers a release build); don't tag every bump.
 - **Keep it simple.** Prefer the smallest correct change. Comments are terse and
   load-bearing (explain the non-obvious "why"); no essays, no meta-asides.
