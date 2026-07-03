@@ -1,17 +1,11 @@
-# Bundle the non-system runtime libraries next to the installed binary so the
-# tarball runs on a machine with no conda / no build toolchain. Linux only.
-# Configured from bundle_linux_libs.cmake.in (@ONLY) and run via install(SCRIPT).
+# Copy the non-system runtime libs next to the installed binary so the tarball
+# runs without conda. Linux only; run via install(SCRIPT).
 #
-# We ldd the *build-tree* binary — its BUILD_RPATH resolves the conda RDKit/Boost
-# libs, whereas the installed binary's rpath is already rewritten to $ORIGIN/../lib
-# and would report them "not found". The installed executable has the identical
-# DT_NEEDED set, so this closure is what it needs at runtime.
-#
-# We copy exactly the libs a base desktop Linux does NOT provide — RDKit, Boost,
-# FLTK, and the support libs RDKit drags (ICU, compression, libstdc++/libgcc).
-# The graphics stack (X11, cairo, pango, glib, fontconfig, GL) is treated as
-# system. Conda RDKit/Boost libs carry RPATH=$ORIGIN/. so, once co-located in
-# lib/, they resolve each other with no patching; the executables get $ORIGIN/../lib.
+# We ldd the *build-tree* binary (its BUILD_RPATH resolves the env's RDKit/Boost;
+# the installed binary's rpath is already $ORIGIN/../lib and would say "not
+# found"). Copy only what a base desktop Linux lacks — RDKit, Boost, and the libs
+# RDKit drags (ICU, compression, libstdc++/libgcc); the graphics stack stays
+# system. The copied libs carry RPATH=$ORIGIN/. so they resolve each other in lib/.
 
 set(_gui_built "@CMAKE_RUNTIME_OUTPUT_DIRECTORY@/xyzedit")
 if(NOT EXISTS "${_gui_built}")

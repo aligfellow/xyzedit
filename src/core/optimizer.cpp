@@ -366,9 +366,9 @@ static void set_env(const char* name, const std::string& value) {
 #endif
 }
 
-// Configure xtb's OpenMP runtime portably before launching it. xyzedit owns
-// these values (KISS): thread count from the options, a fixed 4 GB stack to
-// avoid xtb's classic large-molecule stack overflow. The child inherits our env.
+// Configure xtb's OpenMP runtime before launching it: thread count from the
+// options, and a fixed 4 GB stack to avoid xtb's large-molecule stack overflow.
+// The child inherits our env.
 static void configure_xtb_runtime(int threads) {
     if (threads < 1) threads = 1;
     std::string n = std::to_string(threads);
