@@ -4,6 +4,8 @@
 #include <FL/Fl_Button.H>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 
 #include "core/app_host.h"
 #include "core/settings.h"
@@ -20,6 +22,18 @@ constexpr int ROWH = 20;
 constexpr int GAP = 8;
 constexpr int IN_W = 46;    // value box width
 constexpr int MAX_W = 240;  // cap the control width; extra space becomes margin
+
+double round_dp(double v, int dp) {
+    double f = std::pow(10.0, dp);
+    return std::round(v * f) / f;
+}
+
+// Value box: display 2 dp for a clean readout, but accept up to 3 dp when typed.
+class CleanValueInput : public Fl_Value_Input {
+public:
+    CleanValueInput(int x, int y, int w, int h) : Fl_Value_Input(x, y, w, h) {}
+    int format(char* buf) override { return snprintf(buf, 128, "%.2f", value()); }
+};
 
 struct BondPreset { const char* label; uint32_t rgb; };
 constexpr BondPreset kBondPresets[] = {
@@ -39,12 +53,13 @@ void PreferencesPanel::add_row(const char* label, double lo, double hi, double* 
     s->value(*target);
     s->callback(slider_cb, this);
 
-    auto* in = new Fl_Value_Input(0, 0, 10, ROWH);
+    auto* in = new CleanValueInput(0, 0, 10, ROWH);
     in->box(FL_RFLAT_BOX);
     in->color(theme::fl_rgb(theme::BG_VIEWPORT));
     in->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     in->textsize(11);
     in->bounds(lo, hi);
+    in->step(0.001);  // typed values snap to 3 dp (display stays 2 dp)
     in->value(*target);
     in->callback(input_cb, this);
 
@@ -65,7 +80,7 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
     add_row("Bond width",    1.0, 6.0, &s.bond_width,        d.bond_width);
     add_row("Outline width", 0.0, 4.0, &s.outline_width,     d.outline_width);
     add_row("Fog",           0.0, 2.0, &s.fog_strength,      d.fog_strength);
-    add_row("Gradient",      0.0, 1.5, &s.gradient_strength, d.gradient_strength);
+    add_row("Gradient",      0.0, 0.5, &s.gradient_strength, d.gradient_strength);
 
     auto mk_choice = [&](const char* label) {
         auto* c = new CleanChoice(0, 0, 10, ROWH, label);
@@ -97,8 +112,8 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
     shading_ = mk_choice("Shading");
     shading_->add("flat");            // 0
     shading_->add("simple");          // 1
-    shading_->add("full, ease drag"); // 2 — drops a band while dragging (snappier)
-    shading_->add("full, steady");    // 3 — constant detail, no drag ease
+    shading_->add("full, fast drag"); // 2 — drops a band while dragging (snappier)
+    shading_->add("full");            // 3 — always full detail
     shading_->value(std::clamp(s.atom_shading, 0, 3));
     shading_->callback(shading_cb, this);
 
@@ -142,21 +157,26 @@ void PreferencesPanel::layout_children() {
 }
 
 void PreferencesPanel::apply_all() {
-    for (const Row& r : rows_) *r.target = r.slider->value();
     if (on_change_) on_change_();
 }
 
 void PreferencesPanel::slider_cb(Fl_Widget* w, void* data) {
     auto* d = static_cast<PreferencesPanel*>(data);
     for (const Row& r : d->rows_)
-        if (r.slider == w) { r.input->value(r.slider->value()); break; }
+        if (r.slider == w) {
+            double v = round_dp(r.slider->value(), 2);  // sliders snap to 2 dp
+            *r.target = v; r.slider->value(v); r.input->value(v); break;
+        }
     d->apply_all();
 }
 
 void PreferencesPanel::input_cb(Fl_Widget* w, void* data) {
     auto* d = static_cast<PreferencesPanel*>(data);
     for (const Row& r : d->rows_)
-        if (r.input == w) { r.slider->value(r.input->value()); break; }
+        if (r.input == w) {
+            double v = round_dp(r.input->value(), 3);   // typed values up to 3 dp
+            *r.target = v; r.input->value(v); r.slider->value(v); break;
+        }
     d->apply_all();
 }
 
