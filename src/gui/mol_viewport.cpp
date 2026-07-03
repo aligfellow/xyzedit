@@ -103,9 +103,8 @@ void MolViewport::draw() {
                                      view.show_lengths, view.font_scale, theme::BG_VIEWPORT);
 
     // Only issue fl_line_style() when it actually changes — each call is an X11 GC
-    // change (a round-trip over SSH), and outlines/bonds otherwise re-set the same
-    // width every atom. ow is constant for the frame; bond width comes from the scene.
-    const int ow = std::max(1, static_cast<int>(settings().outline_width + 0.5));
+    // change (a round-trip over SSH), and bonds otherwise re-set the same width.
+    const double outline_px = scene.outline_px;  // shared, scaled with zoom + atom size
     int cur_ls_style = 0, cur_ls_width = 0;  // matches FLTK's default (fl_line_style(0))
     auto set_ls = [&](int style, int width) {
         if (style == cur_ls_style && width == cur_ls_width) return;
@@ -116,13 +115,28 @@ void MolViewport::draw() {
     for (const auto& cmd : scene.draw_order) {
         if (cmd.type == DrawCommand::BOND) {
             const auto& bd = scene.bonds[cmd.index];
-            set_ls(FL_SOLID, bd.width);
+            set_ls(FL_SOLID | FL_CAP_ROUND, bd.width);  // rounded ends, like the X11 build
             fl_color(bd.r, bd.g, bd.b);
             fl_line(static_cast<int>(bd.x1), static_cast<int>(bd.y1),
                     static_cast<int>(bd.x2), static_cast<int>(bd.y2));
         } else {
             const auto& ra = scene.atoms[cmd.index];
-            const double cx = ra.sx, cy = ra.sy, R = ra.radius;
+            const double R = ra.radius;
+            // Integer centre, computed once. Every circle is placed symmetrically
+            // around it (box = centre-r .. centre+r) so the disc, fill and outer band
+            // stay exactly concentric — rounding the diameter instead drifts by ~1px.
+            const int icx = static_cast<int>(std::lround(ra.sx));
+            const int icy = static_cast<int>(std::lround(ra.sy));
+
+            // Outline: a black disc `outline_px` larger, drawn first; the atom fill
+            // covers all but a thin ring. A cheap filled disc (XFillArc) instead of
+            // a wide arc stroke, which X11 renders as a slow filled polygon.
+            set_ls(0, 0);  // thin rims for the fl_pie fills below
+            if (outline_px >= 0.5) {
+                const int rr = static_cast<int>(std::lround(R + outline_px));
+                fl_color(fl_rgb_color(0, 0, 0));
+                fl_pie(icx - rr, icy - rr, rr * 2, rr * 2, 0, 360);
+            }
 
             // Highlight/base/shadow cel-shade (light from the upper-left), or flat
             // when tiny. cel_stops is element-based (H fewer). The "fast drag" modes
@@ -131,7 +145,6 @@ void MolViewport::draw() {
             const bool drag_ease = (settings().atom_shading == 2 || settings().atom_shading == 3);
             const int steps = (dragging_ && drag_ease) ? ra.cel_stops - 1 : ra.cel_stops;
             if (R >= 3.0 && steps >= 2) {
-                const double hx = cx - 0.30 * R, hy = cy - 0.30 * R;  // highlight centre
                 for (int k = steps; k >= 1; --k) {
                     double f = static_cast<double>(k) / steps;  // 1 = edge .. small = centre
                     auto lerp = [f](unsigned char a, unsigned char b, double t) {
@@ -145,24 +158,18 @@ void MolViewport::draw() {
                         double a = (f - 0.5) * 2.0;
                         cr = lerp(ra.r, ra.sr, a); cg = lerp(ra.g, ra.sg, a); cb = lerp(ra.b, ra.sb, a);
                     }
-                    double ccx = cx + (1.0 - f) * (hx - cx);
-                    double ccy = cy + (1.0 - f) * (hy - cy);
-                    double rad = R * f;
+                    // Band centre = atom centre nudged up-left toward the light (0 for
+                    // the outermost band, so it stays concentric with the outline).
+                    const int off = static_cast<int>(std::lround(-0.30 * R * (1.0 - f)));
+                    const int rr = static_cast<int>(std::lround(R * f));
                     fl_color(cr, cg, cb);
-                    fl_pie(static_cast<int>(ccx - rad), static_cast<int>(ccy - rad),
-                           static_cast<int>(rad * 2), static_cast<int>(rad * 2), 0, 360);
+                    fl_pie(icx + off - rr, icy + off - rr, rr * 2, rr * 2, 0, 360);
                 }
             } else {
+                const int rr = static_cast<int>(std::lround(R));
                 fl_color(ra.r, ra.g, ra.b);
-                fl_pie(static_cast<int>(cx - R), static_cast<int>(cy - R),
-                       static_cast<int>(R * 2), static_cast<int>(R * 2), 0, 360);
+                fl_pie(icx - rr, icy - rr, rr * 2, rr * 2, 0, 360);
             }
-
-            // Outline
-            set_ls(FL_SOLID, ow);
-            fl_color(fl_rgb_color(0, 0, 0));
-            fl_arc(static_cast<int>(cx - R), static_cast<int>(cy - R),
-                   static_cast<int>(R * 2), static_cast<int>(R * 2), 0, 360);
 
             // Selection ring
             if (ra.ring_type > 0) {
@@ -170,10 +177,9 @@ void MolViewport::draw() {
                                                           : theme::SELECTION_COLOR;
                 set_ls(FL_SOLID, 1);
                 fl_color(theme::fl_rgb(ring_color));
-                fl_arc(static_cast<int>(ra.sx - ra.radius - 2), static_cast<int>(ra.sy - ra.radius - 2),
-                       static_cast<int>(ra.radius * 2 + 4), static_cast<int>(ra.radius * 2 + 4), 0, 360);
-                fl_arc(static_cast<int>(ra.sx - ra.radius - 3), static_cast<int>(ra.sy - ra.radius - 3),
-                       static_cast<int>(ra.radius * 2 + 6), static_cast<int>(ra.radius * 2 + 6), 0, 360);
+                const int Rr = static_cast<int>(std::lround(R));
+                fl_arc(icx - Rr - 2, icy - Rr - 2, (Rr + 2) * 2, (Rr + 2) * 2, 0, 360);
+                fl_arc(icx - Rr - 3, icy - Rr - 3, (Rr + 3) * 2, (Rr + 3) * 2, 0, 360);
             }
 
             // Atom label

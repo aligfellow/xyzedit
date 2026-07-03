@@ -52,6 +52,7 @@ struct RenderScene {
     std::vector<RenderBond> bonds;
     std::vector<RenderLabel> labels;       // atom numbers + bond lengths
     std::vector<DrawCommand> draw_order;   // Z-sorted back to front (bonds + atoms interleaved)
+    double outline_px = 0.0;               // atom outline ring thickness, px (0 = none); both frontends
 };
 
 // Build a render scene from molecule state.

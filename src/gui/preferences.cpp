@@ -65,6 +65,9 @@ void PreferencesPanel::add_row(const char* label, double lo, double hi, double* 
     in->step(0.001);  // typed values snap to 3 dp (display stays 2 dp)
     in->value(*target);
     in->callback(input_cb, this);
+    // Commit (round + reformat) only on Enter or focus-out, not on every keystroke,
+    // so typing "0.125" isn't rounded/reformatted mid-entry.
+    in->when(FL_WHEN_ENTER_KEY | FL_WHEN_RELEASE);
 
     rows_.push_back({s, in, target});
 }
@@ -81,7 +84,7 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
     RenderSettings d;  // defaults, for the tick marks
     add_row("Atom size",     0.3, 3.0, &s.atom_scale,        d.atom_scale);
     add_row("Bond width",    1.0, 6.0, &s.bond_width,        d.bond_width);
-    add_row("Outline width", 0.0, 4.0, &s.outline_width,     d.outline_width);
+    add_row("Outline width", 0.0, 5.0, &s.outline_width,     d.outline_width);
     add_row("Fog",           0.0, 2.0, &s.fog_strength,      d.fog_strength);
     add_row("Gradient",      0.0, 0.5, &s.gradient_strength, d.gradient_strength);
 

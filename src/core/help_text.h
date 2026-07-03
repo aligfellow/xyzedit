@@ -57,7 +57,8 @@ inline const std::vector<HelpSection>& help_model() {
         m.push_back({"Keys", {
             "arrows rotate", "wasd pan",
             "1 2 zoom", "3 4 font",
-            "5 6 atom size",
+            "5 6 atom size", "7 8 bond width",
+            "9 0 outline width",
             "+ - nudge", "g G grow/shrink",
             "n b l toggle", "z dump xyz",
             "@: repeat", "Ctrl+Z/Y undo",
@@ -138,6 +139,8 @@ inline std::string cli_help() {
         "  1 2       Zoom in/out\n"
         "  3 4       Font size\n"
         "  5 6       Atom size\n"
+        "  7 8       Bond width\n"
+        "  9 0       Outline width\n"
         "  n b l     Toggle numbers/bonds/lengths\n"
         "  Ctrl+Z/Y  Undo/redo\n"
         "  R-drag or Shift+L-drag  Box-select\n"

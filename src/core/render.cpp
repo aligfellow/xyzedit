@@ -92,6 +92,11 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
     RenderScene scene;
     if (mol.empty()) return scene;
 
+    // Outline ring thickness (px), scaled with zoom and atom size so it stays
+    // proportional; 0 width => no ring. Shared by both frontends' outline draw.
+    scene.outline_px = settings().outline_width * (zoom / constants::kDefaultZoom)
+                     * settings().atom_scale;
+
     struct DrawAtom {
         int idx;
         double sx, sy, sz;
