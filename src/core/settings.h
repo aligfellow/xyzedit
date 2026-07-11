@@ -20,6 +20,10 @@ struct RenderSettings {
     double atom_theme = 0.75;        // CPK grade toward the theme: 0 = off (CPK) .. 1 = full
     std::string theme = "dark";      // base16 chrome theme name (built-in or custom)
     int opt_threads = 4;             // xTB OpenMP threads (OMP_NUM_THREADS); :o n=N overrides
+    // Viewport raw-X11 fast path for SSH X-forwarding (FLTK/Linux only): draws the
+    // scene with core XFillArc/XDrawLine instead of cairo (which tessellates every
+    // shape into RENDER trapezoids, ~20x the wire bytes). Costs only antialiasing.
+    bool remote_render = false;
 };
 
 // The single global settings instance (read by build_scene and the frontends).

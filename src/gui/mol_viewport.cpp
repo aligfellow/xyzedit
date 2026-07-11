@@ -2,6 +2,7 @@
 
 #include <FL/Fl.H>
 #include <FL/fl_draw.H>
+#include <FL/platform.H>
 
 #include <algorithm>
 #include <cmath>
@@ -12,8 +13,155 @@
 #include "core/selection.h"
 #include "core/settings.h"
 #include "gui/theme.h"
+#include "gui/x11_fast.h"
+
+#ifdef XYZEDIT_X11_FAST
+#  include <FL/Fl_Graphics_Driver.H>
+#  include <cairo-xlib.h>
+#endif
 
 namespace xyzedit {
+
+namespace {
+
+// The discs that make up one atom, back to front: selection halo / outline
+// underlay, then cel-shade bands (or a single flat disc). Both the cairo and
+// raw-X11 emitters draw exactly this list, so the two paths never drift apart.
+struct AtomDisc {
+    int off, rr;             // centre offset (both axes) and radius, px
+    unsigned char r, g, b;
+};
+
+int atom_discs(const RenderAtom& ra, const RenderScene& scene, bool reduce_bands,
+               AtomDisc* out) {
+    int n = 0;
+    const double R = ra.radius;
+
+    // Outline / selection halo: a disc under the atom fill (cheap fill, not a
+    // slow wide-arc stroke). Selected atoms colour it (gold, or red for the hot
+    // atom) and widen it so the ring reads clearly; others get the thin outline
+    // — none at outline width 0.
+    double disc_extra = scene.outline_px;
+    uint32_t disc_rgb = settings().outline_color;
+    if (ra.ring_type > 0) {
+        disc_rgb = (ra.ring_type == 2) ? theme::HOT_ATOM_COLOR : theme::SELECTION_COLOR;
+        disc_extra = std::max(scene.outline_px, 1.5 * scene.outline_unit_px);
+    }
+    if (disc_extra >= 0.5) {
+        out[n++] = {0, static_cast<int>(std::lround(R + disc_extra)),
+                    static_cast<unsigned char>((disc_rgb >> 16) & 0xFF),
+                    static_cast<unsigned char>((disc_rgb >> 8) & 0xFF),
+                    static_cast<unsigned char>(disc_rgb & 0xFF)};
+    }
+
+    // Highlight/base/shadow cel-shade (light from the upper-left), or flat when
+    // tiny. cel_stops is element-based (H fewer); reduce_bands drops one band
+    // during "fast drag" shading modes, restored on release.
+    const int steps = reduce_bands ? ra.cel_stops - 1 : ra.cel_stops;
+    if (R >= 3.0 && steps >= 2) {
+        for (int k = steps; k >= 1; --k) {
+            double f = static_cast<double>(k) / steps;  // 1 = edge .. small = centre
+            auto lerp = [f](unsigned char a, unsigned char b, double t) {
+                return static_cast<unsigned char>(a + t * (static_cast<int>(b) - static_cast<int>(a)));
+            };
+            unsigned char cr, cg, cb;
+            if (f < 0.5) {                 // centre highlight -> base
+                double a = f * 2.0;
+                cr = lerp(ra.hr, ra.r, a); cg = lerp(ra.hg, ra.g, a); cb = lerp(ra.hb, ra.b, a);
+            } else {                       // base -> edge shadow
+                double a = (f - 0.5) * 2.0;
+                cr = lerp(ra.r, ra.sr, a); cg = lerp(ra.g, ra.sg, a); cb = lerp(ra.b, ra.sb, a);
+            }
+            // Band centre = atom centre nudged up-left toward the light (0 for
+            // the outermost band, so it stays concentric with the outline).
+            out[n++] = {static_cast<int>(std::lround(-0.30 * R * (1.0 - f))),
+                        static_cast<int>(std::lround(R * f)), cr, cg, cb};
+        }
+    } else {
+        out[n++] = {0, static_cast<int>(std::lround(R)), ra.r, ra.g, ra.b};
+    }
+    return n;
+}
+
+#ifdef XYZEDIT_X11_FAST
+
+// Emit the scene as core-X11 requests (XFillArc/XDrawLine) straight into the
+// window's back-buffer pixmap, bypassing cairo — which tessellates every
+// antialiased shape into RENDER trapezoids (~1.3 MB vs ~60 KB per drag frame
+// at 343 atoms). Only antialiasing is lost. Returns false (caller draws the
+// normal cairo path) when the target isn't a plain unscaled cairo-xlib surface.
+bool raw_draw_scene(const RenderScene& scene, bool reduce_bands,
+                    int cx, int cy, int cw, int ch) {
+    cairo_t* cc = fl_cairo_gc();
+    if (!cc || fl_graphics_driver->scale() != 1.0f) return false;
+    cairo_surface_t* surf = cairo_get_target(cc);
+    if (!surf || cairo_surface_get_type(surf) != CAIRO_SURFACE_TYPE_XLIB) return false;
+    Display* dpy = cairo_xlib_surface_get_display(surf);
+    Drawable dr = cairo_xlib_surface_get_drawable(surf);
+    cairo_surface_flush(surf);  // commit the cairo-drawn background before raw X
+
+    static Display* gc_dpy = nullptr;
+    static GC gc = nullptr;
+    if (gc_dpy != dpy) {
+        if (gc) XFreeGC(gc_dpy, gc);
+        gc = XCreateGC(dpy, dr, 0, nullptr);
+        gc_dpy = dpy;
+    }
+    XRectangle clip = {static_cast<short>(cx), static_cast<short>(cy),
+                       static_cast<unsigned short>(cw), static_cast<unsigned short>(ch)};
+    XSetClipRectangles(dpy, gc, 0, 0, &clip, 1, Unsorted);
+
+    // Skip repeat XSetForeground for consecutive same-colour ops; TrueColor
+    // 0xRRGGBB pixels, same assumption as the x11 frontend.
+    unsigned long cur_fg = 0;
+    bool fg_valid = false;
+    auto set_fg = [&](unsigned long v) {
+        if (fg_valid && v == cur_fg) return;
+        XSetForeground(dpy, gc, v);
+        cur_fg = v;
+        fg_valid = true;
+    };
+    auto pix = [](unsigned char r, unsigned char g, unsigned char b) {
+        return (static_cast<unsigned long>(r) << 16) |
+               (static_cast<unsigned long>(g) << 8) | b;
+    };
+
+    int cur_lw = -1;
+    for (const auto& cmd : scene.draw_order) {
+        if (cmd.type == DrawCommand::BOND) {
+            const auto& bd = scene.bonds[cmd.index];
+            if (bd.width != cur_lw) {
+                XSetLineAttributes(dpy, gc, bd.width, LineSolid, CapRound, JoinRound);
+                cur_lw = bd.width;
+            }
+            set_fg(pix(bd.r, bd.g, bd.b));
+            XDrawLine(dpy, dr, gc, static_cast<int>(bd.x1), static_cast<int>(bd.y1),
+                      static_cast<int>(bd.x2), static_cast<int>(bd.y2));
+        } else {
+            const auto& ra = scene.atoms[cmd.index];
+            const int icx = static_cast<int>(std::lround(ra.sx));
+            const int icy = static_cast<int>(std::lround(ra.sy));
+            AtomDisc discs[8];
+            int n = atom_discs(ra, scene, reduce_bands, discs);
+            for (int i = 0; i < n; ++i) {
+                const AtomDisc& d = discs[i];
+                set_fg(pix(d.r, d.g, d.b));
+                XFillArc(dpy, dr, gc, icx + d.off - d.rr, icy + d.off - d.rr,
+                         d.rr * 2, d.rr * 2, 0, 360 * 64);
+            }
+        }
+    }
+    XSetClipMask(dpy, gc, None);
+    // Backpressure: wait for the server so a saturated link coalesces motion
+    // events into fewer frames instead of queueing seconds of stale ones.
+    XSync(dpy, False);
+    cairo_surface_mark_dirty(surf);
+    return true;
+}
+
+#endif  // XYZEDIT_X11_FAST
+
+}  // namespace
 
 KeyEvent fltk_key_event(int fl_key, const char* fl_text, bool ctrl) {
     KeyEvent ev;
@@ -113,15 +261,46 @@ void MolViewport::draw() {
 
     // Only issue fl_line_style() when it actually changes — each call is an X11 GC
     // change (a round-trip over SSH), and bonds otherwise re-set the same width.
-    const double outline_px = scene.outline_px;  // shared, scaled with zoom + atom size
     int cur_ls_style = 0, cur_ls_width = 0;  // matches FLTK's default (fl_line_style(0))
     auto set_ls = [&](int style, int width) {
         if (style == cur_ls_style && width == cur_ls_width) return;
         cur_ls_style = style; cur_ls_width = width;
         fl_line_style(style, width);
     };
+    // The "fast drag" modes (atom_shading 2 = simple, 3 = full) drop one cel band
+    // while dragging to halve the fill ops over SSH, restored on release.
+    const bool drag_ease = (settings().atom_shading == 2 || settings().atom_shading == 3);
+    const bool reduce_bands = dragging_ && drag_ease;
+
+    auto draw_label = [](const RenderAtom& ra) {
+        fl_color(fl_rgb_color(ra.lr, ra.lg, ra.lb));
+        fl_font(FL_HELVETICA_BOLD, ra.label_size);
+        double tw = fl_width(ra.label.c_str());
+        int th = fl_height();
+        fl_draw(ra.label.c_str(),
+                static_cast<int>(ra.sx - tw / 2),
+                static_cast<int>(ra.sy + th / 4));
+    };
+
+    bool raw_done = false;
+#ifdef XYZEDIT_X11_FAST
+    if (settings().remote_render) {
+        raw_done = raw_draw_scene(scene, reduce_bands, x(), y(), w(), h());
+        if (raw_done) {
+            // Labels stay on the cairo path (Xft/Pango glyphs are server-cached and
+            // cheap); the raw pass can't interleave them per-atom, so they go on top.
+            for (const auto& ra : scene.atoms)
+                if (!ra.label.empty()) draw_label(ra);
+        } else if (!remote_warned_ && host_) {
+            // Surface unsupported (HiDPI scale, non-xlib) — say so once instead of
+            // silently rendering slow with the box ticked.
+            host_->set_warning("Remote draw unavailable on this display; using normal rendering");
+            remote_warned_ = true;
+        }
+    }
+#endif
     // Draw scene: bonds and atoms interleaved by z-depth
-    for (const auto& cmd : scene.draw_order) {
+    if (!raw_done) for (const auto& cmd : scene.draw_order) {
         if (cmd.type == DrawCommand::BOND) {
             const auto& bd = scene.bonds[cmd.index];
             set_ls(FL_SOLID | FL_CAP_ROUND, bd.width);  // rounded ends, like the X11 build
@@ -130,74 +309,23 @@ void MolViewport::draw() {
                     static_cast<int>(bd.x2), static_cast<int>(bd.y2));
         } else {
             const auto& ra = scene.atoms[cmd.index];
-            const double R = ra.radius;
             // Integer centre, computed once. Every circle is placed symmetrically
             // around it (box = centre-r .. centre+r) so the disc, fill and outer band
             // stay exactly concentric — rounding the diameter instead drifts by ~1px.
             const int icx = static_cast<int>(std::lround(ra.sx));
             const int icy = static_cast<int>(std::lround(ra.sy));
 
-            // Outline / selection halo: a disc under the atom fill (cheap XFillArc,
-            // not a slow wide-arc stroke). Selected atoms colour it (gold, or red for
-            // the hot atom) and widen it so the ring reads clearly; others get the
-            // thin black outline — none at outline width 0.
             set_ls(0, 0);  // thin rims for the fl_pie fills below
-            double disc_extra = outline_px;
-            uint32_t disc_rgb = settings().outline_color;
-            if (ra.ring_type > 0) {
-                disc_rgb = (ra.ring_type == 2) ? theme::HOT_ATOM_COLOR : theme::SELECTION_COLOR;
-                disc_extra = std::max(outline_px, 1.5 * scene.outline_unit_px);
+            AtomDisc discs[8];
+            int n = atom_discs(ra, scene, reduce_bands, discs);
+            for (int i = 0; i < n; ++i) {
+                const AtomDisc& d = discs[i];
+                fl_color(d.r, d.g, d.b);
+                fl_pie(icx + d.off - d.rr, icy + d.off - d.rr, d.rr * 2, d.rr * 2, 0, 360);
             }
-            if (disc_extra >= 0.5) {
-                const int rr = static_cast<int>(std::lround(R + disc_extra));
-                fl_color(theme::fl_rgb(disc_rgb));
-                fl_pie(icx - rr, icy - rr, rr * 2, rr * 2, 0, 360);
-            }
-
-            // Highlight/base/shadow cel-shade (light from the upper-left), or flat
-            // when tiny. cel_stops is element-based (H fewer). The "fast drag" modes
-            // (atom_shading 2 = simple, 3 = full) drop one band while dragging to
-            // halve the fill ops over SSH, restored on release.
-            const bool drag_ease = (settings().atom_shading == 2 || settings().atom_shading == 3);
-            const int steps = (dragging_ && drag_ease) ? ra.cel_stops - 1 : ra.cel_stops;
-            if (R >= 3.0 && steps >= 2) {
-                for (int k = steps; k >= 1; --k) {
-                    double f = static_cast<double>(k) / steps;  // 1 = edge .. small = centre
-                    auto lerp = [f](unsigned char a, unsigned char b, double t) {
-                        return static_cast<unsigned char>(a + t * (static_cast<int>(b) - static_cast<int>(a)));
-                    };
-                    unsigned char cr, cg, cb;
-                    if (f < 0.5) {                 // centre highlight -> base
-                        double a = f * 2.0;
-                        cr = lerp(ra.hr, ra.r, a); cg = lerp(ra.hg, ra.g, a); cb = lerp(ra.hb, ra.b, a);
-                    } else {                       // base -> edge shadow
-                        double a = (f - 0.5) * 2.0;
-                        cr = lerp(ra.r, ra.sr, a); cg = lerp(ra.g, ra.sg, a); cb = lerp(ra.b, ra.sb, a);
-                    }
-                    // Band centre = atom centre nudged up-left toward the light (0 for
-                    // the outermost band, so it stays concentric with the outline).
-                    const int off = static_cast<int>(std::lround(-0.30 * R * (1.0 - f)));
-                    const int rr = static_cast<int>(std::lround(R * f));
-                    fl_color(cr, cg, cb);
-                    fl_pie(icx + off - rr, icy + off - rr, rr * 2, rr * 2, 0, 360);
-                }
-            } else {
-                const int rr = static_cast<int>(std::lround(R));
-                fl_color(ra.r, ra.g, ra.b);
-                fl_pie(icx - rr, icy - rr, rr * 2, rr * 2, 0, 360);
-            }
-
 
             // Atom label
-            if (!ra.label.empty()) {
-                fl_color(fl_rgb_color(ra.lr, ra.lg, ra.lb));
-                fl_font(FL_HELVETICA_BOLD, ra.label_size);
-                double tw = fl_width(ra.label.c_str());
-                int th = fl_height();
-                fl_draw(ra.label.c_str(),
-                        static_cast<int>(ra.sx - tw / 2),
-                        static_cast<int>(ra.sy + th / 4));
-            }
+            if (!ra.label.empty()) draw_label(ra);
         }
     }
     // Box selection overlay

@@ -12,6 +12,7 @@
 #include "gui/clean_slider.h"
 #include "gui/clean_value_input.h"
 #include "gui/theme.h"
+#include "gui/x11_fast.h"
 
 namespace xyzedit {
 
@@ -149,6 +150,17 @@ PreferencesPanel::PreferencesPanel(int x, int y, int w, int h, AppHost* host,
     shading_->value(std::clamp(s.atom_shading, 0, 4));
     shading_->callback(shading_cb, this);
 
+#ifdef XYZEDIT_X11_FAST
+    // Raw-X11 viewport for SSH X-forwarding. Only exists in builds that compile
+    // the fast path (Linux/X11 cairo) so it can't be ticked where it can't work.
+    remote_ = new Fl_Check_Button(0, 0, 10, ROWH, "Remote draw (SSH)");
+    remote_->labelsize(11);
+    remote_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    remote_->selection_color(theme::fl_rgb(theme::TEXT_PRIMARY));
+    remote_->value(s.remote_render ? 1 : 0);
+    remote_->callback(remote_cb, this);
+#endif
+
     auto* save = new Fl_Button(0, 0, 10, 24, "Save to config");
     save->box(FL_RFLAT_BOX);
     save->color(theme::fl_rgb(theme::BG_TOOLBAR));
@@ -170,7 +182,7 @@ void PreferencesPanel::layout_children() {
     // panel is short so everything stays visible.
     int cw = std::min(w() - 2 * PAD, MAX_W);
     int gx = x() + (w() - cw) / 2;
-    int items = static_cast<int>(rows_.size()) + 5;  // sliders + 5 choices
+    int items = static_cast<int>(rows_.size()) + 5;  // sliders + choices (checkbox shares the Save row)
     int save_h = 22;
     int avail = h() - 2 * PAD - save_h - 4;
     int step = std::clamp(avail / std::max(items, 1), LBL + 14, LBL + ROWH + GAP);
@@ -187,7 +199,10 @@ void PreferencesPanel::layout_children() {
     outline_color_->resize(gx, cy + LBL, cw, step - LBL - 3); cy += step;
     highlight_->resize(gx, cy + LBL, cw, step - LBL - 3);     cy += step;
     shading_->resize(gx, cy + LBL, cw, step - LBL - 3);       cy += step + 2;
-    child(children() - 1)->resize(gx, cy, cw, save_h);     // Save button (last child)
+    // Last row: remote-draw checkbox (when built in) beside the Save button.
+    int save_w = remote_ ? cw / 2 - 3 : cw;
+    if (remote_) remote_->resize(gx, cy, cw - save_w - 6, save_h);
+    child(children() - 1)->resize(gx + cw - save_w, cy, save_w, save_h);  // Save button (last child)
 }
 
 void PreferencesPanel::apply_all() {
@@ -253,6 +268,12 @@ void PreferencesPanel::shading_cb(Fl_Widget* w, void* data) {
     if (d->on_change_) d->on_change_();
 }
 
+void PreferencesPanel::remote_cb(Fl_Widget* w, void* data) {
+    auto* d = static_cast<PreferencesPanel*>(data);
+    settings().remote_render = static_cast<Fl_Check_Button*>(w)->value() != 0;
+    if (d->on_change_) d->on_change_();
+}
+
 void PreferencesPanel::save_cb(Fl_Widget*, void*) { save_settings(); }
 
 void PreferencesPanel::retheme() {
@@ -268,6 +289,10 @@ void PreferencesPanel::retheme() {
         c->color(theme::fl_rgb(theme::BG_VIEWPORT));
         c->textcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
         c->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    }
+    if (remote_) {
+        remote_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+        remote_->selection_color(theme::fl_rgb(theme::TEXT_PRIMARY));
     }
     redraw();
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Choice.H>
 #include <FL/Fl_Group.H>
 #include <FL/Fl_Slider.H>
@@ -42,6 +43,7 @@ private:
     Fl_Choice* outline_color_ = nullptr;
     Fl_Choice* highlight_ = nullptr;
     Fl_Choice* shading_ = nullptr;
+    Fl_Check_Button* remote_ = nullptr;  // absent (null) in builds without the fast path
 
     void add_row(const char* label, double lo, double hi, double* target, double def);
     void apply_all();
@@ -53,6 +55,7 @@ private:
     static void outline_color_cb(Fl_Widget*, void* data);
     static void highlight_cb(Fl_Widget*, void* data);
     static void shading_cb(Fl_Widget*, void* data);
+    static void remote_cb(Fl_Widget*, void* data);
     static void save_cb(Fl_Widget*, void* data);
 };
 
