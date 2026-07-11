@@ -7,6 +7,7 @@
 #include <iostream>
 
 #include "core/commands.h"
+#include "core/completion.h"
 #include "core/constants.h"
 #include "core/elements.h"
 #include "core/xyz_io.h"
@@ -343,7 +344,7 @@ std::string AppHost::format_geometry(const std::vector<int>& sel) const {
     return buf;
 }
 
-void AppHost::open_file(const std::string& path) {
+bool AppHost::open_file(const std::string& path) {
     try {
         total_frames = count_xyz_frames(path);
         if (total_frames > 1) {
@@ -370,8 +371,10 @@ void AppHost::open_file(const std::string& path) {
         set_status(buf);
         // Trajectories open straight into read mode (no-op when crossing files in it).
         if (total_frames > 1) enter_read_mode();
+        return true;
     } catch (const std::exception& e) {
         set_warning(e.what());
+        return false;
     }
 }
 
@@ -756,7 +759,27 @@ void AppHost::cmd_write(const Command& cmd) {
 }
 
 void AppHost::cmd_edit(const Command& cmd) {
-    open_file(cmd.args[0]);
+    std::vector<std::string> files;
+    for (const auto& arg : cmd.args) {
+        auto m = expand_xyz_glob(arg);
+        if (m.empty()) { set_warning("No .xyz match: " + arg); return; }
+        files.insert(files.end(), m.begin(), m.end());
+    }
+    if (files.size() == 1) {
+        if (open_file(files[0])) {
+            // Keep :n/:p in step when the file is already in the working set.
+            for (size_t i = 0; i < input_files.size(); ++i)
+                if (input_files[i] == files[0]) { file_idx = static_cast<int>(i); break; }
+        }
+        return;
+    }
+    if (!open_file(files[0])) return;
+    input_files = std::move(files);
+    file_idx = 0;
+    // Several files to flip through start read-only, like the CLI (:n/:p cross them).
+    enter_read_mode();
+    set_status(std::to_string(input_files.size()) +
+               " files - Enter/Bksp or :n/:p to flip, i to edit");
 }
 
 void AppHost::cmd_dist(const Command& cmd) {

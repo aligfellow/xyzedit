@@ -64,8 +64,11 @@ TEST_CASE("Parse :w") {
 
 TEST_CASE("Parse :e") {
     REQUIRE(parse_command("e mol.xyz").type == CmdType::EDIT);
-    REQUIRE_FALSE(parse_command("e").error.empty());      // missing filename
-    REQUIRE_FALSE(parse_command("e a b").error.empty());   // too many
+    REQUIRE_FALSE(parse_command("e").error.empty());  // missing filename
+    // Several files / glob patterns are legal (expanded in cmd_edit)
+    auto multi = parse_command("e a.xyz b.xyz conf*.xyz");
+    REQUIRE(multi.error.empty());
+    REQUIRE(multi.args.size() == 3);
 }
 
 TEST_CASE("Parse :n / :p - optional step count") {

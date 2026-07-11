@@ -90,7 +90,7 @@ const std::vector<CommandSpec>& command_specs() {
         {CmdType::MERGE,    {"m", "merge"},     ":m [i]",             "Merge fragment at atom",                 "Fragment"},
         {CmdType::OPT,      {"opt", "o"},       ":o [all] [gfnff|gfn2|gxtb] [n=N] [c=N] [m=N] [l=level]", "Geometry optimization (xTB)", "File"},
         {CmdType::WRITE,    {"w", "write"},     ":w [file]",          "Save",                                   "File"},
-        {CmdType::EDIT,     {"e", "edit"},      ":e file",            "Open",                                   "File"},
+        {CmdType::EDIT,     {"e", "edit"},      ":e file(s)",         "Open (Tab completes; globs: :e f*.xyz)", "File"},
         {CmdType::NEXT,     {"n", "next"},      ":n [N]",             "Next frame/file (step N)",               "File"},
         {CmdType::PREV,     {"p", "prev", "N", "Next", "previous"}, ":p [N]", "Prev frame/file (step N)",       "File"},
         {CmdType::JUMP,     {"j", "jump"},      ":j N",               "Jump to frame N (1-based)",              "File"},
@@ -145,7 +145,7 @@ static void validate_command(const std::string& verb, Command& cmd) {
             break;
 
         case CmdType::EDIT:
-            if (cmd.args.size() != 1) cmd.error = "Usage: :e <filename>";
+            if (cmd.args.empty()) cmd.error = "Usage: :e <file(s)> (globs ok: :e f*.xyz)";
             break;
 
         case CmdType::NEXT:

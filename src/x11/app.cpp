@@ -65,6 +65,7 @@ X11App::X11App(int argc, char** argv) {
     }
     settings().theme = theme_name;
     colors::apply(theme_name);
+    completer_.set_fragments_dir(resolve_data_dir("data/fragments"));
 
     // Collect all file args (skip flags) so :n/Enter cross files like the FLTK build
     for (int i = 1; i < argc; ++i) {
@@ -516,13 +517,13 @@ void X11App::handle_key(XKeyEvent& ev) {
                 return;
             }
         } else if (ks == XK_BackSpace) {
-            tab_idx_ = -1;
+            completer_.reset();
             if (cmd_cursor_ > 0) {
                 cmd_buf_.erase(cmd_cursor_ - 1, 1);
                 cmd_cursor_--;
             }
         } else if (ks == XK_Delete) {
-            tab_idx_ = -1;
+            completer_.reset();
             if (cmd_cursor_ < static_cast<int>(cmd_buf_.size()))
                 cmd_buf_.erase(cmd_cursor_, 1);
         } else if (ks == XK_Left) {
@@ -552,27 +553,13 @@ void X11App::handle_key(XKeyEvent& ev) {
                 cmd_cursor_ = static_cast<int>(cmd_buf_.size());
             }
         } else if (ks == XK_Tab) {
-            // Tab completion for :f <partial>
-            std::string prefix;
-            size_t space_pos = cmd_buf_.find(' ');
-            if (space_pos != std::string::npos) {
-                std::string verb = cmd_buf_.substr(0, space_pos);
-                if (verb == "f" || verb == "frag") {
-                    prefix = cmd_buf_.substr(space_pos + 1);
-                    auto names = list_fragments(resolve_data_dir("data/fragments"));
-                    std::vector<std::string> matches;
-                    for (auto& n : names)
-                        if (prefix.empty() || n.substr(0, prefix.size()) == prefix)
-                            matches.push_back(n);
-                    if (!matches.empty()) {
-                        tab_idx_ = (tab_idx_ + 1) % static_cast<int>(matches.size());
-                        cmd_buf_ = verb + " " + matches[tab_idx_];
-                        cmd_cursor_ = static_cast<int>(cmd_buf_.size());
-                    }
-                }
+            // Tab completion (:e/:w paths, :f fragment names)
+            if (auto completed = completer_.next(cmd_buf_)) {
+                cmd_buf_ = *completed;
+                cmd_cursor_ = static_cast<int>(cmd_buf_.size());
             }
         } else if (len == 1 && text[0] >= 32 && text[0] < 127) {
-            tab_idx_ = -1;
+            completer_.reset();
             cmd_buf_.insert(cmd_cursor_, 1, text[0]);
             cmd_cursor_++;
         }

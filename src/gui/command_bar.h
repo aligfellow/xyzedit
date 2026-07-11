@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+#include "core/completion.h"
+
 namespace xyzedit {
 
 class CommandBar : public Fl_Group {
@@ -42,7 +44,7 @@ public:
     std::string last_command() const { return history_.empty() ? "" : history_.back(); }
 
     // Set fragment directory for tab completion
-    void set_fragments_dir(const std::string& dir) { fragments_dir_ = dir; }
+    void set_fragments_dir(const std::string& dir) { completer_.set_fragments_dir(dir); }
 
     int handle(int event) override;
     void resize(int x, int y, int w, int h) override;
@@ -59,8 +61,7 @@ private:
     static constexpr int MAX_HISTORY = 50;
 
     // Tab completion
-    int tab_idx_ = -1;
-    std::string fragments_dir_;
+    CmdCompleter completer_;
 
     void submit_command();
     void cancel_command();

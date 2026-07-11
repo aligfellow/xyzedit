@@ -4,7 +4,6 @@
 #include <FL/Fl_Window.H>
 #include <FL/fl_draw.H>
 
-#include "core/fragments.h"
 #include "gui/theme.h"
 
 namespace xyzedit {
@@ -207,33 +206,19 @@ int CommandBar::handle(int event) {
             history_down();
             return 1;
         }
-        if (key == FL_Tab && !fragments_dir_.empty()) {
-            // Tab completion for :f <partial> and :frag <partial>
+        if (key == FL_Tab) {
+            // Tab completion (:e/:w paths, :f fragment names)
             std::string val = input_->value();
             if (!val.empty() && val[0] == ':') val = val.substr(1);
-            size_t space_pos = val.find(' ');
-            if (space_pos != std::string::npos) {
-                std::string verb = val.substr(0, space_pos);
-                if (verb == "f" || verb == "frag") {
-                    std::string prefix = val.substr(space_pos + 1);
-                    auto names = list_fragments(fragments_dir_);
-                    std::vector<std::string> matches;
-                    for (auto& n : names)
-                        if (prefix.empty() || n.substr(0, prefix.size()) == prefix)
-                            matches.push_back(n);
-                    if (!matches.empty()) {
-                        tab_idx_ = (tab_idx_ + 1) % static_cast<int>(matches.size());
-                        std::string completed = ":" + verb + " " + matches[tab_idx_];
-                        input_->value(completed.c_str());
-                        set_caret(input_, static_cast<int>(completed.size()));
-                    }
-                    return 1;
-                }
+            if (auto completed = completer_.next(val)) {
+                std::string line = ":" + *completed;
+                input_->value(line.c_str());
+                set_caret(input_, static_cast<int>(line.size()));
             }
             return 1;
         }
         // Reset tab completion on any other key
-        if (key != FL_Tab) tab_idx_ = -1;
+        completer_.reset();
     }
     return Fl_Group::handle(event);
 }

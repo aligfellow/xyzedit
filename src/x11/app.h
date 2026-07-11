@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "core/app_host.h"
+#include "core/completion.h"
 #include "core/math3d.h"
 #include "core/view_state.h"
 #include "x11/window.h"
@@ -54,7 +55,7 @@ private:
     bool is_warning_ = false;
     std::vector<std::string> cmd_history_;
     int hist_pos_ = -1;
-    int tab_idx_ = -1;
+    CmdCompleter completer_;
 
     // Optimization animation
     std::chrono::steady_clock::time_point opt_anim_next_;
