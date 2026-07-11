@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-project(xyzedit VERSION 0.4.4 LANGUAGES CXX)
+project(xyzedit VERSION 0.4.5 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -187,6 +187,22 @@ if(FLTK_OK)
         find_library(PCRE2_LIB pcre2-8 PATHS /usr/lib /usr/lib64 NO_DEFAULT_PATH)
         if(PCRE2_LIB)
             target_link_libraries(xyzedit ${PCRE2_LIB})
+        endif()
+    endif()
+
+    # Raw-X11 viewport fast path for SSH (mol_viewport.cpp): needs cairo-xlib.h
+    # to reach the back-buffer drawable behind FLTK's cairo context. Header-only —
+    # the cairo/X11 libs already come in through static FLTK.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND FLTK_IMPORTED)
+        find_package(PkgConfig QUIET)
+        if(PkgConfig_FOUND)
+            pkg_check_modules(CAIRO_XLIB cairo x11)
+        endif()
+        if(CAIRO_XLIB_FOUND)
+            target_compile_definitions(xyzedit PRIVATE XYZEDIT_CAIRO_XLIB=1)
+            target_include_directories(xyzedit SYSTEM PRIVATE ${CAIRO_XLIB_INCLUDE_DIRS})
+        else()
+            message(STATUS "cairo/x11 headers not found: remote_render fast path disabled")
         endif()
     endif()
 

@@ -66,6 +66,7 @@ void load_settings() {
             else if (key == "atom_theme")       s.atom_theme = std::clamp(std::stod(val), 0.0, 1.0);
             else if (key == "theme")            s.theme = val;
             else if (key == "opt_threads")      s.opt_threads = std::max(1, std::stoi(val));
+            else if (key == "remote_render")    s.remote_render = std::stoi(val) != 0;
         } catch (...) { /* ignore malformed values */ }
     }
 }
@@ -88,7 +89,9 @@ void save_settings() {
       << "outline_color = " << s.outline_color << "  # atom outline disc, decimal 0xRRGGBB\n"
       << "highlight_slot = " << s.highlight_slot << "  # base16 accent slot for selection (8-14)\n"
       << "atom_theme = " << s.atom_theme << "  # CPK grade toward theme, 0 = CPK .. 1 = full\n"
-      << "opt_threads = " << s.opt_threads << "  # xTB OpenMP thread count\n";
+      << "opt_threads = " << s.opt_threads << "  # xTB OpenMP thread count\n"
+      << "remote_render = " << (s.remote_render ? 1 : 0)
+      << "  # raw-X11 viewport for SSH X-forwarding (no antialiasing)\n";
 }
 
 }  // namespace xyzedit

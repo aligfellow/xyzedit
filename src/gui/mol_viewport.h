@@ -49,6 +49,7 @@ protected:
 private:
     Molecule* mol_ = nullptr;
     AppHost* host_ = nullptr;
+    bool remote_warned_ = false;  // one-shot "remote draw unavailable" notice
 
     // Mouse interaction state
     int drag_x_ = 0, drag_y_ = 0;
