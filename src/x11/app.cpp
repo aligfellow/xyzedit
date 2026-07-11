@@ -42,6 +42,9 @@ static KeyEvent x11_key_event(KeySym ks, const char* text, int len, bool ctrl) {
         case XK_Down:  ev.special = SpecialKey::Down;  return ev;
         case XK_Left:  ev.special = SpecialKey::Left;  return ev;
         case XK_Right: ev.special = SpecialKey::Right; return ev;
+        case XK_Return:
+        case XK_KP_Enter:  ev.special = SpecialKey::Enter;     return ev;
+        case XK_BackSpace: ev.special = SpecialKey::Backspace; return ev;
         default: break;
     }
     if (len == 1 && static_cast<unsigned char>(text[0]) >= 32 &&
@@ -58,17 +61,19 @@ X11App::X11App(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "-l") == 0) theme_name = "light";
         else if (std::strcmp(argv[i], "-d") == 0) theme_name = "dark";
+        else if (std::strcmp(argv[i], "-v") == 0) start_read_ = true;
     }
     settings().theme = theme_name;
     colors::apply(theme_name);
 
-    // Find file arg (skip flags)
+    // Collect all file args (skip flags) so :n/Enter cross files like the FLTK build
     for (int i = 1; i < argc; ++i) {
-        if (argv[i][0] != '-') {
-            filepath = argv[i];
-            break;
-        }
-        // skip known flags
+        if (argv[i][0] == '-') continue;
+        input_files.emplace_back(argv[i]);
+    }
+    if (!input_files.empty()) {
+        file_idx = 0;
+        filepath = input_files[0];
     }
 }
 
@@ -82,6 +87,8 @@ int X11App::run() {
 
     if (!filepath.empty()) open_file(filepath);
     else set_status("xyzedit - :e file to open, :help for commands");
+    // -v, or several files to flip through, start read-only (see gui/app.cpp).
+    if (start_read_ || input_files.size() > 1) enter_read_mode();
 
     draw();
 
@@ -120,8 +127,18 @@ int X11App::run() {
         }
         if (tick_optimization()) draw();
 
-        // ~1s appearance-file watch: re-apply theme/element edits live.
         auto now = std::chrono::steady_clock::now();
+
+        // Playback clock: reassign the deadline from `now` (never +=) so a slow
+        // SSH link drops frames instead of bursting to catch up.
+        if (playing && now >= play_next_) {
+            play_next_ = now + std::chrono::milliseconds(
+                                   static_cast<int>(play_interval_s() * 1000));
+            play_tick();
+            draw();
+        }
+
+        // ~1s appearance-file watch: re-apply theme/element edits live.
         if (std::chrono::duration_cast<std::chrono::milliseconds>(now - last_watch).count() >= 1000) {
             last_watch = now;
             long long m = colors::appearance_mtime();
@@ -140,30 +157,70 @@ int X11App::run() {
     return 0;
 }
 
-void X11App::draw() {
-    int W = win_.width(), H = win_.height();
-    int sw = static_cast<int>(W * SIDEBAR_RATIO);
-    int vw = W - sw;
-    int vh = H - CMDBAR_H;
-    int fh = static_cast<int>(vh * FRAG_HEIGHT_RATIO);
+int X11App::sidebar_w() const {
+    return sidebar_visible ? static_cast<int>(win_.width() * SIDEBAR_RATIO) : 0;
+}
 
-    // Main viewport
+// Scene + box overlay + HUD into the back buffer (no chrome, no swap).
+void X11App::draw_viewport(int vw, int vh) {
     auto main_scene = build_scene(mol, view_.rotation, view_.zoom, view_.pan_x, view_.pan_y,
                                    view_.center_x, view_.center_y, view_.center_z,
                                    vw / 2.0, vh / 2.0,
                                    selection_, false,
-                                   view_.show_numbers, view_.show_bonds, view_.show_lengths,
-                                   view_.font_scale, colors::BG_VIEWPORT);
+                                   view_.show_numbers, view_.show_symbols, view_.show_bonds,
+                                   view_.show_lengths, view_.font_scale, colors::BG_VIEWPORT);
     draw_scene(win_, main_scene, {0, 0, vw, vh}, colors::BG_VIEWPORT);
     draw_box_selection(vw, vh);
 
-    // Sidebar
-    draw_sidebar_backgrounds(vw, sw, fh, vh);
-    draw_fragment_panel(vw, sw, fh);
-    draw_help_panel(vw, sw, fh, vh);
+    // Read-mode HUD: frame position + thin progress bar along the viewport bottom.
+    if (in_read_mode() && !mol.empty()) {
+        std::string hud = read_hud_text();
+        win_.set_font(12, true);
+        XSetForeground(win_.dpy(), win_.gc(), win_.rgb(colors::TEXT_DIM));
+        XDrawString(win_.dpy(), win_.buf(), win_.gc(), 8, vh - 8,
+                    hud.c_str(), static_cast<int>(hud.size()));
+        int bw = read_hud_progress(vw - 1);
+        if (bw > 0) {
+            XSetForeground(win_.dpy(), win_.gc(), win_.rgb(colors::SELECTION_COLOR));
+            XFillRectangle(win_.dpy(), win_.buf(), win_.gc(), 0, vh - 3, bw, 3);
+        }
+    }
+}
+
+void X11App::draw() {
+    int W = win_.width(), H = win_.height();
+    int sw = sidebar_w();
+    int vw = W - sw;
+    int vh = H - CMDBAR_H;
+    int fh = static_cast<int>(vh * FRAG_HEIGHT_RATIO);
+
+    draw_viewport(vw, vh);
+
+    // Sidebar (skipped entirely while hidden — the viewport owns the full width)
+    if (sw > 0) {
+        draw_sidebar_backgrounds(vw, sw, fh, vh);
+        draw_fragment_panel(vw, sw, fh);
+        draw_help_panel(vw, sw, fh, vh);
+    }
 
     draw_command_bar();
     win_.swap();
+}
+
+// Drag-rotate hot path: the chrome is untouched, so repaint and copy only the
+// molecule view — on large molecules the sidebar/help redraw and the full-window
+// copy were pure per-motion-event waste over SSH.
+void X11App::redraw_viewport() {
+    int vw = win_.width() - sidebar_w();
+    int vh = win_.height() - CMDBAR_H;
+    draw_viewport(vw, vh);
+    win_.swap(0, 0, vw, vh);
+}
+
+// Typing hot path: a command-bar keystroke repaints only the bar, not the scene.
+void X11App::redraw_cmdbar() {
+    draw_command_bar();
+    win_.swap(0, win_.height() - CMDBAR_H, win_.width(), CMDBAR_H);
 }
 
 void X11App::draw_box_selection(int vw, int vh) {
@@ -225,7 +282,7 @@ void X11App::draw_fragment_panel(int vw, int sw, int fh) {
                                        0, 0, fcx, fcy, fcz,
                                        vw + sw / 2.0, fh / 2.0,
                                        fsel, true,
-                                       true, true, false,
+                                       true, false, true, false,
                                        view_.font_scale, colors::BG_VIEWPORT);
         draw_scene(win_, frag_scene, {vw, 0, sw, fh}, colors::BG_VIEWPORT);
 
@@ -325,17 +382,17 @@ void X11App::draw_command_bar() {
 
 
 void X11App::update_title() {
-    std::string t = "xyzedit";
-    if (!filepath.empty()) {
-        t += " - " + filepath;
-        if (mol.modified) t += " [modified]";
-    }
-    XStoreName(win_.dpy(), win_.win(), t.c_str());
+    XStoreName(win_.dpy(), win_.win(), title_text().c_str());
+}
+
+void X11App::on_play_changed() {
+    play_next_ = std::chrono::steady_clock::now() +
+                 std::chrono::milliseconds(static_cast<int>(1000.0 / play_fps));
 }
 
 void X11App::reset_view() {
     selection_.clear();
-    int vw = win_.width() - static_cast<int>(win_.width() * SIDEBAR_RATIO);
+    int vw = win_.width() - sidebar_w();
     int vh = win_.height() - CMDBAR_H;
     view_.reset(mol, vw, vh);
 }
@@ -415,7 +472,7 @@ bool X11App::tick_optimization() {
 }
 
 int X11App::pick_atom(int mx, int my) {
-    int vw = win_.width() - static_cast<int>(win_.width() * SIDEBAR_RATIO);
+    int vw = win_.width() - sidebar_w();
     double vcx = vw / 2.0 + view_.pan_x;
     double vcy = (win_.height() - CMDBAR_H) / 2.0 + view_.pan_y;
     return view_.pick_atom(mol, vcx, vcy, mx, my);
@@ -423,7 +480,7 @@ int X11App::pick_atom(int mx, int my) {
 
 std::vector<int> X11App::pick_atoms_in_rect(int x0, int y0, int x1, int y1) const {
     if (mol.empty()) return {};
-    const int vw = win_.width() - static_cast<int>(win_.width() * SIDEBAR_RATIO);
+    const int vw = win_.width() - sidebar_w();
     const int vh = win_.height() - CMDBAR_H;
     return pick_atoms_in_screen_rect(mol, view_.rotation, view_.zoom,
                                      view_.center_x, view_.center_y, view_.center_z,
@@ -439,6 +496,10 @@ void X11App::handle_key(XKeyEvent& ev) {
     int len = XLookupString(&ev, text, sizeof(text), &ks, nullptr);
     bool ctrl = (ev.state & ControlMask) != 0;
 
+    // A bare modifier press changes nothing — without this, every Shift (e.g. the
+    // one before ':') repainted the whole scene.
+    if (IsModifierKey(ks)) return;
+
     if (cmd_active_) {
         if (ks == XK_Escape) {
             cmd_active_ = false;
@@ -451,7 +512,8 @@ void X11App::handle_key(XKeyEvent& ev) {
                 if (cmd_history_.empty() || cmd_history_.back() != cmd)
                     cmd_history_.push_back(cmd);
                 execute_command(cmd);
-                draw();
+                draw();  // a command can change anything — full repaint
+                return;
             }
         } else if (ks == XK_BackSpace) {
             tab_idx_ = -1;
@@ -514,16 +576,13 @@ void X11App::handle_key(XKeyEvent& ev) {
             cmd_buf_.insert(cmd_cursor_, 1, text[0]);
             cmd_cursor_++;
         }
-        draw();
+        redraw_cmdbar();  // editing keystrokes touch nothing outside the bar
         return;
     }
 
     // Normal mode
     if (ks == XK_Escape) {
-        if (opt.running) {
-            opt.cancel.store(true, std::memory_order_release);
-            set_status("Cancelling optimization...");
-        } else {
+        if (!handle_shared_escape()) {  // opt cancel / playback pause first
             selection_.clear();
             merge_pending = false;
             swap_pending = false;
@@ -534,13 +593,15 @@ void X11App::handle_key(XKeyEvent& ev) {
         cmd_active_ = true;
         cmd_cursor_ = 0;
         hist_pos_ = -1;
+        redraw_cmdbar();  // opening the bar only changes the bar
+        return;
     } else {
         // Shared view/interaction keys via the keymap (same binding table as FLTK).
         KeyEvent kev = x11_key_event(ks, text, len, ctrl);
-        if (InputAction a = map_key(kev); a != InputAction::NoAction) {
+        if (InputAction a = map_key(kev, mode); a != InputAction::NoAction) {
             dispatch_action(a);
         } else if (!ctrl && len == 1 && text[0] == 'h') {
-            set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | 1/2 zoom | wasd pan | n b l z");
+            set_status(key_hint());
         }
     }
     if (ctrl) {
@@ -555,7 +616,7 @@ void X11App::handle_key(XKeyEvent& ev) {
 
 bool X11App::in_frag_region(int mx, int my) const {
     int W = win_.width(), H = win_.height();
-    int vw = W - static_cast<int>(W * SIDEBAR_RATIO);
+    int vw = W - sidebar_w();  // full width while hidden, so nothing lands here
     int fh = static_cast<int>((H - CMDBAR_H) * FRAG_HEIGHT_RATIO);
     return mx >= vw && my < fh;
 }
@@ -591,9 +652,9 @@ void X11App::handle_button(XButtonEvent& ev) {
 }
 
 int X11App::pick_frag_atom(int mx, int my) {
-    if (fragment.empty()) return -1;
+    if (fragment.empty() || !sidebar_visible) return -1;
     int W = win_.width();
-    int vw = W - static_cast<int>(W * SIDEBAR_RATIO);
+    int vw = W - sidebar_w();
     int sw = W - vw;
     int fh = static_cast<int>((win_.height() - CMDBAR_H) * FRAG_HEIGHT_RATIO);
 
@@ -722,7 +783,7 @@ void X11App::handle_motion(XMotionEvent& ev) {
         box_selecting_ = true;
         box_end_x_ = ev.x;
         box_end_y_ = ev.y;
-        draw();
+        redraw_viewport();
         return;
     }
 
@@ -730,12 +791,15 @@ void X11App::handle_motion(XMotionEvent& ev) {
     Mat3 ry = Mat3::rotation_y(dx * constants::kMouseRotateScale);
     if (in_frag_region(drag_x_, drag_y_)) {
         frag_view_.rotation = rx * ry * frag_view_.rotation;
-    } else {
-        view_.rotation = rx * ry * view_.rotation;
+        drag_x_ = ev.x;
+        drag_y_ = ev.y;
+        draw();  // fragment lives in the sidebar
+        return;
     }
+    view_.rotation = rx * ry * view_.rotation;
     drag_x_ = ev.x;
     drag_y_ = ev.y;
-    draw();
+    redraw_viewport();
 }
 
 // AppHost virtual overrides
@@ -748,6 +812,9 @@ void X11App::set_selection(const std::vector<int>& sel) { selection_ = sel; }
 std::vector<int> X11App::get_selection() { return selection_; }
 void X11App::clear_selection() { selection_.clear(); }
 void X11App::quit() { running_ = false; }
-void X11App::on_frame_changed() { reset_view(); }
+void X11App::on_frame_changed() {
+    reset_view();             // new file: reset camera + selection
+    update_selection_info();  // drop the stale info_text_ readout with it
+}
 
 }  // namespace xyzedit

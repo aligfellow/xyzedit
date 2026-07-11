@@ -39,4 +39,7 @@ std::vector<int> grow_selection(const Molecule& mol,
                                 const std::vector<int>& selection,
                                 int layers = 1);
 
+// Selection with out-of-range atom indices removed (frames can shrink).
+std::vector<int> prune_selection(const Molecule& mol, const std::vector<int>& selection);
+
 }  // namespace xyzedit

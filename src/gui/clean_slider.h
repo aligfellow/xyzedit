@@ -33,7 +33,7 @@ public:
         int sw = std::max(18, static_cast<int>(slider_size() * (W - 4)));  // pill length
         int ph = std::min(H - 4, 12);                                      // pill height (short)
 
-        if (range != 0.0) {  // default marker: a small dot on the track
+        if (range != 0.0 && active_r()) {  // default marker: a small dot on the track
             int dx = X + 2 + static_cast<int>((default_value - minimum()) / range * (W - 4 - sw)) + sw / 2;
             fl_color(theme::fl_rgb(theme::TEXT_DIM));
             fl_pie(dx - 3, cy - 3, 6, 6, 0, 360);

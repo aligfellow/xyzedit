@@ -17,6 +17,7 @@ struct ViewState {
     double center_x = 0, center_y = 0, center_z = 0;
 
     bool show_numbers = false;
+    bool show_symbols = false;
     bool show_bonds = true;
     bool show_lengths = false;
     double font_scale = 1.0;

@@ -36,16 +36,29 @@ GeometryEditor::GeometryEditor(int x, int y, int w, int h, AppHost* host)
 
     end();
     layout_children();
+    set_target({});  // start in the dimmed empty state
 }
 
 void GeometryEditor::set_target(const std::vector<int>& sel) {
     sel_ = sel;
-    if (sel.size() < 2 || sel.size() > 4) {
-        label_->copy_label("edit: pick 2-4");
-        input_->value(0);
+    valid_ = sel.size() >= 2 && sel.size() <= 4;
+    if (!valid_) {
+        // Permanent row, dimmed empty state — the sidebar never jumps when the
+        // selection changes; select 2-4 atoms and the same row comes alive.
+        label_->copy_label("d a t");
+        label_->labelcolor(theme::fl_rgb(theme::TEXT_DIM));
+        slider_->deactivate();
+        slider_->bounds(0, 1);
+        slider_->value(0);
+        input_->deactivate();
+        input_->input.value("");
+        layout_children();  // label width follows the text
         redraw();
         return;
     }
+    label_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    slider_->activate();
+    input_->activate();
     double val = 0.0;
     const char* pfx = "";
     if (sel.size() == 2) {
@@ -61,6 +74,7 @@ void GeometryEditor::set_target(const std::vector<int>& sel) {
     std::string lbl = pfx;
     for (int i : sel) lbl += " " + std::to_string(i);
     label_->copy_label(lbl.c_str());
+    layout_children();  // label width follows the text
     static_cast<CleanSlider*>(slider_)->default_value = val;  // tick at the starting value
     slider_->value(val);
     input_->value(val);
@@ -101,7 +115,12 @@ void GeometryEditor::resize(int x, int y, int w, int h) {
 
 void GeometryEditor::layout_children() {
     int gx = x() + 4, gy = y() + 3, gw = w() - 8, gh = h() - 6;
-    int lw = 56, iw = 44, gap = 4;
+    // Label sized to its text so the full atom list shows (t 12 13 14 15);
+    // the slider takes what remains, but always keeps at least half the row.
+    fl_font(FL_COURIER, 11);
+    int lw = std::clamp(static_cast<int>(fl_width(label_->label() ? label_->label() : "")) + 10,
+                        44, gw / 2);
+    int iw = 58, gap = 4;  // wide enough for a negative torsion (-157.378)
     label_->resize(gx, gy, lw, gh);
     input_->resize(gx + gw - iw, gy, iw, gh);
     slider_->resize(gx + lw + gap, gy, gw - lw - iw - 2 * gap, gh);
@@ -110,7 +129,7 @@ void GeometryEditor::layout_children() {
 void GeometryEditor::retheme() {
     color(theme::fl_rgb(theme::BG_TOOLBAR));
     label_->color(theme::fl_rgb(theme::BG_TOOLBAR));
-    label_->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
+    label_->labelcolor(theme::fl_rgb(valid_ ? theme::TEXT_PRIMARY : theme::TEXT_DIM));
     slider_->color(theme::fl_rgb(theme::BG_VIEWPORT));
     slider_->selection_color(theme::fl_rgb(theme::TEXT_DIM));
     input_->color(theme::fl_rgb(theme::BG_VIEWPORT));

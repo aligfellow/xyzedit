@@ -36,6 +36,14 @@ public:
     std::optional<int> frame_idx;
     int total_frames = 0;
 
+    // Read mode (issue #58): read-only trajectory viewing. Multi-frame files
+    // auto-enter; 'i' or :read exits. Chrome (sidebar) visibility is a separate
+    // flag so any mode - or the user via :sb - can drive it.
+    AppMode mode = AppMode::Edit;
+    bool sidebar_visible = true;
+    bool playing = false;
+    double play_fps = 20.0;
+
     std::vector<std::string> input_files;
     int file_idx = -1;
 
@@ -66,10 +74,13 @@ public:
     virtual void do_redraw() = 0;          // frontend-specific redraw
     virtual void on_fragment_loaded() {}   // new fragment data — reset viewport
     virtual void on_fragment_changed() {}  // hot atom changed — update selection display
-    virtual void on_frame_changed() {}     // frame navigation — reset view
+    virtual void on_frame_changed() {}     // new file/molecule in the viewport — reset view
     virtual void on_selection_changed() {} // selection changed via a shared action — refresh info
     virtual void on_view_changed() {}      // view toggles changed — sync dependent widgets
     virtual void on_help() {}              // :help — surface the help (e.g. Help sidebar tab)
+    virtual void on_chrome_changed() {}    // sidebar visibility changed — relayout
+    virtual void on_play_changed() {}      // playback started/stopped/re-paced — arm/disarm clock
+    virtual void on_mode_changed() {}      // read mode entered/exited — sync mode indicators
 
     // --- Layout constants (shared by both frontends) ---
     static constexpr int CMDBAR_H = 34;
@@ -106,6 +117,25 @@ public:
     // Common post-merge bookkeeping: select new atoms, update state, return status message
     std::string finish_merge(const MergeResult& r);
 
+    // --- Read mode / chrome / playback ---
+    bool in_read_mode() const { return mode == AppMode::Read; }
+    bool is_multiframe() const { return frame_idx && frames.size() > 1; }
+    void enter_read_mode();   // snapshots + hides the sidebar; no-op if already in
+    void exit_read_mode();    // stops playback, restores the sidebar snapshot
+    void toggle_read_mode();
+    void set_sidebar_visible(bool v);
+    void toggle_play();       // Space: play/pause; at the last frame, replay from 1
+    void stop_play();
+    bool play_tick();         // one playback step from the frontend clock; false = stopped
+    void play_speed(int dir); // +/-: step the fps ladder up/down
+    double play_interval_s() const { return 1.0 / play_fps; }
+    bool handle_shared_escape();        // Esc: cancel opt, else pause playback; true = consumed
+    std::string title_text() const;     // window title incl. [frame/N] and [modified]
+    const char* key_hint() const;       // 'h' status line for the current mode
+    std::string read_hud_text() const;  // "37/240" / "> 10 fps  37/240" for the viewport HUD
+    int read_hud_progress(int track_px) const;  // progress-bar px along track, -1 = no bar
+    void frame_status();      // "Frame X/Y" + live geometry readout of the selection
+
     // Handle atom click in main viewport. Returns action taken.
     enum class ClickAction { NONE, PLACED, MERGED, SELECTION_CHANGED };
     struct ClickResult {
@@ -140,6 +170,11 @@ private:
     void cmd_prev(const Command& cmd);
     void cmd_jump(const Command& cmd);
     void cmd_opt(const Command& cmd);
+    void cmd_play(const Command& cmd);
+
+    void goto_frame(int target);         // shared :n/:p/:j/playback body (target pre-clamped)
+    void frame_status(const std::vector<int>& sel);
+    bool saved_sidebar_visible_ = true;  // chrome snapshot for read-mode enter/exit
 
     // Resolve atom targets: from command args (skipping first skip_args), or fall back to selection
     std::vector<int> resolve_targets(const Command& cmd, int skip_args = 0);

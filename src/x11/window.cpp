@@ -65,6 +65,11 @@ void X11Window::swap() {
     XFlush(dpy_);
 }
 
+void X11Window::swap(int x, int y, int w, int h) {
+    XCopyArea(dpy_, buf_, win_, gc_, x, y, w, h, x, y);
+    XFlush(dpy_);
+}
+
 void X11Window::set_font(int size, bool bold) {
     int key = (size << 1) | (bold ? 1 : 0);
     if (key == font_key_) return;  // already active - no-op

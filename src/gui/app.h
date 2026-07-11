@@ -8,6 +8,7 @@
 
 #include "core/app_host.h"
 #include "gui/command_bar.h"
+#include "gui/mode_switch.h"
 #include "gui/mol_viewport.h"
 #include "gui/panel_menu_bar.h"
 #include "gui/sidebar.h"
@@ -40,6 +41,9 @@ public:
     void on_selection_changed() override;
     void on_view_changed() override;
     void on_help() override;
+    void on_chrome_changed() override;
+    void on_play_changed() override;
+    void on_mode_changed() override;
 
     // Window-level key handling
     bool is_command_active() const;
@@ -55,6 +59,7 @@ public:
 private:
     std::unique_ptr<Fl_Double_Window> window_;
     PanelMenuBar* menubar_ = nullptr;
+    ModeSwitch* modeswitch_ = nullptr;  // Edit|Read segments, top-right
     MolViewport* viewport_ = nullptr;
     Sidebar* sidebar_ = nullptr;
     Fl_Widget* splitter_ = nullptr;     // draggable viewport|sidebar divider
@@ -79,6 +84,7 @@ private:
     void update_selection_info();
     std::vector<int> current_partial_scope() const;
     static void opt_anim_cb(void* data);
+    static void play_cb(void* data);
 
     static void viewport_cb(Fl_Widget* w, void* data);
     static void window_cb(Fl_Widget* w, void* data);

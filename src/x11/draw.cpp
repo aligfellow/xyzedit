@@ -25,23 +25,31 @@ void draw_scene(X11Window& win, const RenderScene& scene, const Rect& region,
                        static_cast<unsigned short>(region.h)};
     XSetClipRectangles(d, gc, 0, 0, &clip, 1, Unsorted);
 
+    // Fills and text ignore GC line attributes, and every bond shares one width —
+    // one XSetLineAttributes covers the whole scene (toggling it on each bond<->atom
+    // z-transition cost thousands of GC changes per frame on large molecules).
+    if (!scene.bonds.empty())
+        XSetLineAttributes(d, gc, scene.bonds[0].width, LineSolid, CapRound, JoinRound);
+
+    // Skip repeat XSetForeground for consecutive same-colour ops (helps most with
+    // fog off, where all bonds share one colour).
+    unsigned long cur_fg = 0;
+    bool fg_valid = false;
+    auto set_fg = [&](unsigned long v) {
+        if (fg_valid && v == cur_fg) return;
+        XSetForeground(d, gc, v);
+        cur_fg = v;
+        fg_valid = true;
+    };
+
     // Draw bonds and atoms interleaved by z-depth (painter's algorithm)
-    bool bond_mode = false;
     for (auto& cmd : scene.draw_order) {
         if (cmd.type == DrawCommand::BOND) {
             auto& b = scene.bonds[cmd.index];
-            if (!bond_mode) {
-                XSetLineAttributes(d, gc, b.width, LineSolid, CapRound, JoinRound);
-                bond_mode = true;
-            }
-            XSetForeground(d, gc, win.rgb(b.r, b.g, b.b));
+            set_fg(win.rgb(b.r, b.g, b.b));
             XDrawLine(d, buf, gc, static_cast<int>(b.x1), static_cast<int>(b.y1),
                       static_cast<int>(b.x2), static_cast<int>(b.y2));
         } else {
-            if (bond_mode) {
-                XSetLineAttributes(d, gc, 1, LineSolid, CapButt, JoinMiter);
-                bond_mode = false;
-            }
             auto& a = scene.atoms[cmd.index];
             int r = static_cast<int>(a.radius);
             int x = static_cast<int>(a.sx) - r;
@@ -60,19 +68,19 @@ void draw_scene(X11Window& win, const RenderScene& scene, const Rect& region,
             }
             if (disc_extra >= 0.5) {
                 int orr = r + static_cast<int>(disc_extra + 0.5);
-                XSetForeground(d, gc, win.rgb(disc_rgb));
+                set_fg(win.rgb(disc_rgb));
                 XFillArc(d, buf, gc, static_cast<int>(a.sx) - orr, static_cast<int>(a.sy) - orr,
                          orr * 2, orr * 2, 0, 360 * 64);
             }
 
             // Filled circle
-            XSetForeground(d, gc, win.rgb(a.r, a.g, a.b));
+            set_fg(win.rgb(a.r, a.g, a.b));
             XFillArc(d, buf, gc, x, y, sz, sz, 0, 360 * 64);
 
             // Atom index label
             if (!a.label.empty()) {
                 win.set_font(a.label_size, true);
-                XSetForeground(d, gc, win.rgb(a.lr, a.lg, a.lb));
+                set_fg(win.rgb(a.lr, a.lg, a.lb));
                 int tw = win.text_width(a.label.c_str(), static_cast<int>(a.label.size()));
                 int th = win.font_ascent();
                 XDrawString(d, buf, gc,
@@ -82,16 +90,14 @@ void draw_scene(X11Window& win, const RenderScene& scene, const Rect& region,
             }
         }
     }
-    if (bond_mode) {
+    if (!scene.bonds.empty()) {
         XSetLineAttributes(d, gc, 1, LineSolid, CapButt, JoinMiter);
     }
 
     // Draw bond length labels (separate pass - between atoms, Z-order less critical)
     for (auto& l : scene.labels) {
-        bool is_index = (l.text.find('.') == std::string::npos);
-        if (is_index) continue;  // atom indices already drawn above
         win.set_font(l.font_size, false);
-        XSetForeground(d, gc, win.rgb(l.r, l.g, l.b));
+        set_fg(win.rgb(l.r, l.g, l.b));
         int tw = win.text_width(l.text.c_str(), static_cast<int>(l.text.size()));
         int th = win.font_ascent();
         XDrawString(d, buf, gc,

@@ -32,6 +32,9 @@ enum class CmdType {
     FRAG,          // :f [name|help|clear]
     REDETECT,      // :bonds - rebuild bonds from geometry (VDW thresholds)
     HELP,          // :help
+    READ,          // :r/:read - toggle read mode (trajectory viewer)
+    SIDEBAR,       // :sb - toggle sidebar visibility
+    PLAY,          // :play [fps] - play frames (Space in read mode)
 };
 
 struct Command {

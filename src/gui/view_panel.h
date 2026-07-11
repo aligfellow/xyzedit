@@ -22,6 +22,7 @@ public:
 private:
     AppHost* host_ = nullptr;
     Fl_Check_Button* numbers_ = nullptr;
+    Fl_Check_Button* symbols_ = nullptr;
     Fl_Check_Button* bonds_ = nullptr;
     Fl_Check_Button* lengths_ = nullptr;
     Fl_Button* rebuild_ = nullptr;
@@ -30,6 +31,7 @@ private:
 
     void layout_children();
     static void numbers_cb(Fl_Widget*, void* data);
+    static void symbols_cb(Fl_Widget*, void* data);
     static void bonds_cb(Fl_Widget*, void* data);
     static void lengths_cb(Fl_Widget*, void* data);
     static void rebuild_cb(Fl_Widget*, void* data);

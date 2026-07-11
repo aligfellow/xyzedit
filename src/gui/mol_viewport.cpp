@@ -23,6 +23,9 @@ KeyEvent fltk_key_event(int fl_key, const char* fl_text, bool ctrl) {
         case FL_Down:  ev.special = SpecialKey::Down;  return ev;
         case FL_Left:  ev.special = SpecialKey::Left;  return ev;
         case FL_Right: ev.special = SpecialKey::Right; return ev;
+        case FL_Enter:
+        case FL_KP_Enter:  ev.special = SpecialKey::Enter;     return ev;
+        case FL_BackSpace: ev.special = SpecialKey::Backspace; return ev;
         default: break;
     }
     // Use the typed text so shifted letters (e.g. 'G') and layout-correct chars are used.
@@ -104,8 +107,9 @@ void MolViewport::draw() {
     RenderScene scene = build_scene(*mol_, view.rotation, view.zoom, view.pan_x, view.pan_y,
                                      view.center_x, view.center_y, view.center_z,
                                      view_cx, view_cy, selection,
-                                     highlight_expendable, view.show_numbers, view.show_bonds,
-                                     view.show_lengths, view.font_scale, theme::BG_VIEWPORT);
+                                     highlight_expendable, view.show_numbers, view.show_symbols,
+                                     view.show_bonds, view.show_lengths, view.font_scale,
+                                     theme::BG_VIEWPORT);
 
     // Only issue fl_line_style() when it actually changes — each call is an X11 GC
     // change (a round-trip over SSH), and bonds otherwise re-set the same width.
@@ -217,6 +221,17 @@ void MolViewport::draw() {
         fl_draw(lbl.text.c_str(),
                 static_cast<int>(lbl.sx - tw / 2),
                 static_cast<int>(lbl.sy + th / 4));
+    }
+
+    // Read-mode HUD: frame position bottom-left plus a thin progress bar along the
+    // bottom edge — persistent, unlike the status line which any warning overwrites.
+    if (host_ && host_->in_read_mode()) {
+        std::string hud = host_->read_hud_text();
+        fl_font(FL_HELVETICA_BOLD, 12);
+        fl_color(theme::fl_rgb(theme::TEXT_DIM));
+        fl_draw(hud.c_str(), x() + 8, y() + h() - 10);
+        int bw = host_->read_hud_progress(w() - 1);
+        if (bw > 0) fl_rectf(x(), y() + h() - 3, bw, 3, theme::fl_rgb(theme::SELECTION_COLOR));
     }
     fl_pop_clip();
 }
@@ -342,7 +357,7 @@ int MolViewport::handle(int event) {
             if (!host_) return 0;
             bool ctrl = (Fl::event_state() & FL_CTRL) != 0;
             KeyEvent ev = fltk_key_event(Fl::event_key(), Fl::event_text(), ctrl);
-            InputAction action = map_key(ev);
+            InputAction action = map_key(ev, host_->mode);
             if (action != InputAction::NoAction) return host_->dispatch_action(action) ? 1 : 0;
             return 0;  // let unhandled keys bubble up to AppWindow
         }

@@ -170,7 +170,6 @@ Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& f
     tools_->end();
 
     geo_ = new GeometryEditor(x, y + h - 28, w, 28, host_);
-    geo_->hide();
     end();
 
     show_panel(frag_panel_, "Fragment");
@@ -226,12 +225,12 @@ int Sidebar::tools_height(int gw) const {
 
 void Sidebar::layout_children() {
     // Buttons grow into more rows on a narrow column so none are clipped; the
-    // panel shrinks instead. The geometry editor only takes a strip when active.
+    // panel shrinks instead. The geometry editor strip is permanent (it dims
+    // without a 2-4 atom selection) so the layout never jumps.
     int gx = x(), gy = y(), gw = w(), gh = h();
     int th = tools_height(gw);
-    int geo_h = geo_active_ ? GEO_H : 0;
     int py = gy + HEADER_H;
-    int ph = std::max(gh - HEADER_H - th - geo_h, 20);
+    int ph = std::max(gh - HEADER_H - th - GEO_H, 20);
     header_->resize(gx, gy, gw, HEADER_H);
     for (Fl_Widget* p : panels_) p->resize(gx, py, gw, ph);
     tools_->resize(gx, py + ph, gw, th);
@@ -240,11 +239,7 @@ void Sidebar::layout_children() {
 }
 
 void Sidebar::refresh_geometry_editor(const std::vector<int>& sel) {
-    bool valid = sel.size() >= 2 && sel.size() <= 4;
-    if (valid) { geo_->set_target(sel); geo_->show(); }
-    else geo_->hide();
-    if (valid != geo_active_) { geo_active_ = valid; layout_children(); }
-    redraw();
+    geo_->set_target(sel);  // always visible; dims itself without 2-4 atoms
 }
 
 void Sidebar::layout_tools() {

@@ -5,16 +5,16 @@
 using namespace xyzedit;
 
 namespace {
-InputAction ch(char c, bool ctrl = false) {
+InputAction ch(char c, bool ctrl = false, AppMode mode = AppMode::Edit) {
     KeyEvent ev;
     ev.ch = c;
     ev.ctrl = ctrl;
-    return map_key(ev);
+    return map_key(ev, mode);
 }
-InputAction special(SpecialKey sk) {
+InputAction special(SpecialKey sk, AppMode mode = AppMode::Edit) {
     KeyEvent ev;
     ev.special = sk;
-    return map_key(ev);
+    return map_key(ev, mode);
 }
 }  // namespace
 
@@ -47,6 +47,7 @@ TEST_CASE("map_key - zoom is 1/2, font is 3/4 (number row, layout-independent)")
 
 TEST_CASE("map_key - toggles, font, grow/shrink, nudge, dump") {
     REQUIRE(ch('n') == InputAction::ToggleNumbers);
+    REQUIRE(ch('t') == InputAction::ToggleSymbols);
     REQUIRE(ch('b') == InputAction::ToggleBonds);
     REQUIRE(ch('l') == InputAction::ToggleLengths);
     REQUIRE(ch('3') == InputAction::FontDec);
@@ -66,4 +67,28 @@ TEST_CASE("map_key - unbound and ctrl chords yield NoAction") {
     REQUIRE(ch('x') == InputAction::NoAction);
     REQUIRE(ch('z', /*ctrl=*/true) == InputAction::NoAction);  // Ctrl+Z handled by frontend
     REQUIRE(ch('g', /*ctrl=*/true) == InputAction::NoAction);
+}
+
+TEST_CASE("map_key - read-mode keys only bind in read mode") {
+    // Edit mode: Enter/Backspace/Space/i are free (command bar owns Enter/Bksp there).
+    REQUIRE(special(SpecialKey::Enter) == InputAction::NoAction);
+    REQUIRE(special(SpecialKey::Backspace) == InputAction::NoAction);
+    REQUIRE(ch(' ') == InputAction::NoAction);
+    REQUIRE(ch('i') == InputAction::NoAction);
+
+    REQUIRE(special(SpecialKey::Enter, AppMode::Read) == InputAction::NextFrame);
+    REQUIRE(special(SpecialKey::Backspace, AppMode::Read) == InputAction::PrevFrame);
+    REQUIRE(ch(' ', false, AppMode::Read) == InputAction::TogglePlay);
+    REQUIRE(ch('i', false, AppMode::Read) == InputAction::ToggleReadMode);
+}
+
+TEST_CASE("map_key - v toggles read mode everywhere; +/- become speed in read mode") {
+    REQUIRE(ch('v') == InputAction::ToggleReadMode);
+    REQUIRE(ch('v', false, AppMode::Read) == InputAction::ToggleReadMode);
+    REQUIRE(ch('+', false, AppMode::Read) == InputAction::PlayFaster);  // shadows nudge
+    REQUIRE(ch('=', false, AppMode::Read) == InputAction::PlayFaster);
+    REQUIRE(ch('-', false, AppMode::Read) == InputAction::PlaySlower);
+    // View keys stay live inside read mode.
+    REQUIRE(ch('w', false, AppMode::Read) == InputAction::PanUp);
+    REQUIRE(special(SpecialKey::Up, AppMode::Read) == InputAction::RotateUp);
 }

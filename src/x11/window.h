@@ -20,7 +20,8 @@ public:
     unsigned long rgb(uint8_t r, uint8_t g, uint8_t b);
     unsigned long rgb(uint32_t hex);
 
-    void swap();
+    void swap();                            // copy the whole back buffer to the window
+    void swap(int x, int y, int w, int h);  // copy only the given region
 
     Display* dpy() const { return dpy_; }
     Window win() const { return win_; }
