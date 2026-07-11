@@ -14,6 +14,8 @@ class AppHost;
 
 // Slider + numeric entry for the selected distance / angle / torsion, for users
 // who prefer not to type :d/:a/:t. Both apply through the same command path.
+// Always visible at the sidebar bottom; dims to an empty state without 2-4 atoms
+// selected so the layout never jumps.
 class GeometryEditor : public Fl_Group {
 public:
     GeometryEditor(int x, int y, int w, int h, AppHost* host);
@@ -24,6 +26,7 @@ public:
 private:
     AppHost* host_ = nullptr;
     std::vector<int> sel_;
+    bool valid_ = false;  // 2-4 atoms selected (live) vs dimmed empty state
     Fl_Box* label_ = nullptr;
     Fl_Slider* slider_ = nullptr;
     CleanValueInput* input_ = nullptr;

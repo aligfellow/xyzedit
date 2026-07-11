@@ -76,6 +76,9 @@ private:
 
 
     void draw();
+    void draw_viewport(int vw, int vh);  // scene + box overlay + HUD into the buffer
+    void redraw_viewport();  // drag hot path: repaint/copy only the molecule view
+    void redraw_cmdbar();    // typing hot path: repaint/copy only the command bar
     int sidebar_w() const;  // 0 while the sidebar is hidden (read mode / :sb)
     void draw_box_selection(int vw, int vh);
     void draw_sidebar_backgrounds(int vw, int sw, int fh, int vh);

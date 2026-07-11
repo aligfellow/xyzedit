@@ -168,10 +168,9 @@ TEST_CASE("playback - manual stepping pauses, speed ladder clamps") {
     h.dispatch_action(InputAction::NextFrame);  // manual nav pauses first
     REQUIRE_FALSE(h.playing);
 
-    REQUIRE(h.play_fps == 10.0);
+    REQUIRE(h.play_fps == 20.0);  // default: 20 fps
     h.play_speed(1);
-    REQUIRE(h.play_fps == 20.0);
-    h.play_speed(1);
+    REQUIRE(h.play_fps == 40.0);
     h.play_speed(1);
     REQUIRE(h.play_fps == 40.0);  // clamped at the top
     for (int i = 0; i < 8; ++i) h.play_speed(-1);
@@ -185,12 +184,12 @@ TEST_CASE("playback - :play validates fps and enters read mode from edit") {
 
     h.execute_command(":play 500");
     REQUIRE(h.last_warning == "Usage: :play [fps] (0.2-60)");
-    REQUIRE(h.play_fps == 10.0);
+    REQUIRE(h.play_fps == 20.0);
     REQUIRE_FALSE(h.playing);
 
     h.execute_command(":play nan");  // NaN defeats range comparisons - must be refused
     REQUIRE(h.last_warning == "Usage: :play [fps] (0.2-60)");
-    REQUIRE(h.play_fps == 10.0);
+    REQUIRE(h.play_fps == 20.0);
     REQUIRE_FALSE(h.playing);
 
     h.execute_command(":play 5");

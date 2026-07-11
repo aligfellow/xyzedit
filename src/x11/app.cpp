@@ -161,14 +161,8 @@ int X11App::sidebar_w() const {
     return sidebar_visible ? static_cast<int>(win_.width() * SIDEBAR_RATIO) : 0;
 }
 
-void X11App::draw() {
-    int W = win_.width(), H = win_.height();
-    int sw = sidebar_w();
-    int vw = W - sw;
-    int vh = H - CMDBAR_H;
-    int fh = static_cast<int>(vh * FRAG_HEIGHT_RATIO);
-
-    // Main viewport
+// Scene + box overlay + HUD into the back buffer (no chrome, no swap).
+void X11App::draw_viewport(int vw, int vh) {
     auto main_scene = build_scene(mol, view_.rotation, view_.zoom, view_.pan_x, view_.pan_y,
                                    view_.center_x, view_.center_y, view_.center_z,
                                    vw / 2.0, vh / 2.0,
@@ -177,13 +171,6 @@ void X11App::draw() {
                                    view_.show_lengths, view_.font_scale, colors::BG_VIEWPORT);
     draw_scene(win_, main_scene, {0, 0, vw, vh}, colors::BG_VIEWPORT);
     draw_box_selection(vw, vh);
-
-    // Sidebar (skipped entirely while hidden — the viewport owns the full width)
-    if (sw > 0) {
-        draw_sidebar_backgrounds(vw, sw, fh, vh);
-        draw_fragment_panel(vw, sw, fh);
-        draw_help_panel(vw, sw, fh, vh);
-    }
 
     // Read-mode HUD: frame position + thin progress bar along the viewport bottom.
     if (in_read_mode() && !mol.empty()) {
@@ -198,9 +185,42 @@ void X11App::draw() {
             XFillRectangle(win_.dpy(), win_.buf(), win_.gc(), 0, vh - 3, bw, 3);
         }
     }
+}
+
+void X11App::draw() {
+    int W = win_.width(), H = win_.height();
+    int sw = sidebar_w();
+    int vw = W - sw;
+    int vh = H - CMDBAR_H;
+    int fh = static_cast<int>(vh * FRAG_HEIGHT_RATIO);
+
+    draw_viewport(vw, vh);
+
+    // Sidebar (skipped entirely while hidden — the viewport owns the full width)
+    if (sw > 0) {
+        draw_sidebar_backgrounds(vw, sw, fh, vh);
+        draw_fragment_panel(vw, sw, fh);
+        draw_help_panel(vw, sw, fh, vh);
+    }
 
     draw_command_bar();
     win_.swap();
+}
+
+// Drag-rotate hot path: the chrome is untouched, so repaint and copy only the
+// molecule view — on large molecules the sidebar/help redraw and the full-window
+// copy were pure per-motion-event waste over SSH.
+void X11App::redraw_viewport() {
+    int vw = win_.width() - sidebar_w();
+    int vh = win_.height() - CMDBAR_H;
+    draw_viewport(vw, vh);
+    win_.swap(0, 0, vw, vh);
+}
+
+// Typing hot path: a command-bar keystroke repaints only the bar, not the scene.
+void X11App::redraw_cmdbar() {
+    draw_command_bar();
+    win_.swap(0, win_.height() - CMDBAR_H, win_.width(), CMDBAR_H);
 }
 
 void X11App::draw_box_selection(int vw, int vh) {
@@ -476,6 +496,10 @@ void X11App::handle_key(XKeyEvent& ev) {
     int len = XLookupString(&ev, text, sizeof(text), &ks, nullptr);
     bool ctrl = (ev.state & ControlMask) != 0;
 
+    // A bare modifier press changes nothing — without this, every Shift (e.g. the
+    // one before ':') repainted the whole scene.
+    if (IsModifierKey(ks)) return;
+
     if (cmd_active_) {
         if (ks == XK_Escape) {
             cmd_active_ = false;
@@ -488,7 +512,8 @@ void X11App::handle_key(XKeyEvent& ev) {
                 if (cmd_history_.empty() || cmd_history_.back() != cmd)
                     cmd_history_.push_back(cmd);
                 execute_command(cmd);
-                draw();
+                draw();  // a command can change anything — full repaint
+                return;
             }
         } else if (ks == XK_BackSpace) {
             tab_idx_ = -1;
@@ -551,7 +576,7 @@ void X11App::handle_key(XKeyEvent& ev) {
             cmd_buf_.insert(cmd_cursor_, 1, text[0]);
             cmd_cursor_++;
         }
-        draw();
+        redraw_cmdbar();  // editing keystrokes touch nothing outside the bar
         return;
     }
 
@@ -568,6 +593,8 @@ void X11App::handle_key(XKeyEvent& ev) {
         cmd_active_ = true;
         cmd_cursor_ = 0;
         hist_pos_ = -1;
+        redraw_cmdbar();  // opening the bar only changes the bar
+        return;
     } else {
         // Shared view/interaction keys via the keymap (same binding table as FLTK).
         KeyEvent kev = x11_key_event(ks, text, len, ctrl);
@@ -756,7 +783,7 @@ void X11App::handle_motion(XMotionEvent& ev) {
         box_selecting_ = true;
         box_end_x_ = ev.x;
         box_end_y_ = ev.y;
-        draw();
+        redraw_viewport();
         return;
     }
 
@@ -764,12 +791,15 @@ void X11App::handle_motion(XMotionEvent& ev) {
     Mat3 ry = Mat3::rotation_y(dx * constants::kMouseRotateScale);
     if (in_frag_region(drag_x_, drag_y_)) {
         frag_view_.rotation = rx * ry * frag_view_.rotation;
-    } else {
-        view_.rotation = rx * ry * view_.rotation;
+        drag_x_ = ev.x;
+        drag_y_ = ev.y;
+        draw();  // fragment lives in the sidebar
+        return;
     }
+    view_.rotation = rx * ry * view_.rotation;
     drag_x_ = ev.x;
     drag_y_ = ev.y;
-    draw();
+    redraw_viewport();
 }
 
 // AppHost virtual overrides

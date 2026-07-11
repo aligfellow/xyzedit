@@ -1228,6 +1228,7 @@ void AppHost::cmd_select(const Command& cmd) {
         set_selection(sel);
     }
     redraw();
+    on_selection_changed();  // sync the geometry editor / info readout, like a click
     auto sel = get_selection();
     if (sel.empty()) set_status("Selection cleared");
     else set_status(format_geometry(sel));

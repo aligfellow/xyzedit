@@ -42,7 +42,7 @@ public:
     AppMode mode = AppMode::Edit;
     bool sidebar_visible = true;
     bool playing = false;
-    double play_fps = 10.0;
+    double play_fps = 20.0;
 
     std::vector<std::string> input_files;
     int file_idx = -1;
