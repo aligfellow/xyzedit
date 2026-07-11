@@ -23,7 +23,9 @@ A fast, keyboard-driven molecular editor for XYZ files. Build and edit structure
   perception you can re-run or edit by hand.
 - **Optimisation** — relax the whole molecule or just the selection with xTB
   (GFN-FF / GFN2 / g-xTB) via `:o`.
-- **Trajectories & multi-file** — step through frames and files with `:n` / `:p` / `:j`.
+- **Trajectories & multi-file** — multi-frame files open in **read mode**: Enter/Backspace
+  step frames, Space plays them through, the sidebar gets out of the way; `i` (or the
+  **Edit | Read** switch, top right) toggles back to editing. `:n` / `:p` / `:j` work everywhere.
 - **Appearance** — atom size, bonds, fog, and gradients, plus dark/light themes, saved to config.
 
 ## Examples
@@ -64,6 +66,9 @@ commands act on the current selection when no atoms are given.
 | `:o [all] [gfnff\|gfn2\|gxtb] [n=N] [c=N] [m=N] [l=level]` | Geometry optimisation ([details](#geometry-optimisation-o)) |
 | `:w [file]` / `:e file` | Save / open |
 | `:n [N]` / `:p [N]` / `:j N` | Next / previous / jump to frame (falls through to the next file at a boundary) |
+| `:r` / `:read` | Toggle read mode — read-only trajectory viewing |
+| `:play [fps]` | Play frames (0.2–60 fps; `Space` pauses) |
+| `:sb` | Toggle the sidebar (any mode; menu items toggle it too) |
 | `@:` | Repeat the last command |
 | `:q` | Quit (`:q!` force, `:wq` save + quit) |
 
@@ -83,6 +88,9 @@ commands act on the current selection when no atoms are given.
 | `n` / `b` / `l` | Toggle atom numbers / bonds / bond lengths |
 | `g` / `G` | Grow / shrink the selection |
 | `z` | Print the current XYZ to stdout |
+| `v` / `i` | Enter read mode / back to editing |
+| `Enter` / `Backspace` | Next / previous frame (read mode) |
+| `Space`, `+` / `-` | Play/pause frames, playback speed (read mode) |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 
 ## Fragment building
@@ -178,7 +186,7 @@ RDKit/Boost are bundled and FLTK is baked in, so it runs with no toolchain.
 
 ```bash
 # check Releases for the current version; macOS: swap linux-x86_64 -> macos-arm64
-curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.4.3/xyzedit-0.4.3-linux-x86_64.tar.xz
+curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.4.4/xyzedit-0.4.4-linux-x86_64.tar.xz
 tar -xf xyzedit-*.tar.xz
 ./xyzedit-*/bin/xyzedit molecule.xyz          # or add its bin/ to PATH
 ```

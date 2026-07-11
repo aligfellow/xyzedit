@@ -114,7 +114,10 @@ App::App(int argc, char** argv) {
 
     constexpr int MENU_H = 26;
     constexpr int SPLIT_W = 5;
-    build_menu();  // menubar_ across the top (0,0,900,MENU_H)
+    constexpr int MODESW_W = 110;
+    build_menu();  // menubar_ across the top, minus the mode switch (top-right)
+    menubar_->resize(0, 0, 900 - MODESW_W, MENU_H);
+    modeswitch_ = new ModeSwitch(900 - MODESW_W, 0, MODESW_W, MENU_H, this);
 
     int vy = MENU_H;
     int vh = 700 - MENU_H - CMDBAR_H;
@@ -173,6 +176,7 @@ App::App(int argc, char** argv) {
 
 App::~App() {
     Fl::remove_timeout(opt_anim_cb, this);
+    Fl::remove_timeout(play_cb, this);
 }
 
 int App::run() {
@@ -191,6 +195,8 @@ void App::update_title() {
     std::string title = "xyzedit";
     if (!filepath.empty()) {
         title += " - " + filepath;
+        if (frame_idx && total_frames > 1)
+            title += " [" + std::to_string(*frame_idx + 1) + "/" + std::to_string(total_frames) + "]";
         if (mol.modified) title += " [modified]";
     }
     window_->copy_label(title.c_str());
@@ -229,7 +235,7 @@ bool App::handle_app_key(int key, const char* text, bool /*shift*/) {
     // Shared view/interaction keys via the keymap (works even during optimization,
     // matching the viewport keys; edit actions self-guard via edits_allowed()).
     KeyEvent ev = fltk_key_event(key, text, false);
-    if (InputAction action = map_key(ev); action != InputAction::NoAction) {
+    if (InputAction action = map_key(ev, mode); action != InputAction::NoAction) {
         dispatch_action(action);
         return true;
     }
@@ -240,7 +246,10 @@ bool App::handle_app_key(int key, const char* text, bool /*shift*/) {
         return true;
     }
     if (key == 'h') {
-        set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | 1/2 zoom | wasd pan | n b l z");
+        if (in_read_mode())
+            set_status("Enter/Bksp frame | Space play | +/- speed | :j N jump | i edit | :sb sidebar");
+        else
+            set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | 1/2 zoom | wasd pan | n b l z | v read");
         return true;
     }
     return false;
@@ -250,6 +259,10 @@ void App::handle_escape() {
     if (opt.running) {
         opt.cancel.store(true, std::memory_order_release);
         set_status("Cancelling optimization...");
+    } else if (playing) {
+        stop_play();  // Esc pauses playback; it never exits the mode
+        frame_status();
+        redraw();
     } else {
         clear_selection();
         update_selection_info();
@@ -261,16 +274,23 @@ void App::handle_escape() {
 }
 void App::on_fragment_loaded() {
     sidebar_->frag_panel()->load_fragment_view();
+    set_sidebar_visible(true);  // a hidden sidebar would swallow the fragment view
     sidebar_->show_fragment();  // surface the fragment when one is loaded
 }
 void App::on_fragment_changed() { sidebar_->frag_panel()->refresh_view(); }
-void App::on_frame_changed() { viewport_->set_molecule(&mol); }
+void App::on_frame_changed() {
+    viewport_->set_molecule(&mol);  // new file: reset camera + selection
+    update_selection_info();        // drop the stale selection readout with it
+}
 void App::on_selection_changed() {
     update_selection_info();
     sidebar_->refresh_geometry_editor(viewport_->selection);
 }
 void App::on_view_changed() { sidebar_->set_show_numbers(viewport_->view.show_numbers); }
-void App::on_help() { sidebar_->show_help(); }
+void App::on_help() {
+    set_sidebar_visible(true);  // :help with hidden chrome must still show something
+    sidebar_->show_help();
+}
 
 bool App::confirm_overwrite_multiframe() {
     return fl_choice("This file has %d frames. Saving will overwrite with single frame.\n"
@@ -337,17 +357,40 @@ void App::start_optimization(bool optimize_all, XtbMethod method, int charge, in
 
 void App::relayout() {
     int W = window_->w(), H = window_->h();
-    constexpr int SPLIT_W = 5, MENU_H = 26;
-    int sw = static_cast<int>(W * sidebar_ratio_);
+    constexpr int SPLIT_W = 5, MENU_H = 26, MODESW_W = 110;
+    int sw = sidebar_visible ? static_cast<int>(W * sidebar_ratio_) : 0;
     int vw = W - sw;
     int vy = MENU_H, vh = H - MENU_H - CMDBAR_H;
     int sx = vw + SPLIT_W, ssw = sw - SPLIT_W;
 
-    menubar_->resize(0, 0, W, MENU_H);
+    menubar_->resize(0, 0, W - MODESW_W, MENU_H);
+    modeswitch_->resize(W - MODESW_W, 0, MODESW_W, MENU_H);
     viewport_->resize(0, vy, vw, vh);
-    splitter_->resize(vw, vy, SPLIT_W, vh);
-    sidebar_->resize(sx, vy, ssw, vh);   // Sidebar lays out its own children
+    if (sidebar_visible) {
+        splitter_->resize(vw, vy, SPLIT_W, vh);
+        sidebar_->resize(sx, vy, ssw, vh);   // Sidebar lays out its own children
+    }
     cmdbar_->resize(0, H - CMDBAR_H, W, CMDBAR_H);
+}
+
+void App::on_chrome_changed() {
+    // sidebar_ratio_ is untouched, so the user's chosen split survives hide/show.
+    if (sidebar_visible) { sidebar_->show(); splitter_->show(); }
+    else { sidebar_->hide(); splitter_->hide(); }
+    menubar_->set_active(sidebar_visible
+        ? menu_index_for_panel(sidebar_->current_panel_title()) : -1);
+    relayout();
+    window_->redraw();
+}
+
+void App::play_cb(void* data) {
+    auto* app = static_cast<App*>(data);
+    if (app->play_tick()) Fl::repeat_timeout(1.0 / app->play_fps, play_cb, data);
+}
+
+void App::on_play_changed() {
+    Fl::remove_timeout(play_cb, this);
+    if (playing) Fl::add_timeout(1.0 / play_fps, play_cb, this);
 }
 
 void App::set_sidebar_ratio_from_x(int mouse_x) {
@@ -393,11 +436,23 @@ void App::build_menu() {
     menubar_->add("About",       0,                menu_cb, this);
 }
 
+void App::on_mode_changed() { modeswitch_->redraw(); }
+
 void App::menu_cb(Fl_Widget* w, void* data) {
     auto* app = static_cast<App*>(data);
     const Fl_Menu_Item* mi = static_cast<Fl_Menu_Bar*>(w)->mvalue();
     if (!mi || !mi->label()) return;
     std::string label = mi->label();
+
+    // Menu items toggle the sidebar: a click reveals its panel, a re-click on the
+    // active item hides the sidebar again (works in any mode, incl. read mode).
+    std::string want_title = (label == "File") ? "Files" : label;
+    if (app->sidebar_visible && app->sidebar_->current_panel_title() == want_title) {
+        app->set_sidebar_visible(false);
+        return;
+    }
+    app->set_sidebar_visible(true);
+
     if (label == "File")              app->sidebar_->show_files();
     else if (label == "View")         app->sidebar_->show_view();
     else if (label == "Fragment")     app->sidebar_->show_fragment();

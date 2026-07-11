@@ -61,6 +61,9 @@ inline const std::vector<HelpSection>& help_model() {
             "9 0 outline width",
             "+ - nudge", "g G grow/shrink",
             "n b l toggle", "z dump xyz",
+            "v read mode",
+            "Enter/Bksp frame",
+            "Space play, i edit",
             "@: repeat", "Ctrl+Z/Y undo",
             "R/Shift+L box", "L/M-drag rotate",
         }});
@@ -142,6 +145,9 @@ inline std::string cli_help() {
         "  7 8       Bond width\n"
         "  9 0       Outline width\n"
         "  n b l     Toggle numbers/bonds/lengths\n"
+        "  v / i     Toggle read mode / back to edit\n"
+        "  Enter/Bksp  Next/prev frame (read mode)\n"
+        "  Space     Play/pause frames (read mode)\n"
         "  Ctrl+Z/Y  Undo/redo\n"
         "  R-drag or Shift+L-drag  Box-select\n"
         "  L/M-drag  Rotate\n";

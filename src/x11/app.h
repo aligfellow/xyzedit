@@ -31,6 +31,8 @@ public:
                              const std::string& level, int threads) override;
     void on_frame_changed() override;
     void on_selection_changed() override { update_selection_info(); }
+    void on_chrome_changed() override { draw(); }
+    void on_play_changed() override;
 
 private:
     X11Window win_;
@@ -56,6 +58,9 @@ private:
     // Optimization animation
     std::chrono::steady_clock::time_point opt_anim_next_;
 
+    // Playback clock (deadline checked in the run() loop)
+    std::chrono::steady_clock::time_point play_next_;
+
     // Mouse state
     int drag_x_ = 0, drag_y_ = 0;
     int drag_button_ = 0;
@@ -69,6 +74,7 @@ private:
 
 
     void draw();
+    int sidebar_w() const;  // 0 while the sidebar is hidden (read mode / :sb)
     void draw_box_selection(int vw, int vh);
     void draw_sidebar_backgrounds(int vw, int sw, int fh, int vh);
     void draw_fragment_panel(int vw, int sw, int fh);

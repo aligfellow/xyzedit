@@ -42,6 +42,9 @@ static KeyEvent x11_key_event(KeySym ks, const char* text, int len, bool ctrl) {
         case XK_Down:  ev.special = SpecialKey::Down;  return ev;
         case XK_Left:  ev.special = SpecialKey::Left;  return ev;
         case XK_Right: ev.special = SpecialKey::Right; return ev;
+        case XK_Return:
+        case XK_KP_Enter:  ev.special = SpecialKey::Enter;     return ev;
+        case XK_BackSpace: ev.special = SpecialKey::Backspace; return ev;
         default: break;
     }
     if (len == 1 && static_cast<unsigned char>(text[0]) >= 32 &&
@@ -62,13 +65,14 @@ X11App::X11App(int argc, char** argv) {
     settings().theme = theme_name;
     colors::apply(theme_name);
 
-    // Find file arg (skip flags)
+    // Collect all file args (skip flags) so :n/Enter cross files like the FLTK build
     for (int i = 1; i < argc; ++i) {
-        if (argv[i][0] != '-') {
-            filepath = argv[i];
-            break;
-        }
-        // skip known flags
+        if (argv[i][0] == '-') continue;
+        input_files.emplace_back(argv[i]);
+    }
+    if (!input_files.empty()) {
+        file_idx = 0;
+        filepath = input_files[0];
     }
 }
 
@@ -120,6 +124,18 @@ int X11App::run() {
         }
         if (tick_optimization()) draw();
 
+        // Playback clock: reassign the deadline from `now` (never +=) so a slow
+        // SSH link drops frames instead of bursting to catch up.
+        if (playing) {
+            auto pnow = std::chrono::steady_clock::now();
+            if (pnow >= play_next_) {
+                play_next_ = pnow + std::chrono::milliseconds(
+                                         static_cast<int>(1000.0 / play_fps));
+                play_tick();
+                draw();
+            }
+        }
+
         // ~1s appearance-file watch: re-apply theme/element edits live.
         auto now = std::chrono::steady_clock::now();
         if (std::chrono::duration_cast<std::chrono::milliseconds>(now - last_watch).count() >= 1000) {
@@ -140,9 +156,13 @@ int X11App::run() {
     return 0;
 }
 
+int X11App::sidebar_w() const {
+    return sidebar_visible ? static_cast<int>(win_.width() * SIDEBAR_RATIO) : 0;
+}
+
 void X11App::draw() {
     int W = win_.width(), H = win_.height();
-    int sw = static_cast<int>(W * SIDEBAR_RATIO);
+    int sw = sidebar_w();
     int vw = W - sw;
     int vh = H - CMDBAR_H;
     int fh = static_cast<int>(vh * FRAG_HEIGHT_RATIO);
@@ -157,10 +177,27 @@ void X11App::draw() {
     draw_scene(win_, main_scene, {0, 0, vw, vh}, colors::BG_VIEWPORT);
     draw_box_selection(vw, vh);
 
-    // Sidebar
-    draw_sidebar_backgrounds(vw, sw, fh, vh);
-    draw_fragment_panel(vw, sw, fh);
-    draw_help_panel(vw, sw, fh, vh);
+    // Sidebar (skipped entirely while hidden — the viewport owns the full width)
+    if (sw > 0) {
+        draw_sidebar_backgrounds(vw, sw, fh, vh);
+        draw_fragment_panel(vw, sw, fh);
+        draw_help_panel(vw, sw, fh, vh);
+    }
+
+    // Read-mode HUD: frame position + thin progress bar along the viewport bottom.
+    if (in_read_mode() && !mol.empty()) {
+        std::string hud = read_hud_text();
+        win_.set_font(12, true);
+        XSetForeground(win_.dpy(), win_.gc(), win_.rgb(colors::TEXT_DIM));
+        XDrawString(win_.dpy(), win_.buf(), win_.gc(), 8, vh - 8,
+                    hud.c_str(), static_cast<int>(hud.size()));
+        if (frame_idx && total_frames > 1) {
+            int bw = static_cast<int>((vw - 1) *
+                     static_cast<double>(*frame_idx) / (total_frames - 1));
+            XSetForeground(win_.dpy(), win_.gc(), win_.rgb(colors::SELECTION_COLOR));
+            XFillRectangle(win_.dpy(), win_.buf(), win_.gc(), 0, vh - 3, bw, 3);
+        }
+    }
 
     draw_command_bar();
     win_.swap();
@@ -328,14 +365,21 @@ void X11App::update_title() {
     std::string t = "xyzedit";
     if (!filepath.empty()) {
         t += " - " + filepath;
+        if (frame_idx && total_frames > 1)
+            t += " [" + std::to_string(*frame_idx + 1) + "/" + std::to_string(total_frames) + "]";
         if (mol.modified) t += " [modified]";
     }
     XStoreName(win_.dpy(), win_.win(), t.c_str());
 }
 
+void X11App::on_play_changed() {
+    play_next_ = std::chrono::steady_clock::now() +
+                 std::chrono::milliseconds(static_cast<int>(1000.0 / play_fps));
+}
+
 void X11App::reset_view() {
     selection_.clear();
-    int vw = win_.width() - static_cast<int>(win_.width() * SIDEBAR_RATIO);
+    int vw = win_.width() - sidebar_w();
     int vh = win_.height() - CMDBAR_H;
     view_.reset(mol, vw, vh);
 }
@@ -415,7 +459,7 @@ bool X11App::tick_optimization() {
 }
 
 int X11App::pick_atom(int mx, int my) {
-    int vw = win_.width() - static_cast<int>(win_.width() * SIDEBAR_RATIO);
+    int vw = win_.width() - sidebar_w();
     double vcx = vw / 2.0 + view_.pan_x;
     double vcy = (win_.height() - CMDBAR_H) / 2.0 + view_.pan_y;
     return view_.pick_atom(mol, vcx, vcy, mx, my);
@@ -423,7 +467,7 @@ int X11App::pick_atom(int mx, int my) {
 
 std::vector<int> X11App::pick_atoms_in_rect(int x0, int y0, int x1, int y1) const {
     if (mol.empty()) return {};
-    const int vw = win_.width() - static_cast<int>(win_.width() * SIDEBAR_RATIO);
+    const int vw = win_.width() - sidebar_w();
     const int vh = win_.height() - CMDBAR_H;
     return pick_atoms_in_screen_rect(mol, view_.rotation, view_.zoom,
                                      view_.center_x, view_.center_y, view_.center_z,
@@ -523,6 +567,9 @@ void X11App::handle_key(XKeyEvent& ev) {
         if (opt.running) {
             opt.cancel.store(true, std::memory_order_release);
             set_status("Cancelling optimization...");
+        } else if (playing) {
+            stop_play();  // Esc pauses playback; it never exits the mode
+            frame_status();
         } else {
             selection_.clear();
             merge_pending = false;
@@ -537,10 +584,13 @@ void X11App::handle_key(XKeyEvent& ev) {
     } else {
         // Shared view/interaction keys via the keymap (same binding table as FLTK).
         KeyEvent kev = x11_key_event(ks, text, len, ctrl);
-        if (InputAction a = map_key(kev); a != InputAction::NoAction) {
+        if (InputAction a = map_key(kev, mode); a != InputAction::NoAction) {
             dispatch_action(a);
         } else if (!ctrl && len == 1 && text[0] == 'h') {
-            set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | 1/2 zoom | wasd pan | n b l z");
+            if (in_read_mode())
+                set_status("Enter/Bksp frame | Space play | +/- speed | :j N jump | i edit | :sb sidebar");
+            else
+                set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | 1/2 zoom | wasd pan | n b l z | v read");
         }
     }
     if (ctrl) {
@@ -555,7 +605,7 @@ void X11App::handle_key(XKeyEvent& ev) {
 
 bool X11App::in_frag_region(int mx, int my) const {
     int W = win_.width(), H = win_.height();
-    int vw = W - static_cast<int>(W * SIDEBAR_RATIO);
+    int vw = W - sidebar_w();  // full width while hidden, so nothing lands here
     int fh = static_cast<int>((H - CMDBAR_H) * FRAG_HEIGHT_RATIO);
     return mx >= vw && my < fh;
 }
@@ -591,9 +641,9 @@ void X11App::handle_button(XButtonEvent& ev) {
 }
 
 int X11App::pick_frag_atom(int mx, int my) {
-    if (fragment.empty()) return -1;
+    if (fragment.empty() || !sidebar_visible) return -1;
     int W = win_.width();
-    int vw = W - static_cast<int>(W * SIDEBAR_RATIO);
+    int vw = W - sidebar_w();
     int sw = W - vw;
     int fh = static_cast<int>((win_.height() - CMDBAR_H) * FRAG_HEIGHT_RATIO);
 
@@ -748,6 +798,9 @@ void X11App::set_selection(const std::vector<int>& sel) { selection_ = sel; }
 std::vector<int> X11App::get_selection() { return selection_; }
 void X11App::clear_selection() { selection_.clear(); }
 void X11App::quit() { running_ = false; }
-void X11App::on_frame_changed() { reset_view(); }
+void X11App::on_frame_changed() {
+    reset_view();             // new file: reset camera + selection
+    update_selection_info();  // drop the stale info_text_ readout with it
+}
 
 }  // namespace xyzedit

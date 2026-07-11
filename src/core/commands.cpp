@@ -94,6 +94,9 @@ const std::vector<CommandSpec>& command_specs() {
         {CmdType::NEXT,     {"n", "next"},      ":n [N]",             "Next frame/file (step N)",               "File"},
         {CmdType::PREV,     {"p", "prev", "N", "Next", "previous"}, ":p [N]", "Prev frame/file (step N)",       "File"},
         {CmdType::JUMP,     {"j", "jump"},      ":j N",               "Jump to frame N (1-based)",              "File"},
+        {CmdType::READ,     {"r", "read"},      ":read",              "Toggle read mode (view frames)",         "File"},
+        {CmdType::PLAY,     {"play"},           ":play [fps]",        "Play frames (Space in read mode)",       "File"},
+        {CmdType::SIDEBAR,  {"sb", "sidebar"},  ":sb",                "Toggle sidebar",                         "File"},
         {CmdType::QUIT,     {"q", "quit", "q!", "wq"}, ":q / :q! / :wq", "Quit / force / save+quit",            "File"},
         {CmdType::HELP,     {"help"},           ":help",              "Show commands",                          "File"},
     };
@@ -163,6 +166,19 @@ static void validate_command(const std::string& verb, Command& cmd) {
                 cmd.error = "Usage: :j N (jump to frame N, N >= 1)";
             break;
         }
+
+        case CmdType::READ:
+            if (!cmd.args.empty()) cmd.error = "Usage: :read";
+            break;
+
+        case CmdType::SIDEBAR:
+            if (!cmd.args.empty()) cmd.error = "Usage: :sb";
+            break;
+
+        case CmdType::PLAY:
+            if (cmd.args.size() > 1 || (cmd.args.size() == 1 && !is_num(cmd.args[0])))
+                cmd.error = "Usage: :play [fps]";
+            break;
 
         case CmdType::DIST:
             if (cmd.args.size() == 2) {
