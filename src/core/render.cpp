@@ -92,7 +92,7 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
                         double view_cx, double view_cy,
                         const std::vector<int>& selection,
                         bool highlight_expendable,
-                        bool show_numbers, bool show_bonds_flag,
+                        bool show_numbers, bool show_symbols, bool show_bonds_flag,
                         bool show_lengths, double font_scale,
                         uint32_t bg_color) {
     RenderScene scene;
@@ -210,15 +210,16 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
             ring = (!is_first && highlight_expendable) ? 2 : 1;
         }
 
-        // Embed label in atom for Z-correct drawing
+        // Embed label in atom for Z-correct drawing ("C3" when both toggles are on)
         std::string lbl;
         unsigned char lr = 0, lg = 0, lb = 0;
         int lsz = 0;
-        if (show_numbers) {
+        if (show_numbers || show_symbols) {
             lsz = std::clamp(static_cast<int>(zoom * constants::kAtomLabelZoomScale * font_scale),
                             constants::kAtomLabelSizeMin, constants::kAtomLabelSizeMax);
             contrast_text(r, g, b, lr, lg, lb);
-            lbl = std::to_string(da.idx);
+            if (show_symbols) lbl = mol.atoms[da.idx].symbol;
+            if (show_numbers) lbl += std::to_string(da.idx);
         }
         // Element-based cel-shade bands (H is small -> fewer). atom_shading level:
         // 0 flat, 1/2 simple (H flat, heavier 2), 3/4 full (H2, heavier 3); the

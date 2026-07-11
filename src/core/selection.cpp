@@ -139,4 +139,12 @@ std::vector<int> grow_selection(const Molecule& mol,
     return result;
 }
 
+std::vector<int> prune_selection(const Molecule& mol, const std::vector<int>& selection) {
+    std::vector<int> kept;
+    kept.reserve(selection.size());
+    for (int i : selection)
+        if (i >= 0 && i < mol.size()) kept.push_back(i);
+    return kept;
+}
+
 }  // namespace xyzedit

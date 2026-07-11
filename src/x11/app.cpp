@@ -61,6 +61,7 @@ X11App::X11App(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "-l") == 0) theme_name = "light";
         else if (std::strcmp(argv[i], "-d") == 0) theme_name = "dark";
+        else if (std::strcmp(argv[i], "-v") == 0) start_read_ = true;
     }
     settings().theme = theme_name;
     colors::apply(theme_name);
@@ -86,6 +87,8 @@ int X11App::run() {
 
     if (!filepath.empty()) open_file(filepath);
     else set_status("xyzedit - :e file to open, :help for commands");
+    // -v, or several files to flip through, start read-only (see gui/app.cpp).
+    if (start_read_ || input_files.size() > 1) enter_read_mode();
 
     draw();
 
@@ -124,20 +127,18 @@ int X11App::run() {
         }
         if (tick_optimization()) draw();
 
+        auto now = std::chrono::steady_clock::now();
+
         // Playback clock: reassign the deadline from `now` (never +=) so a slow
         // SSH link drops frames instead of bursting to catch up.
-        if (playing) {
-            auto pnow = std::chrono::steady_clock::now();
-            if (pnow >= play_next_) {
-                play_next_ = pnow + std::chrono::milliseconds(
-                                         static_cast<int>(1000.0 / play_fps));
-                play_tick();
-                draw();
-            }
+        if (playing && now >= play_next_) {
+            play_next_ = now + std::chrono::milliseconds(
+                                   static_cast<int>(play_interval_s() * 1000));
+            play_tick();
+            draw();
         }
 
         // ~1s appearance-file watch: re-apply theme/element edits live.
-        auto now = std::chrono::steady_clock::now();
         if (std::chrono::duration_cast<std::chrono::milliseconds>(now - last_watch).count() >= 1000) {
             last_watch = now;
             long long m = colors::appearance_mtime();
@@ -172,8 +173,8 @@ void X11App::draw() {
                                    view_.center_x, view_.center_y, view_.center_z,
                                    vw / 2.0, vh / 2.0,
                                    selection_, false,
-                                   view_.show_numbers, view_.show_bonds, view_.show_lengths,
-                                   view_.font_scale, colors::BG_VIEWPORT);
+                                   view_.show_numbers, view_.show_symbols, view_.show_bonds,
+                                   view_.show_lengths, view_.font_scale, colors::BG_VIEWPORT);
     draw_scene(win_, main_scene, {0, 0, vw, vh}, colors::BG_VIEWPORT);
     draw_box_selection(vw, vh);
 
@@ -191,9 +192,8 @@ void X11App::draw() {
         XSetForeground(win_.dpy(), win_.gc(), win_.rgb(colors::TEXT_DIM));
         XDrawString(win_.dpy(), win_.buf(), win_.gc(), 8, vh - 8,
                     hud.c_str(), static_cast<int>(hud.size()));
-        if (frame_idx && total_frames > 1) {
-            int bw = static_cast<int>((vw - 1) *
-                     static_cast<double>(*frame_idx) / (total_frames - 1));
+        int bw = read_hud_progress(vw - 1);
+        if (bw > 0) {
             XSetForeground(win_.dpy(), win_.gc(), win_.rgb(colors::SELECTION_COLOR));
             XFillRectangle(win_.dpy(), win_.buf(), win_.gc(), 0, vh - 3, bw, 3);
         }
@@ -262,7 +262,7 @@ void X11App::draw_fragment_panel(int vw, int sw, int fh) {
                                        0, 0, fcx, fcy, fcz,
                                        vw + sw / 2.0, fh / 2.0,
                                        fsel, true,
-                                       true, true, false,
+                                       true, false, true, false,
                                        view_.font_scale, colors::BG_VIEWPORT);
         draw_scene(win_, frag_scene, {vw, 0, sw, fh}, colors::BG_VIEWPORT);
 
@@ -362,14 +362,7 @@ void X11App::draw_command_bar() {
 
 
 void X11App::update_title() {
-    std::string t = "xyzedit";
-    if (!filepath.empty()) {
-        t += " - " + filepath;
-        if (frame_idx && total_frames > 1)
-            t += " [" + std::to_string(*frame_idx + 1) + "/" + std::to_string(total_frames) + "]";
-        if (mol.modified) t += " [modified]";
-    }
-    XStoreName(win_.dpy(), win_.win(), t.c_str());
+    XStoreName(win_.dpy(), win_.win(), title_text().c_str());
 }
 
 void X11App::on_play_changed() {
@@ -564,13 +557,7 @@ void X11App::handle_key(XKeyEvent& ev) {
 
     // Normal mode
     if (ks == XK_Escape) {
-        if (opt.running) {
-            opt.cancel.store(true, std::memory_order_release);
-            set_status("Cancelling optimization...");
-        } else if (playing) {
-            stop_play();  // Esc pauses playback; it never exits the mode
-            frame_status();
-        } else {
+        if (!handle_shared_escape()) {  // opt cancel / playback pause first
             selection_.clear();
             merge_pending = false;
             swap_pending = false;
@@ -587,10 +574,7 @@ void X11App::handle_key(XKeyEvent& ev) {
         if (InputAction a = map_key(kev, mode); a != InputAction::NoAction) {
             dispatch_action(a);
         } else if (!ctrl && len == 1 && text[0] == 'h') {
-            if (in_read_mode())
-                set_status("Enter/Bksp frame | Space play | +/- speed | :j N jump | i edit | :sb sidebar");
-            else
-                set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | 1/2 zoom | wasd pan | n b l z | v read");
+            set_status(key_hint());
         }
     }
     if (ctrl) {

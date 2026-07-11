@@ -31,7 +31,8 @@ public:
                              const std::string& level, int threads) override;
     void on_frame_changed() override;
     void on_selection_changed() override { update_selection_info(); }
-    void on_chrome_changed() override { draw(); }
+    // No on_chrome_changed override: every x11 chrome change ends in the trailing
+    // draw() of its event handler (same deferral as the no-op do_redraw()).
     void on_play_changed() override;
 
 private:
@@ -70,6 +71,7 @@ private:
     int box_start_x_ = 0, box_start_y_ = 0;
     int box_end_x_ = 0, box_end_y_ = 0;
     bool running_ = true;
+    bool start_read_ = false;         // -v: open in read mode
     long long appearance_mtime_ = 0;  // theme/element file stamp for live reload
 
 

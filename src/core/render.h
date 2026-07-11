@@ -64,7 +64,7 @@ RenderScene build_scene(const Molecule& mol, const Mat3& rotation,
                         double view_cx, double view_cy,
                         const std::vector<int>& selection,
                         bool highlight_expendable,
-                        bool show_numbers, bool show_bonds,
+                        bool show_numbers, bool show_symbols, bool show_bonds,
                         bool show_lengths, double font_scale,
                         uint32_t bg_color);
 

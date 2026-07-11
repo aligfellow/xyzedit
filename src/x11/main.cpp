@@ -1,6 +1,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "core/paths.h"
 #include "x11/app.h"
 
 static void print_help() {
@@ -25,6 +26,12 @@ int main(int argc, char** argv) {
             print_help();
             return 0;
         }
+    }
+
+    std::string missing = xyzedit::first_missing_file(argc, argv);
+    if (!missing.empty()) {
+        std::fprintf(stderr, "xyzedit: cannot open file: %s\n", missing.c_str());
+        return 1;
     }
 
     xyzedit::X11App app(argc, argv);

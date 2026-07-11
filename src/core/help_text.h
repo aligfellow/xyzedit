@@ -60,7 +60,9 @@ inline const std::vector<HelpSection>& help_model() {
             "5 6 atom size", "7 8 bond width",
             "9 0 outline width",
             "+ - nudge", "g G grow/shrink",
-            "n b l toggle", "z dump xyz",
+            "n t idx/symbols",
+            "b l bonds/lengths",
+            "z dump xyz",
             "v read mode",
             "Enter/Bksp frame",
             "Space play, i edit",
@@ -122,12 +124,13 @@ inline std::string cli_help() {
     return
         "xyzedit - A lightweight, vim-style molecular editor for XYZ files.\n"
         "\n"
-        "Usage: xyzedit [options] [file.xyz]\n"
+        "Usage: xyzedit [options] [file.xyz ...]\n"
         "\n"
         "Options:\n"
         "  -h, --help    Show this help\n"
         "  -d            Dark theme (default)\n"
         "  -l            Light theme\n"
+        "  -v            Open in read mode (multi-frame files and multiple files do this automatically)\n"
         "\n"
         "Commands:\n"
         + command_help_block()
@@ -144,9 +147,9 @@ inline std::string cli_help() {
         "  5 6       Atom size\n"
         "  7 8       Bond width\n"
         "  9 0       Outline width\n"
-        "  n b l     Toggle numbers/bonds/lengths\n"
+        "  n t b l   Toggle numbers/symbols/bonds/lengths\n"
         "  v / i     Toggle read mode / back to edit\n"
-        "  Enter/Bksp  Next/prev frame (read mode)\n"
+        "  Ent/Bksp  Next/prev frame (read mode)\n"
         "  Space     Play/pause frames (read mode)\n"
         "  Ctrl+Z/Y  Undo/redo\n"
         "  R-drag or Shift+L-drag  Box-select\n"

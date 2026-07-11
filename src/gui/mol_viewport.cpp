@@ -107,8 +107,9 @@ void MolViewport::draw() {
     RenderScene scene = build_scene(*mol_, view.rotation, view.zoom, view.pan_x, view.pan_y,
                                      view.center_x, view.center_y, view.center_z,
                                      view_cx, view_cy, selection,
-                                     highlight_expendable, view.show_numbers, view.show_bonds,
-                                     view.show_lengths, view.font_scale, theme::BG_VIEWPORT);
+                                     highlight_expendable, view.show_numbers, view.show_symbols,
+                                     view.show_bonds, view.show_lengths, view.font_scale,
+                                     theme::BG_VIEWPORT);
 
     // Only issue fl_line_style() when it actually changes — each call is an X11 GC
     // change (a round-trip over SSH), and bonds otherwise re-set the same width.
@@ -229,11 +230,8 @@ void MolViewport::draw() {
         fl_font(FL_HELVETICA_BOLD, 12);
         fl_color(theme::fl_rgb(theme::TEXT_DIM));
         fl_draw(hud.c_str(), x() + 8, y() + h() - 10);
-        if (host_->frame_idx && host_->total_frames > 1) {
-            int bw = static_cast<int>((w() - 1) *
-                     static_cast<double>(*host_->frame_idx) / (host_->total_frames - 1));
-            fl_rectf(x(), y() + h() - 3, bw, 3, theme::fl_rgb(theme::SELECTION_COLOR));
-        }
+        int bw = host_->read_hud_progress(w() - 1);
+        if (bw > 0) fl_rectf(x(), y() + h() - 3, bw, 3, theme::fl_rgb(theme::SELECTION_COLOR));
     }
     fl_pop_clip();
 }

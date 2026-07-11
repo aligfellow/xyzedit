@@ -97,9 +97,11 @@ App::App(int argc, char** argv) {
     colors::load_custom_themes();  // ~/.config/xyzedit/themes/*.theme
     load_element_overrides();      // ~/.config/xyzedit/elements
     theme_name_ = settings().theme;
+    bool start_read = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "-l") == 0) theme_name_ = "light";
         else if (std::strcmp(argv[i], "-d") == 0) theme_name_ = "dark";
+        else if (std::strcmp(argv[i], "-v") == 0) start_read = true;
     }
     settings().theme = theme_name_;
     theme::apply(theme_name_);
@@ -172,6 +174,10 @@ App::App(int argc, char** argv) {
     } else {
         set_status("xyzedit - File > Open, or :e file / :help");
     }
+    // -v, or several files to flip through, start read-only (multi-frame files
+    // already auto-enter via open_file). Startup-only: crossing files later must
+    // not drag a user who pressed 'i' back into read mode.
+    if (start_read || input_files.size() > 1) enter_read_mode();
 }
 
 App::~App() {
@@ -191,16 +197,7 @@ void App::set_warning(const std::string& s) { cmdbar_->set_warning(s); }
 ViewState& App::get_view() { return viewport_->view; }
 void App::do_redraw() { viewport_->redraw(); sidebar_->frag_panel()->redraw(); }  // keep the merge banner in sync
 
-void App::update_title() {
-    std::string title = "xyzedit";
-    if (!filepath.empty()) {
-        title += " - " + filepath;
-        if (frame_idx && total_frames > 1)
-            title += " [" + std::to_string(*frame_idx + 1) + "/" + std::to_string(total_frames) + "]";
-        if (mol.modified) title += " [modified]";
-    }
-    window_->copy_label(title.c_str());
-}
+void App::update_title() { window_->copy_label(title_text().c_str()); }
 
 void App::set_selection(const std::vector<int>& sel) {
     viewport_->selection = sel;
@@ -246,31 +243,20 @@ bool App::handle_app_key(int key, const char* text, bool /*shift*/) {
         return true;
     }
     if (key == 'h') {
-        if (in_read_mode())
-            set_status("Enter/Bksp frame | Space play | +/- speed | :j N jump | i edit | :sb sidebar");
-        else
-            set_status(": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | 1/2 zoom | wasd pan | n b l z | v read");
+        set_status(key_hint());
         return true;
     }
     return false;
 }
 
 void App::handle_escape() {
-    if (opt.running) {
-        opt.cancel.store(true, std::memory_order_release);
-        set_status("Cancelling optimization...");
-    } else if (playing) {
-        stop_play();  // Esc pauses playback; it never exits the mode
-        frame_status();
-        redraw();
-    } else {
-        clear_selection();
-        update_selection_info();
-        merge_pending = false;
-        swap_pending = false;
-        swap_element = 0;
-        sidebar_->frag_panel()->mode_changed();  // clear banner + un-highlight mode buttons
-    }
+    if (handle_shared_escape()) return;  // opt cancel / playback pause; never exits the mode
+    clear_selection();
+    update_selection_info();
+    merge_pending = false;
+    swap_pending = false;
+    swap_element = 0;
+    sidebar_->frag_panel()->mode_changed();  // clear banner + un-highlight mode buttons
 }
 void App::on_fragment_loaded() {
     sidebar_->frag_panel()->load_fragment_view();
@@ -385,12 +371,12 @@ void App::on_chrome_changed() {
 
 void App::play_cb(void* data) {
     auto* app = static_cast<App*>(data);
-    if (app->play_tick()) Fl::repeat_timeout(1.0 / app->play_fps, play_cb, data);
+    if (app->play_tick()) Fl::repeat_timeout(app->play_interval_s(), play_cb, data);
 }
 
 void App::on_play_changed() {
     Fl::remove_timeout(play_cb, this);
-    if (playing) Fl::add_timeout(1.0 / play_fps, play_cb, this);
+    if (playing) Fl::add_timeout(play_interval_s(), play_cb, this);
 }
 
 void App::set_sidebar_ratio_from_x(int mouse_x) {

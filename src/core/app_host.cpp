@@ -23,6 +23,11 @@
 
 namespace xyzedit {
 
+// Warnings repeated across the mode/playback gates — single source for the wording.
+static constexpr const char* kReadOnlyWarn = "Read mode - press i to edit";
+static constexpr const char* kOptRunningWarn = "Optimization running - please wait";
+static constexpr const char* kNoFramesWarn = "Not a multi-frame file";
+
 // --- Shared utility methods ---
 
 void AppHost::redraw() {
@@ -33,9 +38,8 @@ void AppHost::redraw() {
 void AppHost::push_undo() { history.push(mol); }
 
 void AppHost::do_undo() {
-    // History is cleared on every frame change, so undo in read mode could only
-    // resurrect a pre-entry edit into a frame that is about to be discarded.
-    if (mode == AppMode::Read) { set_warning("Read mode - press i to edit"); return; }
+    // Frame navigation clears history, so undo here could only resurrect a stale edit.
+    if (in_read_mode()) { set_warning(kReadOnlyWarn); return; }
     if (history.undo(mol)) {
         last_merge_start.reset();
         last_merge_end.reset();
@@ -49,7 +53,7 @@ void AppHost::do_undo() {
 }
 
 void AppHost::do_redo() {
-    if (mode == AppMode::Read) { set_warning("Read mode - press i to edit"); return; }
+    if (in_read_mode()) { set_warning(kReadOnlyWarn); return; }
     if (history.redo(mol)) {
         last_merge_start.reset();
         last_merge_end.reset();
@@ -64,11 +68,11 @@ void AppHost::do_redo() {
 
 bool AppHost::edits_allowed() {
     if (opt.running) {
-        set_warning("Optimization running - please wait");
+        set_warning(kOptRunningWarn);
         return false;
     }
-    if (mode == AppMode::Read) {
-        set_warning("Read mode - press i to edit");
+    if (in_read_mode()) {
+        set_warning(kReadOnlyWarn);
         return false;
     }
     return true;
@@ -77,8 +81,8 @@ bool AppHost::edits_allowed() {
 // --- Read mode / chrome / playback ---
 
 void AppHost::enter_read_mode() {
-    if (mode == AppMode::Read) return;
-    if (opt.running) { set_warning("Optimization running - please wait"); return; }
+    if (in_read_mode()) return;
+    if (opt.running) { set_warning(kOptRunningWarn); return; }
     mode = AppMode::Read;
     // A stray click must not place a fragment or swap an element mid-viewing.
     merge_pending = false;
@@ -93,7 +97,7 @@ void AppHost::enter_read_mode() {
 }
 
 void AppHost::exit_read_mode() {
-    if (mode == AppMode::Edit) return;
+    if (!in_read_mode()) return;
     stop_play();
     mode = AppMode::Edit;
     set_sidebar_visible(saved_sidebar_visible_);
@@ -104,7 +108,7 @@ void AppHost::exit_read_mode() {
 }
 
 void AppHost::toggle_read_mode() {
-    if (mode == AppMode::Read) exit_read_mode();
+    if (in_read_mode()) exit_read_mode();
     else enter_read_mode();
 }
 
@@ -118,16 +122,20 @@ void AppHost::toggle_play() {
     if (playing) {
         stop_play();
         frame_status();
+        redraw();
         return;
     }
-    if (!(frame_idx && frames.size() > 1)) { set_warning("Not a multi-frame file"); return; }
-    if (opt.running) { set_warning("Optimization running - please wait"); return; }
-    // At the end, Space replays from the first frame.
-    if (*frame_idx >= static_cast<int>(frames.size()) - 1) goto_frame(0);
+    if (!is_multiframe()) { set_warning(kNoFramesWarn); return; }
+    if (opt.running) { set_warning(kOptRunningWarn); return; }
     playing = true;
     on_play_changed();
-    frame_status();
-    redraw();  // HUD shows the play state
+    // At the end, Space replays from the first frame.
+    if (*frame_idx >= static_cast<int>(frames.size()) - 1) {
+        goto_frame(0);
+    } else {
+        frame_status();
+        redraw();
+    }
 }
 
 void AppHost::stop_play() {
@@ -162,17 +170,55 @@ void AppHost::play_speed(int dir) {
     char buf[32];
     snprintf(buf, sizeof(buf), "Speed %g fps", play_fps);
     set_status(buf);
-    redraw();  // HUD shows the fps while playing
+    redraw();
+}
+
+bool AppHost::handle_shared_escape() {
+    if (opt.running) {
+        opt.cancel.store(true, std::memory_order_release);
+        set_status("Cancelling optimization...");
+        return true;
+    }
+    if (playing) {
+        stop_play();
+        frame_status();
+        redraw();
+        return true;
+    }
+    return false;
+}
+
+std::string AppHost::title_text() const {
+    std::string t = "xyzedit";
+    if (!filepath.empty()) {
+        t += " - " + filepath;
+        if (is_multiframe())
+            t += " [" + std::to_string(*frame_idx + 1) + "/" + std::to_string(total_frames) + "]";
+        if (mol.modified) t += " [modified]";
+    }
+    return t;
+}
+
+const char* AppHost::key_hint() const {
+    return in_read_mode()
+        ? "Enter/Bksp frame | Space play | +/- speed | :j N jump | i edit | :sb sidebar"
+        : ": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | 1/2 zoom | wasd pan | n t b l z | v read";
 }
 
 std::string AppHost::read_hud_text() const {
-    if (!(frame_idx && total_frames > 1)) return "READ";
+    if (!is_multiframe()) return "READ";
     char buf[48];
     if (playing)
         snprintf(buf, sizeof(buf), "> %g fps  %d/%d", play_fps, *frame_idx + 1, total_frames);
     else
         snprintf(buf, sizeof(buf), "%d/%d", *frame_idx + 1, total_frames);
     return buf;
+}
+
+int AppHost::read_hud_progress(int track_px) const {
+    if (!is_multiframe()) return -1;
+    return static_cast<int>(track_px * static_cast<double>(*frame_idx) /
+                            (static_cast<int>(frames.size()) - 1));
 }
 
 bool AppHost::dispatch_action(InputAction action) {
@@ -192,6 +238,7 @@ bool AppHost::dispatch_action(InputAction action) {
         case InputAction::ZoomOut: view.zoom = std::clamp(view.zoom * constants::kScrollZoomOut, constants::kZoomMin, constants::kZoomMax); redraw(); return true;
 
         case InputAction::ToggleNumbers: view.show_numbers = !view.show_numbers; on_view_changed(); redraw(); return true;
+        case InputAction::ToggleSymbols: view.show_symbols = !view.show_symbols; on_view_changed(); redraw(); return true;
         case InputAction::ToggleBonds:   view.show_bonds   = !view.show_bonds;   redraw(); return true;
         case InputAction::ToggleLengths: view.show_lengths = !view.show_lengths; redraw(); return true;
 
@@ -214,12 +261,12 @@ bool AppHost::dispatch_action(InputAction action) {
         // Read-mode frame keys reuse the :n/:p bodies (incl. file crossing).
         // Manual stepping pauses playback first (media-player convention).
         case InputAction::NextFrame:
-            if (opt.running) { set_warning("Optimization running - please wait"); return true; }
+            if (opt.running) { set_warning(kOptRunningWarn); return true; }
             stop_play();
             cmd_next(Command{CmdType::NEXT, {}, {}});
             return true;
         case InputAction::PrevFrame:
-            if (opt.running) { set_warning("Optimization running - please wait"); return true; }
+            if (opt.running) { set_warning(kOptRunningWarn); return true; }
             stop_play();
             cmd_prev(Command{CmdType::PREV, {}, {}});
             return true;
@@ -321,9 +368,7 @@ void AppHost::open_file(const std::string& path) {
         else
             snprintf(buf, sizeof(buf), "%d atoms, %s", mol.size(), path.c_str());
         set_status(buf);
-        // Trajectories open straight into read mode (its entry hint replaces the
-        // status above); crossing files while already in read mode keeps the
-        // file info instead.
+        // Trajectories open straight into read mode (no-op when crossing files in it).
         if (total_frames > 1) enter_read_mode();
     } catch (const std::exception& e) {
         set_warning(e.what());
@@ -545,9 +590,7 @@ static bool is_edit_command(const Command& cmd) {
            cmd.type == CmdType::INVERT || cmd.type == CmdType::REDETECT;
 }
 
-// Commands usable in read mode: navigation, file ops, selection, read-only
-// geometry queries, and the mode/chrome/play controls themselves. Default-deny
-// so future edit commands stay gated automatically.
+// Default-deny so future edit commands stay gated automatically.
 static bool read_mode_allows(const Command& cmd) {
     switch (cmd.type) {
         case CmdType::NEXT: case CmdType::PREV: case CmdType::JUMP:
@@ -560,6 +603,12 @@ static bool read_mode_allows(const Command& cmd) {
         default:
             return false;
     }
+}
+
+// Commands usable while an optimization runs.
+static bool opt_allows(const Command& cmd) {
+    return cmd.type == CmdType::HELP || cmd.type == CmdType::QUIT ||
+           cmd.type == CmdType::SIDEBAR;
 }
 
 struct OptArgs {
@@ -635,14 +684,13 @@ void AppHost::execute_command(const std::string& cmd_str) {
     auto cmd = parse_command(input);
     if (!cmd.error.empty()) { set_warning(cmd.error); return; }
 
-    if (opt.running && cmd.type != CmdType::HELP && cmd.type != CmdType::QUIT &&
-        cmd.type != CmdType::SIDEBAR) {
-        set_warning("Optimization running - please wait");
+    if (opt.running && !opt_allows(cmd)) {
+        set_warning(kOptRunningWarn);
         return;
     }
 
-    if (mode == AppMode::Read && !read_mode_allows(cmd)) {
-        set_warning("Read mode - press i to edit");
+    if (in_read_mode() && !read_mode_allows(cmd)) {
+        set_warning(kReadOnlyWarn);
         return;
     }
 
@@ -1187,31 +1235,30 @@ void AppHost::cmd_select(const Command& cmd) {
 
 // Show frames[target] without resetting the camera (a trajectory is watched from a
 // chosen angle; open_file still resets via on_frame_changed). The selection is kept
-// for the live geometry readout, pruning indices a smaller frame no longer has.
+// for the live geometry readout, minus indices a smaller frame no longer has.
 void AppHost::goto_frame(int target) {
     *frame_idx = target;
     mol = frames[target];
     history.clear();
     last_merge_start.reset(); last_merge_end.reset();
     auto sel = get_selection();
-    auto kept = sel;
-    kept.erase(std::remove_if(kept.begin(), kept.end(),
-                              [this](int i) { return i < 0 || i >= mol.size(); }),
-               kept.end());
-    if (kept.size() != sel.size()) {
-        set_selection(kept);
+    const size_t before = sel.size();
+    sel = prune_selection(mol, sel);
+    if (sel.size() != before) {
+        set_selection(sel);
         on_selection_changed();
     }
     update_title();
-    frame_status();
+    frame_status(sel);
     redraw();
 }
 
-void AppHost::frame_status() {
+void AppHost::frame_status() { frame_status(get_selection()); }
+
+void AppHost::frame_status(const std::vector<int>& sel) {
     char buf[64];
     snprintf(buf, sizeof(buf), "Frame %d/%d", *frame_idx + 1, total_frames);
     std::string s = buf;
-    auto sel = get_selection();
     if (!sel.empty() && sel.size() <= 4) s += "  " + format_geometry(sel);
     set_status(s);
 }
@@ -1282,10 +1329,10 @@ void AppHost::cmd_play(const Command& cmd) {
             return;
         }
     }
-    if (mode != AppMode::Read) {
+    if (!in_read_mode()) {
         // Nothing to play -> stay in edit mode rather than silently locking the app
         // into read-only chrome-less state.
-        if (!(frame_idx && frames.size() > 1)) { set_warning("Not a multi-frame file"); return; }
+        if (!is_multiframe()) { set_warning(kNoFramesWarn); return; }
         enter_read_mode();  // :play from edit mode starts the movie
     }
     toggle_play();

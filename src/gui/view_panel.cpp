@@ -29,6 +29,7 @@ ViewPanel::ViewPanel(int x, int y, int w, int h, AppHost* host)
         return c;
     };
     numbers_ = mk_check("Atom numbers", numbers_cb);
+    symbols_ = mk_check("Atom symbols", symbols_cb);
     bonds_   = mk_check("Bonds", bonds_cb);
     lengths_ = mk_check("Bond lengths", lengths_cb);
 
@@ -73,6 +74,7 @@ void ViewPanel::layout_children() {
     int gx = x() + PAD, gw = w() - 2 * PAD;
     int cy = y() + PAD;
     numbers_->resize(gx, cy, gw, ROW); cy += ROW + GAP;
+    symbols_->resize(gx, cy, gw, ROW); cy += ROW + GAP;
     bonds_->resize(gx, cy, gw, ROW);   cy += ROW + GAP;
     lengths_->resize(gx, cy, gw, ROW); cy += ROW + GAP + 6;
     rebuild_->resize(gx, cy, gw, ROW); cy += ROW + GAP + 12;
@@ -84,6 +86,7 @@ void ViewPanel::sync() {
     if (!host_) return;
     const ViewState& v = host_->get_view();
     numbers_->value(v.show_numbers ? 1 : 0);
+    symbols_->value(v.show_symbols ? 1 : 0);
     bonds_->value(v.show_bonds ? 1 : 0);
     lengths_->value(v.show_lengths ? 1 : 0);
     font_->value(v.font_scale);
@@ -104,6 +107,11 @@ void ViewPanel::numbers_cb(Fl_Widget*, void* data) {
     p->host_->dispatch_action(InputAction::ToggleNumbers);
     p->sync();
 }
+void ViewPanel::symbols_cb(Fl_Widget*, void* data) {
+    auto* p = static_cast<ViewPanel*>(data);
+    p->host_->dispatch_action(InputAction::ToggleSymbols);
+    p->sync();
+}
 void ViewPanel::bonds_cb(Fl_Widget*, void* data) {
     auto* p = static_cast<ViewPanel*>(data);
     p->host_->dispatch_action(InputAction::ToggleBonds);
@@ -120,7 +128,7 @@ void ViewPanel::rebuild_cb(Fl_Widget*, void* data) {
 
 void ViewPanel::retheme() {
     color(theme::fl_rgb(theme::BG_PANEL));
-    for (Fl_Check_Button* c : {numbers_, bonds_, lengths_}) {
+    for (Fl_Check_Button* c : {numbers_, symbols_, bonds_, lengths_}) {
         c->color(theme::fl_rgb(theme::BG_PANEL));
         c->labelcolor(theme::fl_rgb(theme::TEXT_PRIMARY));
     }

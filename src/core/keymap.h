@@ -10,7 +10,7 @@ enum class InputAction {
     RotateUp, RotateDown, RotateLeft, RotateRight,
     PanUp, PanDown, PanLeft, PanRight,
     ZoomIn, ZoomOut,
-    ToggleNumbers, ToggleBonds, ToggleLengths,
+    ToggleNumbers, ToggleSymbols, ToggleBonds, ToggleLengths,
     FontInc, FontDec,
     AtomBigger, AtomSmaller,
     BondThicker, BondThinner,
@@ -26,8 +26,7 @@ enum class InputAction {
 // Non-character keys, normalized across toolkits (X11 keysyms / FLTK FL_* keys).
 enum class SpecialKey { NoKey, Up, Down, Left, Right, Enter, Backspace };  // NoKey avoids the X11 `None` macro
 
-// App-level mode: Edit is the full editor; Read is the read-only trajectory
-// viewer (issue #58) where Enter/Backspace/Space step and play frames.
+// App-level mode: Read is the read-only trajectory viewer (issue #58).
 enum class AppMode { Edit, Read };
 
 // A normalized key event. `ch` is the effective printable character as typed

@@ -38,6 +38,7 @@ InputAction map_key(const KeyEvent& ev, AppMode mode) {
         case '1': return InputAction::ZoomIn;
         case '2': return InputAction::ZoomOut;
         case 'n': return InputAction::ToggleNumbers;
+        case 't': return InputAction::ToggleSymbols;
         case 'b': return InputAction::ToggleBonds;
         case 'l': return InputAction::ToggleLengths;
         case '4': return InputAction::FontInc;

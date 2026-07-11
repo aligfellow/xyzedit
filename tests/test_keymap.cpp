@@ -47,6 +47,7 @@ TEST_CASE("map_key - zoom is 1/2, font is 3/4 (number row, layout-independent)")
 
 TEST_CASE("map_key - toggles, font, grow/shrink, nudge, dump") {
     REQUIRE(ch('n') == InputAction::ToggleNumbers);
+    REQUIRE(ch('t') == InputAction::ToggleSymbols);
     REQUIRE(ch('b') == InputAction::ToggleBonds);
     REQUIRE(ch('l') == InputAction::ToggleLengths);
     REQUIRE(ch('3') == InputAction::FontDec);

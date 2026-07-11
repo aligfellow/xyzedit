@@ -12,7 +12,8 @@ static int label_size_at(double font_scale, double zoom) {
     Mat3 rot;  // identity
     auto scene = build_scene(mol, rot, zoom, 0, 0, 0, 0, 0, 200, 200,
                              /*selection*/ {}, /*highlight*/ false,
-                             /*show_numbers*/ true, /*show_bonds*/ true,
+                             /*show_numbers*/ true, /*show_symbols*/ false,
+                             /*show_bonds*/ true,
                              /*show_lengths*/ false, font_scale, 0x1e1e1e);
     REQUIRE(!scene.atoms.empty());
     return scene.atoms[0].label_size;

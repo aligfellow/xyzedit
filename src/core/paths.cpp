@@ -81,4 +81,13 @@ std::string resolve_data_dir(const std::string& relative) {
     return relative;  // fallback to original
 }
 
+std::string first_missing_file(int argc, char** argv) {
+    for (int i = 1; i < argc; ++i) {
+        if (argv[i][0] == '-') continue;
+        std::error_code ec;
+        if (!fs::exists(argv[i], ec)) return argv[i];
+    }
+    return "";
+}
+
 }  // namespace xyzedit

@@ -23,9 +23,10 @@ A fast, keyboard-driven molecular editor for XYZ files. Build and edit structure
   perception you can re-run or edit by hand.
 - **Optimisation** — relax the whole molecule or just the selection with xTB
   (GFN-FF / GFN2 / g-xTB) via `:o`.
-- **Trajectories & multi-file** — multi-frame files open in **read mode**: Enter/Backspace
-  step frames, Space plays them through, the sidebar gets out of the way; `i` (or the
-  **Edit | Read** switch, top right) toggles back to editing. `:n` / `:p` / `:j` work everywhere.
+- **Trajectories & multi-file** — multi-frame files (and `xyzedit *.xyz`, or `-v` for
+  anything) open in **read mode**: Enter/Backspace step frames and files, Space plays,
+  the sidebar gets out of the way; `i` (or the **Edit | Read** switch, top right)
+  toggles back to editing. `:n` / `:p` / `:j` work everywhere.
 - **Appearance** — atom size, bonds, fog, and gradients, plus dark/light themes, saved to config.
 
 ## Examples
@@ -85,7 +86,7 @@ commands act on the current selection when no atoms are given.
 | `+` / `-` | Nudge the active distance/angle/torsion |
 | `3` / `4`, `5` / `6` | Font size, atom size |
 | `7` / `8`, `9` / `0` | Bond width, outline width |
-| `n` / `b` / `l` | Toggle atom numbers / bonds / bond lengths |
+| `n` / `t` / `b` / `l` | Toggle atom numbers / element symbols / bonds / bond lengths |
 | `g` / `G` | Grow / shrink the selection |
 | `z` | Print the current XYZ to stdout |
 | `v` / `i` | Enter read mode / back to editing |
