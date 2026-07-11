@@ -65,7 +65,7 @@ public:
     virtual std::vector<int> get_selection() = 0;
     virtual void clear_selection() = 0;
     virtual void quit() = 0;
-    void open_file(const std::string& path);
+    bool open_file(const std::string& path);  // false = read failed (warning shown)
     void save_file(const std::string& path);
     virtual bool confirm_overwrite_multiframe() { return false; }  // FLTK shows dialog
     virtual void start_optimization(bool all, XtbMethod method, int charge, int mult,

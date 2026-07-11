@@ -65,7 +65,7 @@ commands act on the current selection when no atoms are given.
 | `:h [i]` / `:hh [i]` | Set the hot atom / cycle the expendable H (or heavy) atom |
 | `:m i` | Merge the loaded fragment at atom `i` |
 | `:o [all] [gfnff\|gfn2\|gxtb] [n=N] [c=N] [m=N] [l=level]` | Geometry optimisation ([details](#geometry-optimisation-o)) |
-| `:w [file]` / `:e file` | Save / open |
+| `:w [file]` / `:e file(s)` | Save / open (Tab-completes paths; globs open several: `:e conf*.xyz`, flip with `:n`/`:p`) |
 | `:n [N]` / `:p [N]` / `:j N` | Next / previous / jump to frame (falls through to the next file at a boundary) |
 | `:r` / `:read` | Toggle read mode — read-only trajectory viewing |
 | `:play [fps]` | Play frames (0.2–60 fps; `Space` pauses) |
@@ -77,7 +77,7 @@ commands act on the current selection when no atoms are given.
 
 | Input | Action |
 |-------|--------|
-| `:` | Command bar (↑/↓ history) |
+| `:` | Command bar (↑/↓ history; Tab completes paths and fragment names — names starting with `.` or `__` are skipped unless you type the leading `.`/`_`) |
 | `Esc` | Clear selection / cancel (also cancels a running `:o`) |
 | left-drag | Box-select atoms |
 | right / middle-drag, arrows | Rotate |
@@ -187,7 +187,7 @@ RDKit/Boost are bundled and FLTK is baked in, so it runs with no toolchain.
 
 ```bash
 # check Releases for the current version; macOS: swap linux-x86_64 -> macos-arm64
-curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.4.5/xyzedit-0.4.5-linux-x86_64.tar.xz
+curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.4.6/xyzedit-0.4.6-linux-x86_64.tar.xz
 tar -xf xyzedit-*.tar.xz
 ./xyzedit-*/bin/xyzedit molecule.xyz          # or add its bin/ to PATH
 ```
