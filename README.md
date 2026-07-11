@@ -215,8 +215,25 @@ source build, pass `-DFLTK_LIB=/path/to/libfltk`.
 ## References
 
 - van der Waals radii: J. Charry and A. Tkatchenko\*, *J. Chem. Theory Comput.* 2024, **20**, 7469–7478. [doi](https://doi.org/10.1021/acs.jctc.4c00784).
-- Bond detection from [**xyzgraph**](https://github.com/aligfellow/xyzgraph): A.S. Goodfellow\* and B.N. Nguyen, *J. Chem. Theory Comput.*, 2026, **22**, 2348–2357. [doi](https://doi.org/10.1021/acs.jctc.5c02073)
+- Bond perception from [**xyzgraph**](https://github.com/aligfellow/xyzgraph): A.S. Goodfellow\* and B.N. Nguyen, *J. Chem. Theory Comput.*, 2026, **22**, 2348–2357. [doi](https://doi.org/10.1021/acs.jctc.5c02073)
+- SMILES and embedding: [**RDKit**](https://github.com/rdkit/rdkit), G. Landrum *et al.*, *Open-source cheminformatics*, [rdkit.org](https://www.rdkit.org).
+
+## Acknowledgements
+
+xyzedit is *heavily* inspired by [**`v`**](https://github.com/briling/v), "A simple X11 molecular viewer" by **Ksenia Briling**
+([@briling](https://github.com/briling)). Here we build on the core mechanics, adding editing capabilities and cross-platform GUI.
 
 ## Contributors
 
 - [James O'Brien (@JamesOBrien2)](https://github.com/JamesOBrien2) — optimisation integration.
+
+## Licence
+
+xyzedit is released under the [MIT Licence](LICENSE). The prebuilt binary links or
+bundles:
+
+- [RDKit](https://github.com/rdkit/rdkit) — BSD-3-Clause
+- [FLTK](https://www.fltk.org) — FLTK License (LGPL-2.0 with exceptions)
+- [Boost](https://www.boost.org) — BSL-1.0
+
+If you believe anything here is licensed incorrectly, please contact me directly.
