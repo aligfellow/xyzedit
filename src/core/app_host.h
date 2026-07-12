@@ -71,6 +71,7 @@ public:
     virtual void start_optimization(bool all, XtbMethod method, int charge, int mult,
                                      const std::string& level, int threads) = 0;
     virtual ViewState& get_view() = 0;     // access frontend's view state
+    virtual void viewport_size(int& w, int& h) const { w = 800; h = 600; }  // drawable area; headless default
     virtual void do_redraw() = 0;          // frontend-specific redraw
     virtual void on_fragment_loaded() {}   // new fragment data — reset viewport
     virtual void on_fragment_changed() {}  // hot atom changed — update selection display
@@ -173,6 +174,7 @@ private:
     void cmd_play(const Command& cmd);
 
     void goto_frame(int target);         // shared :n/:p/:j/playback body (target pre-clamped)
+    void open_file_keep_camera(const std::string& path);  // :n/:p file crossing — camera held
     void frame_status(const std::vector<int>& sel);
     bool saved_sidebar_visible_ = true;  // chrome snapshot for read-mode enter/exit
 

@@ -393,9 +393,14 @@ void X11App::on_play_changed() {
 
 void X11App::reset_view() {
     selection_.clear();
-    int vw = win_.width() - sidebar_w();
-    int vh = win_.height() - CMDBAR_H;
+    int vw, vh;
+    viewport_size(vw, vh);
     view_.reset(mol, vw, vh);
+}
+
+void X11App::viewport_size(int& w, int& h) const {
+    w = win_.width() - sidebar_w();
+    h = win_.height() - CMDBAR_H;
 }
 
 void X11App::update_selection_info() {

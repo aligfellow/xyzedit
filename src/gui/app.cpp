@@ -195,6 +195,7 @@ int App::run() {
 void App::set_status(const std::string& s) { cmdbar_->set_status(s); }
 void App::set_warning(const std::string& s) { cmdbar_->set_warning(s); }
 ViewState& App::get_view() { return viewport_->view; }
+void App::viewport_size(int& w, int& h) const { w = viewport_->w(); h = viewport_->h(); }
 void App::do_redraw() { viewport_->redraw(); sidebar_->frag_panel()->redraw(); }  // keep the merge banner in sync
 
 void App::update_title() { window_->copy_label(title_text().c_str()); }

@@ -35,6 +35,8 @@ TEST_CASE("map_key - wasd pan") {
 TEST_CASE("map_key - zoom is 1/2, font is 3/4 (number row, layout-independent)") {
     REQUIRE(ch('1') == InputAction::ZoomIn);
     REQUIRE(ch('2') == InputAction::ZoomOut);
+    REQUIRE(ch('f') == InputAction::ResetView);
+    REQUIRE(ch('f', false, AppMode::Read) == InputAction::ResetView);  // fit works while reading
     REQUIRE(ch('3') == InputAction::FontDec);
     REQUIRE(ch('4') == InputAction::FontInc);
     REQUIRE(ch('5') == InputAction::AtomSmaller);

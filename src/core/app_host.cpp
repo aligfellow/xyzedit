@@ -202,8 +202,8 @@ std::string AppHost::title_text() const {
 
 const char* AppHost::key_hint() const {
     return in_read_mode()
-        ? "Enter/Bksp frame | Space play | +/- speed | :j N jump | i edit | :sb sidebar"
-        : ": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | 1/2 zoom | wasd pan | n t b l z | v read";
+        ? "Enter/Bksp frame | Space play | +/- speed | f fit | :j N jump | i edit | :sb sidebar"
+        : ": cmd | R/Shift+L box | L/M rotate | g/G grow/shrink | 1/2 zoom | f fit | wasd pan | n t b l z | v read";
 }
 
 std::string AppHost::read_hud_text() const {
@@ -237,6 +237,15 @@ bool AppHost::dispatch_action(InputAction action) {
 
         case InputAction::ZoomIn:  view.zoom = std::clamp(view.zoom * constants::kScrollZoomIn,  constants::kZoomMin, constants::kZoomMax); redraw(); return true;
         case InputAction::ZoomOut: view.zoom = std::clamp(view.zoom * constants::kScrollZoomOut, constants::kZoomMin, constants::kZoomMax); redraw(); return true;
+
+        // Camera-only re-fit: unlike the new-file reset the selection is kept.
+        case InputAction::ResetView: {
+            int vw, vh;
+            viewport_size(vw, vh);
+            view.reset(mol, vw, vh);
+            redraw();
+            return true;
+        }
 
         case InputAction::ToggleNumbers: view.show_numbers = !view.show_numbers; on_view_changed(); redraw(); return true;
         case InputAction::ToggleSymbols: view.show_symbols = !view.show_symbols; on_view_changed(); redraw(); return true;
@@ -1287,6 +1296,20 @@ void AppHost::frame_status(const std::vector<int>& sel) {
     set_status(s);
 }
 
+// Cross a file boundary with the camera held: :n/:p browsing is frame-stepping
+// across files (see goto_frame). Only fresh opens (CLI, :e) re-fit the view;
+// on_frame_changed still resets, so restore the camera afterwards.
+void AppHost::open_file_keep_camera(const std::string& path) {
+    const ViewState saved = get_view();
+    if (!open_file(path)) return;
+    ViewState& v = get_view();
+    v.rotation = saved.rotation;
+    v.zoom = saved.zoom;
+    v.pan_x = saved.pan_x;
+    v.pan_y = saved.pan_y;
+    redraw();
+}
+
 void AppHost::cmd_next(const Command& cmd) {
     int step = 1;
     if (!cmd.args.empty()) parse_int_strict(cmd.args[0], step);  // validated in parser; >0
@@ -1300,7 +1323,7 @@ void AppHost::cmd_next(const Command& cmd) {
         return;
     }
     if (can_advance_file) {
-        open_file(input_files[++file_idx]);
+        open_file_keep_camera(input_files[++file_idx]);
         return;
     }
     if (has_frames) set_warning("Last frame");
@@ -1320,7 +1343,7 @@ void AppHost::cmd_prev(const Command& cmd) {
         return;
     }
     if (can_retreat_file) {
-        open_file(input_files[--file_idx]);
+        open_file_keep_camera(input_files[--file_idx]);
         return;
     }
     if (has_frames) set_warning("First frame");

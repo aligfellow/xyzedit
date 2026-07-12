@@ -26,6 +26,7 @@ public:
     void set_status(const std::string& s) override;
     void set_warning(const std::string& s) override;
     ViewState& get_view() override;
+    void viewport_size(int& w, int& h) const override;
     void do_redraw() override;
     void update_title() override;
     void set_selection(const std::vector<int>& sel) override;

@@ -24,6 +24,12 @@ struct TestHost : public AppHost {
     void start_optimization(bool, XtbMethod, int, int, const std::string&, int) override {}
     ViewState& get_view() override { return view; }
     void do_redraw() override {}
+    // Mimic the frontends' reset_view so open_file's camera reset is exercised
+    // (viewport_size defaults to 800x600 for headless hosts).
+    void on_frame_changed() override {
+        sel.clear();
+        view.reset(mol, 800, 600);
+    }
 };
 
 Molecule water_at(double x) {
@@ -126,6 +132,70 @@ TEST_CASE("read mode - frame stepping preserves camera, prunes stale selection")
 
     h.dispatch_action(InputAction::PrevFrame);
     REQUIRE(*h.frame_idx == 1);
+}
+
+TEST_CASE("file crossing - :n/:p keep the camera, :e re-fits") {
+    const char* a = "test_read_mode_a.xyz";
+    const char* b = "test_read_mode_b.xyz";
+    { std::ofstream f(a); f << "2\nmol a\nH 0 0 0\nH 0.7 0 0\n"; }
+    { std::ofstream f(b); f << "3\nmol b\nO 0 0 0\nH 0.96 0 0\nH -0.24 0.93 0\n"; }
+
+    TestHost h;
+    h.input_files = {a, b};
+    h.file_idx = 0;
+    h.open_file(a);
+
+    h.view.zoom = 123.0;
+    h.view.rotation = Mat3::rotation_x(0.7);
+    h.view.pan_x = 15;
+    h.view.pan_y = -8;
+    const Mat3 rot = h.view.rotation;
+
+    h.execute_command(":n");                    // crosses into file b
+    REQUIRE(h.filepath == b);
+    REQUIRE(h.view.zoom == 123.0);              // camera held across the file switch
+    REQUIRE(h.view.rotation.m == rot.m);
+    REQUIRE(h.view.pan_x == 15.0);
+    REQUIRE(h.view.pan_y == -8.0);
+    double cx, cy, cz;
+    h.mol.centroid(cx, cy, cz);
+    REQUIRE(h.view.center_x == cx);             // rotation center tracks the new molecule
+    REQUIRE(h.view.center_y == cy);
+
+    h.execute_command(":p");                    // and back
+    REQUIRE(h.filepath == a);
+    REQUIRE(h.view.zoom == 123.0);
+    REQUIRE(h.view.rotation.m == rot.m);
+
+    h.execute_command(std::string(":e ") + b);  // explicit open re-fits
+    REQUIRE(h.filepath == b);
+    ViewState fitted;
+    fitted.reset(h.mol, 800, 600);
+    REQUIRE(h.view.zoom == fitted.zoom);
+    REQUIRE(h.view.rotation.m == Mat3::identity().m);
+
+    std::remove(a);
+    std::remove(b);
+}
+
+TEST_CASE("ResetView - f re-fits the camera but keeps the selection") {
+    TestHost h;
+    h.mol = water_at(0);
+    h.sel = {0, 1};
+    h.view.zoom = 123.0;
+    h.view.rotation = Mat3::rotation_x(0.7);
+    h.view.pan_x = 15;
+    h.view.pan_y = -8;
+
+    REQUIRE(h.dispatch_action(InputAction::ResetView));
+
+    ViewState fitted;
+    fitted.reset(h.mol, 800, 600);              // headless default viewport
+    REQUIRE(h.view.zoom == fitted.zoom);
+    REQUIRE(h.view.rotation.m == Mat3::identity().m);
+    REQUIRE(h.view.pan_x == 0.0);
+    REQUIRE(h.view.pan_y == 0.0);
+    REQUIRE(h.sel == std::vector<int>{0, 1});   // unlike a new file, selection survives
 }
 
 TEST_CASE("read mode - geometry readout appended to frame status") {

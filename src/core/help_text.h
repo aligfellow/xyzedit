@@ -143,6 +143,7 @@ inline std::string cli_help() {
         "  + -       Nudge distance/angle/torsion\n"
         "  g / G     Grow / shrink selection\n"
         "  1 2       Zoom in/out\n"
+        "  f         Fit view (reset zoom/rotation/pan)\n"
         "  3 4       Font size\n"
         "  5 6       Atom size\n"
         "  7 8       Bond width\n"

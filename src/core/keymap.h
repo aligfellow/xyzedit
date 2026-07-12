@@ -9,7 +9,7 @@ enum class InputAction {
     NoAction,  // named to avoid the X11 `None` macro
     RotateUp, RotateDown, RotateLeft, RotateRight,
     PanUp, PanDown, PanLeft, PanRight,
-    ZoomIn, ZoomOut,
+    ZoomIn, ZoomOut, ResetView,
     ToggleNumbers, ToggleSymbols, ToggleBonds, ToggleLengths,
     FontInc, FontDec,
     AtomBigger, AtomSmaller,
