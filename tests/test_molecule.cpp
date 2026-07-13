@@ -316,3 +316,37 @@ TEST_CASE("Remove atom updates bonds") {
     REQUIRE(mol.size() == 2);
     REQUIRE(mol.has_bond(0, 1));
 }
+
+TEST_CASE("Mirror flips chirality but preserves the geometry") {
+    Molecule mol;
+    mol.add_atom(6,  0.00,  0.00,  0.00);  // stereocentre
+    mol.add_atom(1,  0.63,  0.63,  0.63);
+    mol.add_atom(9, -0.63, -0.63,  0.63);
+    mol.add_atom(17, 0.63, -0.63, -0.63);
+    mol.add_atom(35, -0.63, 0.63, -0.63);
+    for (int i = 1; i < 5; ++i) mol.add_bond(0, i);
+
+    auto chirality = [&] {
+        Vec3 a{mol.atoms[1].x - mol.atoms[0].x, mol.atoms[1].y - mol.atoms[0].y, mol.atoms[1].z - mol.atoms[0].z};
+        Vec3 b{mol.atoms[2].x - mol.atoms[0].x, mol.atoms[2].y - mol.atoms[0].y, mol.atoms[2].z - mol.atoms[0].z};
+        Vec3 c{mol.atoms[3].x - mol.atoms[0].x, mol.atoms[3].y - mol.atoms[0].y, mol.atoms[3].z - mol.atoms[0].z};
+        return a.dot(b.cross(c));  // signed volume: sign is the handedness
+    };
+    double before = chirality();
+    double d01 = mol.distance(0, 1), d12 = mol.distance(1, 2);
+    double cx0, cy0, cz0;
+    mol.centroid(cx0, cy0, cz0);
+
+    mol.mirror();
+
+    REQUIRE(chirality() * before < 0);                      // enantiomer
+    REQUIRE_THAT(std::abs(chirality()), WithinAbs(std::abs(before), 1e-9));
+    REQUIRE_THAT(mol.distance(0, 1), WithinAbs(d01, 1e-9));  // rigid: bond lengths kept
+    REQUIRE_THAT(mol.distance(1, 2), WithinAbs(d12, 1e-9));
+    double cx, cy, cz;
+    mol.centroid(cx, cy, cz);
+    REQUIRE_THAT(cx, WithinAbs(cx0, 1e-9));                  // centroid pinned (camera holds)
+    REQUIRE_THAT(cy, WithinAbs(cy0, 1e-9));
+    REQUIRE_THAT(cz, WithinAbs(cz0, 1e-9));
+    REQUIRE(mol.modified);
+}

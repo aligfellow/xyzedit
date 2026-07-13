@@ -24,6 +24,7 @@ enum class CmdType {
     HOT_DEL,       // :hh - cycle expendable to heavy terminal neighbor
     MERGE,         // :m i - merge at atom
     INVERT,        // :inv [i] - invert stereocenter
+    MIRROR,        // :mir - mirror the whole molecule (enantiomer)
     SELECT,        // :s i [i...], :s 1-5, :s 1,3,8
     NEXT,          // :n
     PREV,          // :p

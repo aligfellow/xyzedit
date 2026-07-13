@@ -166,6 +166,7 @@ private:
     void cmd_smiles(const Command& cmd);
     void cmd_frag(const Command& cmd);
     void cmd_invert(const Command& cmd);
+    void cmd_mirror(const Command& cmd);
     void cmd_select(const Command& cmd);
     void cmd_next(const Command& cmd);
     void cmd_prev(const Command& cmd);

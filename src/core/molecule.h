@@ -47,6 +47,9 @@ public:
     EditResult set_angle(int i, int j, int k, double deg);
     EditResult set_torsion(int i, int j, int k, int l, double deg);
 
+    // Reflect the whole molecule through a plane at its centroid (gives the enantiomer)
+    void mirror();
+
     // Graph queries
     std::vector<int> downstream(int from, int to) const;
     bool in_same_ring(int i, int j) const;

@@ -61,7 +61,8 @@ commands act on the current selection when no atoms are given.
 | `:smi SMILES` | Load a SMILES fragment |
 | `:smi` | Print the current molecule as SMILES (needs RDKit) |
 | `:f name\|path\|help\|clear` | Load a fragment from the library or an XYZ file |
-| `:inv [i]` | Invert a stereocentre |
+| `:i [i]` | Invert a stereocentre (`:inv` also works) |
+| `:mi` | Mirror the whole molecule — the enantiomer |
 | `:h [i]` / `:hh [i]` | Set the hot atom / cycle the expendable H (or heavy) atom |
 | `:m i` | Merge the loaded fragment at atom `i` |
 | `:o [all] [gfnff\|gfn2\|gxtb] [n=N] [c=N] [m=N] [l=level]` | Geometry optimisation ([details](#geometry-optimisation-o)) |

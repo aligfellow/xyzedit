@@ -357,6 +357,16 @@ EditResult Molecule::set_torsion(int i, int j, int k, int l, double deg) {
     return {true, ""};
 }
 
+void Molecule::mirror() {
+    // Reflect through the xy-plane at the centroid: every reflection gives the same
+    // enantiomer up to a rigid rotation, so z is as good a plane as any, and keeping
+    // the centroid fixed means the camera doesn't jump.
+    double cx, cy, cz;
+    centroid(cx, cy, cz);
+    for (auto& a : atoms) a.z = 2 * cz - a.z;
+    modified = true;
+}
+
 void Molecule::centroid(double& cx, double& cy, double& cz) const {
     cx = cy = cz = 0;
     if (atoms.empty()) return;

@@ -81,7 +81,8 @@ const std::vector<CommandSpec>& command_specs() {
         {CmdType::ADD_H,    {"ah", "addh"},     ":ah [i...]",         "Add hydrogen",                           "Edit"},
         {CmdType::DEL_H,    {"dh", "delh"},     ":dh [i...]",         "Remove hydrogen",                        "Edit"},
         {CmdType::DELETE,   {"del"},            ":del [i...] | *",    "Delete atoms",                           "Edit"},
-        {CmdType::INVERT,   {"inv", "invert"},  ":inv [center [i j]]","Invert stereocenter",                    "Edit"},
+        {CmdType::INVERT,   {"i", "inv", "invert"}, ":i [center [i j]]","Invert stereocenter",                  "Edit"},
+        {CmdType::MIRROR,   {"mi", "mir", "mirror"}, ":mi",           "Mirror the molecule (enantiomer)",       "Edit"},
         {CmdType::ADD_ATOM, {"atom"},           ":atom sym [i]",      "Generate saturated atom fragment",       "Fragment"},
         {CmdType::SMILES,   {"smi"},            ":smi [SMILES]",      "Load SMILES fragment / output SMILES",   "Fragment"},
         {CmdType::FRAG,     {"f", "frag"},      ":f name|help|clear", "Load/list/clear XYZ fragment",           "Fragment"},
@@ -264,10 +265,14 @@ static void validate_command(const std::string& verb, Command& cmd) {
 
         case CmdType::INVERT:
             if (cmd.args.size() == 2 || cmd.args.size() > 3) {
-                cmd.error = "Usage: :inv [center [idx1 idx2]]";
+                cmd.error = "Usage: :i [center [idx1 idx2]]";
             } else {
                 for (auto& x : cmd.args) if (!is_int(x)) { cmd.error = "Indices must be integers"; break; }
             }
+            break;
+
+        case CmdType::MIRROR:
+            if (!cmd.args.empty()) cmd.error = "Usage: :mi";
             break;
 
         case CmdType::SELECT:

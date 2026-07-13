@@ -599,7 +599,8 @@ static bool is_edit_command(const Command& cmd) {
            cmd.type == CmdType::DELETE || cmd.type == CmdType::BOND ||
            cmd.type == CmdType::ADD_ATOM || cmd.type == CmdType::ADD_H ||
            cmd.type == CmdType::DEL_H || cmd.type == CmdType::CHANGE ||
-           cmd.type == CmdType::INVERT || cmd.type == CmdType::REDETECT;
+           cmd.type == CmdType::INVERT || cmd.type == CmdType::MIRROR ||
+           cmd.type == CmdType::REDETECT;
 }
 
 // Default-deny so future edit commands stay gated automatically.
@@ -727,6 +728,7 @@ void AppHost::execute_command(const std::string& cmd_str) {
         case CmdType::SMILES:  cmd_smiles(cmd); break;
         case CmdType::FRAG:    cmd_frag(cmd); break;
         case CmdType::INVERT:  cmd_invert(cmd); break;
+        case CmdType::MIRROR:  cmd_mirror(cmd); break;
         case CmdType::SELECT:  cmd_select(cmd); break;
         case CmdType::NEXT:    cmd_next(cmd); break;
         case CmdType::PREV:    cmd_prev(cmd); break;
@@ -1235,10 +1237,17 @@ void AppHost::cmd_invert(const Command& cmd) {
     mol.modified = true;
     redraw(); update_title();
     char ibuf[64];
-    snprintf(ibuf, sizeof(ibuf), ":inv %d - swapped at %s%d and %s%d",
+    snprintf(ibuf, sizeof(ibuf), ":i %d - swapped at %s%d and %s%d",
              center, mol.atoms[na].symbol.c_str(), na,
              mol.atoms[nb_idx].symbol.c_str(), nb_idx);
     set_status(ibuf);
+}
+
+void AppHost::cmd_mirror(const Command&) {
+    if (mol.empty()) { set_warning("No molecule loaded"); return; }
+    mol.mirror();
+    redraw(); update_title();
+    set_status("Mirrored the whole molecule - the enantiomer");
 }
 
 void AppHost::cmd_select(const Command& cmd) {
