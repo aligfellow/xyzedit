@@ -148,7 +148,8 @@ Sidebar::Sidebar(int x, int y, int w, int h, AppHost* host, const std::string& f
             {"+H",   "Add hydrogen to selection (:ah)"},
             {"-H",   "Remove hydrogen from selection (:dh)"},
             {"Del",  "Delete selected atoms (:del)"},
-            {"Inv",  "Invert stereocenter at first selected atom (:inv)"},
+            {"Inv",  "Invert stereocenter at first selected atom (:i)"},
+            {"Mir",  "Mirror the whole molecule - enantiomer (:mi)"},
             {"Bond", "Toggle bond between 2 selected atoms (:b)"},
             {"Edit", "Set distance/angle/torsion of 2-4 selected atoms"},
             {"Grow", "Grow selection to bonded neighbours (g)"},
@@ -277,7 +278,8 @@ void Sidebar::btn_cb(Fl_Widget* w, void* data) {
     else if (lbl == "-H") { if (need(!sel.empty(), "Select atom(s) first")) with_sel(":dh"); }
     else if (lbl == "Del") { if (need(!sel.empty(), "Select atom(s) first")) with_sel(":del"); }
     else if (lbl == "Inv") { if (need(!sel.empty(), "Select a stereocenter"))
-        sb->host_->execute_command(":inv " + std::to_string(sel[0])); }
+        sb->host_->execute_command(":i " + std::to_string(sel[0])); }
+    else if (lbl == "Mir") sb->host_->execute_command(":mi");
     else if (lbl == "Bond") {
         if (sel.size() == 1) sb->host_->execute_command(":b " + std::to_string(sel[0]) + " *");
         else if (sel.size() == 2) sb->host_->execute_command(":b " + std::to_string(sel[0]) + " " + std::to_string(sel[1]));

@@ -193,6 +193,16 @@ TEST_CASE("Parse :inv - strict args") {
     REQUIRE_FALSE(parse_command("inv 0 1 2 3").error.empty());  // 4 args rejected
     REQUIRE_FALSE(parse_command("inv x").error.empty());       // non-integer
     REQUIRE_FALSE(parse_command("inv 0 1 x").error.empty());   // non-integer group
+
+    REQUIRE(parse_command("i 0").type == CmdType::INVERT);      // short verb
+}
+
+TEST_CASE("Parse :mi - no args") {
+    REQUIRE(parse_command("mi").type == CmdType::MIRROR);
+    REQUIRE(parse_command("mi").error.empty());
+    REQUIRE(parse_command("mirror").type == CmdType::MIRROR);
+    REQUIRE(parse_command("m").type == CmdType::MERGE);          // :m still merges
+    REQUIRE_FALSE(parse_command("mi 0").error.empty());          // takes no target
 }
 
 TEST_CASE("Parse :del") {
