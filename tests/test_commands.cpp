@@ -46,6 +46,13 @@ TEST_CASE("Parse edit commands - strict args (registry)") {
     REQUIRE_FALSE(parse_command("m x").error.empty());
     REQUIRE_FALSE(parse_command("m 1 2").error.empty());
 
+    // :add [x y z]
+    REQUIRE(parse_command("add").error.empty());
+    REQUIRE(parse_command("add 1.5 -2 0").type == CmdType::ADD_FRAGMENT);
+    REQUIRE_FALSE(parse_command("add 1 2").error.empty());
+    REQUIRE_FALSE(parse_command("add 1 2 z").error.empty());
+    REQUIRE_FALSE(parse_command("add nan 0 0").error.empty());
+
     // no-arg-constraint commands
     REQUIRE(parse_command("ah").type == CmdType::ADD_H);
     REQUIRE(parse_command("smi c1ccccc1").type == CmdType::SMILES);

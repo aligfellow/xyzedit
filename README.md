@@ -12,7 +12,7 @@ A fast, keyboard-driven molecular editor for XYZ files. Build and edit structure
 
 ## Features
 
-- **`:` commands** — select, measure, edit, add/remove atoms, merge fragments, and optimise,
+- **`:` commands** — select, measure, edit, add/remove atoms, add or merge fragments, and optimise,
   with command history (↑/↓) and `@:` to repeat the last one.
 - **Buttons too** — the sidebar (File / View / Fragment / Optimise / Preferences) runs the
   same commands, so keyboard and mouse are interchangeable.
@@ -35,7 +35,7 @@ A fast, keyboard-driven molecular editor for XYZ files. Build and edit structure
 :s 1-5            select atoms 1–5            :d 1 2 1.54     set the 1–2 distance to 1.54 Å
 :smi c1ccccc1     load benzene as a fragment  :a 1 2 3 109.5  set an angle
 :atom Mn          make a saturated Mn centre  :t 1 2 3 4 180  set a torsion
-:m 7              merge the fragment at atom 7 :swap O 3       change atom 3 to oxygen
+:m 7              merge the fragment at atom 7 :add 8 0 0      add it at Cartesian coordinates
 :o                relax the current selection  :o all gfn2     full GFN2 optimisation
 ```
 
@@ -65,6 +65,7 @@ commands act on the current selection when no atoms are given.
 | `:mi` | Mirror the whole molecule — the enantiomer |
 | `:h [i]` / `:hh [i]` | Set the hot atom / cycle the expendable H (or heavy) atom |
 | `:m i` | Merge the loaded fragment at atom `i` |
+| `:add [x y z]` | Add the loaded fragment without bonding; click to place, or give its centroid |
 | `:o [all] [gfnff\|gfn2\|gxtb] [n=N] [c=N] [m=N] [l=level]` | Geometry optimisation ([details](#geometry-optimisation-o)) |
 | `:w [file]` / `:e file(s)` | Save / open (Tab-completes paths; globs open several: `:e conf*.xyz`, flip with `:n`/`:p`) |
 | `:n [N]` / `:p [N]` / `:j N` | Next / previous / jump to frame (falls through to the next file at a boundary) |
@@ -105,6 +106,9 @@ commands act on the current selection when no atoms are given.
 3. Click the target atom in the main view — the fragment snaps on, the expendable atom is
    removed, and the new atoms are selected.
 4. Optionally relax the join with `:o`.
+
+To add a disconnected molecule instead, click **Add** (or run `:add`); `:add x y z` places its
+centroid at exact coordinates.
 
 Library fragments live in `data/fragments/` (methyl, phenyl, cyclohexane, COOH, CF3, CN,
 amide, imidazole, and more).
@@ -188,7 +192,7 @@ RDKit/Boost are bundled and FLTK is baked in, so it runs with no toolchain.
 
 ```bash
 # check Releases for the current version; macOS: swap linux-x86_64 -> macos-arm64
-curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.4.6/xyzedit-0.4.6-linux-x86_64.tar.xz
+curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.4.9/xyzedit-0.4.9-linux-x86_64.tar.xz
 tar -xf xyzedit-*.tar.xz
 ./xyzedit-*/bin/xyzedit molecule.xyz          # or add its bin/ to PATH
 ```

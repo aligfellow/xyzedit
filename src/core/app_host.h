@@ -14,6 +14,7 @@
 namespace xyzedit {
 
 struct MergeResult;  // forward declare (defined in fragments.h)
+struct AddResult;
 
 // Base class for both frontends. Owns all shared model state.
 // Frontends inherit and override the virtual UI methods.
@@ -48,6 +49,7 @@ public:
     int file_idx = -1;
 
     bool merge_pending = false;
+    bool add_pending = false;    // armed add: click viewport to place a disconnected fragment
     bool swap_pending = false;   // armed swap: click atoms to change them to swap_element
     int swap_element = 0;        // target Z while swap_pending
     Molecule swap_preview() const;  // single bare atom of swap_element (empty if none)
@@ -138,12 +140,12 @@ public:
     void frame_status();      // "Frame X/Y" + live geometry readout of the selection
 
     // Handle atom click in main viewport. Returns action taken.
-    enum class ClickAction { NONE, PLACED, MERGED, SELECTION_CHANGED };
+    enum class ClickAction { NONE, PLACED, ADDED, MERGED, SELECTION_CHANGED };
     struct ClickResult {
         ClickAction action = ClickAction::NONE;
         std::string message;
     };
-    ClickResult handle_atom_click(int picked_idx);
+    ClickResult handle_atom_click(int picked_idx, int viewport_x = -1, int viewport_y = -1);
 
 private:
     // Per-command handlers (called from execute_command)
@@ -163,6 +165,7 @@ private:
     void cmd_hot(const Command& cmd);
     void cmd_hot_del(const Command& cmd);
     void cmd_merge(const Command& cmd);
+    void cmd_add_fragment(const Command& cmd);
     void cmd_smiles(const Command& cmd);
     void cmd_frag(const Command& cmd);
     void cmd_invert(const Command& cmd);
@@ -173,6 +176,8 @@ private:
     void cmd_jump(const Command& cmd);
     void cmd_opt(const Command& cmd);
     void cmd_play(const Command& cmd);
+
+    void finish_add(const AddResult& result, bool was_empty, const Vec3& old_center);
 
     void goto_frame(int target);         // shared :n/:p/:j/playback body (target pre-clamped)
     void open_file_keep_camera(const std::string& path);  // :n/:p file crossing — camera held
