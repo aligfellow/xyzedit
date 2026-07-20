@@ -87,6 +87,7 @@ void AppHost::enter_read_mode() {
     mode = AppMode::Read;
     // A stray click must not place a fragment or swap an element mid-viewing.
     merge_pending = false;
+    add_pending = false;
     swap_pending = false;
     swap_element = 0;
     saved_sidebar_visible_ = sidebar_visible;
@@ -536,6 +537,7 @@ bool AppHost::nudge_geometry(const std::vector<int>& sel, double sign) {
 
 std::string AppHost::finish_merge(const MergeResult& r) {
     merge_pending = false;
+    add_pending = false;
     last_merge_start = r.new_bond_start;
     last_merge_end = r.new_bond_end;
     std::vector<int> new_sel;
@@ -548,13 +550,44 @@ std::string AppHost::finish_merge(const MergeResult& r) {
     return std::string(buf);
 }
 
-AppHost::ClickResult AppHost::handle_atom_click(int picked_idx) {
+AppHost::ClickResult AppHost::handle_atom_click(int picked_idx, int viewport_x, int viewport_y) {
+    if (add_pending && viewport_x >= 0 && viewport_y >= 0) {
+        if (!edits_allowed()) return {};
+        int viewport_w, viewport_h;
+        viewport_size(viewport_w, viewport_h);
+        ViewState& view = get_view();
+        if (std::abs(view.zoom) < 1e-12) return {};
+
+        Vec3 on_plane{
+            (viewport_x - (viewport_w / 2.0 + view.pan_x)) / view.zoom,
+            -(viewport_y - (viewport_h / 2.0 + view.pan_y)) / view.zoom,
+            0.0
+        };
+        // Rotation is orthonormal, so its transpose maps view coordinates to world.
+        Vec3 offset{
+            view.rotation(0, 0) * on_plane.x + view.rotation(1, 0) * on_plane.y,
+            view.rotation(0, 1) * on_plane.x + view.rotation(1, 1) * on_plane.y,
+            view.rotation(0, 2) * on_plane.x + view.rotation(1, 2) * on_plane.y
+        };
+        Vec3 position{view.center_x + offset.x, view.center_y + offset.y, view.center_z + offset.z};
+        const Vec3 old_center{view.center_x, view.center_y, view.center_z};
+        const bool was_empty = mol.empty();
+        push_undo();
+        auto result = add_fragment(mol, fragment, position);
+        if (!result.ok) { set_warning(result.msg); return {}; }
+        add_pending = false;
+        finish_add(result, was_empty, old_center);
+        on_fragment_changed();
+        return {ClickAction::ADDED, "Added disconnected fragment"};
+    }
+
     // Empty canvas + fragment loaded: place fragment as starting molecule
     if (mol.empty() && !fragment.empty()) {
         if (!edits_allowed()) return {};
         push_undo();
         mol = fragment;
         merge_pending = false;
+        add_pending = false;
         on_frame_changed();
         redraw(); update_title();
         return {ClickAction::PLACED, "Placed fragment"};
@@ -600,7 +633,8 @@ static bool is_edit_command(const Command& cmd) {
            cmd.type == CmdType::ADD_ATOM || cmd.type == CmdType::ADD_H ||
            cmd.type == CmdType::DEL_H || cmd.type == CmdType::CHANGE ||
            cmd.type == CmdType::INVERT || cmd.type == CmdType::MIRROR ||
-           cmd.type == CmdType::REDETECT;
+           cmd.type == CmdType::REDETECT ||
+           (cmd.type == CmdType::ADD_FRAGMENT && cmd.args.size() == 3);
 }
 
 // Default-deny so future edit commands stay gated automatically.
@@ -725,6 +759,7 @@ void AppHost::execute_command(const std::string& cmd_str) {
         case CmdType::HOT:     cmd_hot(cmd); break;
         case CmdType::HOT_DEL: cmd_hot_del(cmd); break;
         case CmdType::MERGE:   cmd_merge(cmd); break;
+        case CmdType::ADD_FRAGMENT: cmd_add_fragment(cmd); break;
         case CmdType::SMILES:  cmd_smiles(cmd); break;
         case CmdType::FRAG:    cmd_frag(cmd); break;
         case CmdType::INVERT:  cmd_invert(cmd); break;
@@ -929,6 +964,8 @@ void AppHost::cmd_add_atom(const Command& cmd) {
         for (int i = 0; i < fragment.size(); ++i)
             if (fragment.atoms[i].Z == Z) { hot_atom = i; break; }
         auto_pick_expendable_h();
+        add_pending = false;
+        swap_pending = false;
 
         if (cmd.args.size() >= 2) {
             int bond_to;
@@ -1003,6 +1040,7 @@ void AppHost::cmd_change(const Command& cmd) {
         swap_element = Z;
         swap_pending = true;
         merge_pending = false;
+        add_pending = false;
         on_fragment_changed();
         set_status("Swap mode: click atoms to change to " + sym + " (Esc to exit)");
         return;
@@ -1040,6 +1078,8 @@ void AppHost::cmd_hot(const Command& cmd) {
         auto_pick_expendable_h();
     }
     merge_pending = true;
+    add_pending = false;
+    swap_pending = false;
     clear_selection();
     on_fragment_changed();
     char buf[80];
@@ -1067,6 +1107,8 @@ void AppHost::cmd_hot_del(const Command& cmd) {
         auto_pick_expendable_heavy();
     }
     merge_pending = true;
+    add_pending = false;
+    swap_pending = false;
     clear_selection();
     on_fragment_changed();
     char buf[80];
@@ -1082,11 +1124,14 @@ void AppHost::cmd_hot_del(const Command& cmd) {
 
 void AppHost::cmd_merge(const Command& cmd) {
     if (fragment.empty()) { set_warning("No fragment loaded. Use :smi or :atom first"); return; }
+    add_pending = false;
+    swap_pending = false;
     if (cmd.args.empty() && !mol.empty()) { set_warning("Usage: :m i"); return; }
     if (mol.empty()) {
         push_undo();
         mol = fragment;
         merge_pending = false;
+        add_pending = false;
         on_frame_changed();
         redraw(); update_title();
         set_status("Placed fragment");
@@ -1101,6 +1146,52 @@ void AppHost::cmd_merge(const Command& cmd) {
     auto r = merge_fragment(mol, fragment, target, hot_atom.value_or(0), expendable_h.value_or(-1));
     if (!r.ok) { set_warning(r.msg); return; }
     set_status(finish_merge(r));
+}
+
+void AppHost::cmd_add_fragment(const Command& cmd) {
+    if (fragment.empty()) { set_warning("No fragment loaded. Use :smi or :atom first"); return; }
+    if (cmd.args.empty()) {
+        add_pending = true;
+        merge_pending = false;
+        swap_pending = false;
+        clear_selection();
+        on_fragment_changed();
+        set_status("Add mode - click the main view to place the fragment");
+        return;
+    }
+
+    const Vec3 old_center{get_view().center_x, get_view().center_y, get_view().center_z};
+    const bool was_empty = mol.empty();
+    Vec3 position{std::stod(cmd.args[0]), std::stod(cmd.args[1]), std::stod(cmd.args[2])};
+    auto result = add_fragment(mol, fragment, position);
+    if (!result.ok) { set_warning(result.msg); return; }
+    add_pending = false;
+    merge_pending = false;
+    swap_pending = false;
+    finish_add(result, was_empty, old_center);
+    on_fragment_changed();
+    set_status("Added fragment at " + cmd.args[0] + " " + cmd.args[1] + " " + cmd.args[2]);
+}
+
+void AppHost::finish_add(const AddResult& result, bool was_empty, const Vec3& old_center) {
+    ViewState& view = get_view();
+    if (was_empty) {
+        on_frame_changed();
+    } else {
+        double cx, cy, cz;
+        mol.centroid(cx, cy, cz);
+        Vec3 center_shift = view.rotation * Vec3{cx - old_center.x, cy - old_center.y, cz - old_center.z};
+        view.pan_x += center_shift.x * view.zoom;
+        view.pan_y -= center_shift.y * view.zoom;
+        view.center_x = cx;
+        view.center_y = cy;
+        view.center_z = cz;
+        do_redraw();
+    }
+    std::vector<int> added;
+    for (int i = result.first_atom; i <= result.last_atom; ++i) added.push_back(i);
+    set_selection(added);
+    update_title();
 }
 
 void AppHost::cmd_smiles(const Command& cmd) {
@@ -1126,8 +1217,10 @@ void AppHost::cmd_smiles(const Command& cmd) {
         for (int i = 0; i < fragment.size(); ++i)
             if (fragment.atoms[i].Z != 1) { hot_atom = i; break; }
         auto_pick_expendable_h();
-        on_fragment_loaded();
         merge_pending = true;
+        add_pending = false;
+        swap_pending = false;
+        on_fragment_loaded();
         clear_selection();
         char buf[64];
         snprintf(buf, sizeof(buf), "%d atoms - click target to merge", fragment.size());
@@ -1140,6 +1233,8 @@ void AppHost::cmd_frag(const Command& cmd) {
     if (cmd.args.empty() || cmd.args[0] == "help") {
         fragment = Molecule{};
         merge_pending = false;
+        add_pending = false;
+        swap_pending = false;
         hot_atom.reset(); expendable_h.reset();
         show_frag_list = true;
         on_fragment_loaded();
@@ -1147,6 +1242,8 @@ void AppHost::cmd_frag(const Command& cmd) {
     } else if (cmd.args[0] == "clear") {
         fragment = Molecule{};
         merge_pending = false;
+        add_pending = false;
+        swap_pending = false;
         hot_atom.reset(); expendable_h.reset();
         show_frag_list = false;
         on_fragment_loaded();
@@ -1170,6 +1267,8 @@ void AppHost::cmd_frag(const Command& cmd) {
                 if (fragment.atoms[nb].Z == 1 && fragment.adj[nb].size() == 1)
                     { expendable_h = nb; break; }
             merge_pending = true;
+            add_pending = false;
+            swap_pending = false;
             show_frag_list = false;
             clear_selection();
             on_fragment_loaded();

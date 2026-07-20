@@ -14,7 +14,7 @@ namespace xyzedit {
 class AppHost;
 
 // Fragment tab: the fragment viewer on top, then a picker dropdown, a single
-// SMILES/element entry, and Merge/Swap mode buttons. Loading a fragment (dropdown
+// SMILES/element entry, and Add/Merge/Swap mode buttons. Loading a fragment (dropdown
 // or SMILES) enters Merge mode; Swap mode swaps a clicked main atom's element to
 // the fragment's. `:f` with no args draws the full fragment list over the viewer.
 class FragPanel : public Fl_Group {
@@ -38,6 +38,7 @@ private:
     MolViewport* frag_view_ = nullptr;
     Fl_Choice* choice_ = nullptr;
     Fl_Input* smiles_ = nullptr;
+    Fl_Button* add_btn_ = nullptr;
     Fl_Button* merge_btn_ = nullptr;
     Fl_Button* swap_btn_ = nullptr;
 
@@ -50,6 +51,7 @@ private:
     void mark_selection();   // update highlighted atoms without refitting the view
     static void smiles_cb(Fl_Widget*, void* data);
     static void choice_cb(Fl_Widget*, void* data);
+    static void add_cb(Fl_Widget*, void* data);
     static void merge_cb(Fl_Widget*, void* data);
     static void swap_cb(Fl_Widget*, void* data);
     static void frag_view_cb(Fl_Widget*, void* data);

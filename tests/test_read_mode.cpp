@@ -71,13 +71,15 @@ TEST_CASE("read mode - toggle, sidebar snapshot/restore") {
     REQUIRE_FALSE(h.sidebar_visible);
 }
 
-TEST_CASE("read mode - entry clears pending merge/swap") {
+TEST_CASE("read mode - entry clears pending fragment actions") {
     TestHost h;
     h.merge_pending = true;
+    h.add_pending = true;
     h.swap_pending = true;
     h.swap_element = 6;
     h.enter_read_mode();
     REQUIRE_FALSE(h.merge_pending);
+    REQUIRE_FALSE(h.add_pending);
     REQUIRE_FALSE(h.swap_pending);
     REQUIRE(h.swap_element == 0);
 }

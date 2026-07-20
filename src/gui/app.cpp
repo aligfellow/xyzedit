@@ -255,6 +255,7 @@ void App::handle_escape() {
     clear_selection();
     update_selection_info();
     merge_pending = false;
+    add_pending = false;
     swap_pending = false;
     swap_element = 0;
     sidebar_->frag_panel()->mode_changed();  // clear banner + un-highlight mode buttons
@@ -512,11 +513,16 @@ void App::viewport_cb(Fl_Widget*, void* data) {
     auto& sel = app->viewport_->selection;
 
     int picked = sel.empty() ? -1 : sel.back();
-    auto result = app->handle_atom_click(picked);
+    auto result = app->handle_atom_click(picked,
+                                         Fl::event_x() - app->viewport_->x(),
+                                         Fl::event_y() - app->viewport_->y());
 
     switch (result.action) {
         case ClickAction::PLACED:
             app->viewport_->set_molecule(&app->mol);
+            app->set_status(result.message);
+            break;
+        case ClickAction::ADDED:
             app->set_status(result.message);
             break;
         case ClickAction::MERGED:

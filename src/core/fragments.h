@@ -14,6 +14,16 @@ struct MergeResult {
     int new_bond_end;    // index of last new atom
 };
 
+struct AddResult {
+    bool ok;
+    std::string msg;
+    int first_atom;
+    int last_atom;
+};
+
+// Append a disconnected copy of fragment with its centroid at position.
+AddResult add_fragment(Molecule& main, const Molecule& fragment, const Vec3& position);
+
 // Merge fragment into main molecule by REPLACING target_idx.
 // target_idx: atom in main molecule to replace (gets removed)
 // hot_idx: atom in fragment that plugs into target's position

@@ -49,6 +49,12 @@ FragPanel::FragPanel(int x, int y, int w, int h, const std::string& fragments_di
     smiles_->when(FL_WHEN_ENTER_KEY);
     smiles_->callback(smiles_cb, this);
 
+    add_btn_ = new Fl_Button(0, 0, 10, 10, "Add");
+    add_btn_->box(FL_RFLAT_BOX);
+    add_btn_->labelsize(11);
+    add_btn_->tooltip("Add mode: click the main view to place a disconnected fragment");
+    add_btn_->callback(add_cb, this);
+
     merge_btn_ = new Fl_Button(0, 0, 10, 10, "Merge");
     merge_btn_->box(FL_RFLAT_BOX);
     merge_btn_->labelsize(11);
@@ -94,19 +100,25 @@ void FragPanel::layout_children() {
     int cy = gy + view_h + PAD;
     choice_->resize(gx + PAD, cy, gw - 2 * PAD, row); choice_->textsize(fs); cy += row + GAP;
     smiles_->resize(gx + PAD, cy, gw - 2 * PAD, row); smiles_->textsize(fs); cy += row + GAP;
-    int half = (gw - 2 * PAD - GAP) / 2;
-    merge_btn_->resize(gx + PAD, cy, half, row);
-    swap_btn_->resize(gx + PAD + half + GAP, cy, gw - 2 * PAD - half - GAP, row);
-    merge_btn_->labelsize(fs); swap_btn_->labelsize(fs);
+    int available = gw - 2 * PAD - 2 * GAP;
+    int third = available / 3;
+    add_btn_->resize(gx + PAD, cy, third, row);
+    merge_btn_->resize(gx + PAD + third + GAP, cy, third, row);
+    swap_btn_->resize(gx + PAD + 2 * (third + GAP), cy, available - 2 * third, row);
+    add_btn_->labelsize(fs); merge_btn_->labelsize(fs); swap_btn_->labelsize(fs);
 }
 
 void FragPanel::update_mode_buttons() {
+    bool add = host_ && host_->add_pending;
     bool merge = host_ && host_->merge_pending;
     bool swap = host_ && host_->swap_pending;
+    add_btn_->color(theme::fl_rgb(add ? theme::SELECTION_COLOR : theme::BG_TOOLBAR));
+    add_btn_->labelcolor(theme::fl_rgb(add ? theme::BG_VIEWPORT : theme::TEXT_PRIMARY));
     merge_btn_->color(theme::fl_rgb(merge ? theme::SELECTION_COLOR : theme::BG_TOOLBAR));
     merge_btn_->labelcolor(theme::fl_rgb(merge ? theme::BG_VIEWPORT : theme::TEXT_PRIMARY));
     swap_btn_->color(theme::fl_rgb(swap ? theme::SELECTION_COLOR : theme::BG_TOOLBAR));
     swap_btn_->labelcolor(theme::fl_rgb(swap ? theme::BG_VIEWPORT : theme::TEXT_PRIMARY));
+    add_btn_->redraw();
     merge_btn_->redraw();
     swap_btn_->redraw();
 }
@@ -114,7 +126,11 @@ void FragPanel::update_mode_buttons() {
 void FragPanel::load_fragment_view() {
     if (!host_) return;
     // A freshly loaded fragment enters Merge mode by default.
-    if (!host_->fragment.empty()) { host_->merge_pending = true; host_->swap_pending = false; }
+    if (!host_->fragment.empty()) {
+        host_->merge_pending = true;
+        host_->add_pending = false;
+        host_->swap_pending = false;
+    }
     sync_viewer(true);  // new content -> always refit
     update_mode_buttons();
     Fl_Group::redraw();
@@ -219,7 +235,8 @@ void FragPanel::draw() {
     }
 
     // Mode banner across the top of the viewer.
-    const char* banner = host_->swap_pending ? "swap" : host_->merge_pending ? "merge" : nullptr;
+    const char* banner = host_->add_pending ? "add" :
+                         host_->swap_pending ? "swap" : host_->merge_pending ? "merge" : nullptr;
     if (banner) {
         fl_push_clip(vx, vy, vw, 18);
         fl_font(FL_COURIER_BOLD, 11);
@@ -281,6 +298,22 @@ void FragPanel::choice_cb(Fl_Widget* w, void* data) {
     if (const char* name = c->text()) p->host_->execute_command(std::string(":f ") + name);
 }
 
+void FragPanel::add_cb(Fl_Widget*, void* data) {
+    auto* p = static_cast<FragPanel*>(data);
+    if (!p->host_) return;
+    if (p->host_->fragment.empty()) { p->host_->set_warning("Load a fragment first"); return; }
+    if (p->host_->add_pending) {
+        p->host_->add_pending = false;
+        p->host_->set_status("Add mode off");
+    } else {
+        p->host_->add_pending = true;
+        p->host_->merge_pending = false;
+        p->host_->swap_pending = false;
+        p->host_->set_status("Add mode - click the main view to place the fragment");
+    }
+    p->mode_changed();
+}
+
 void FragPanel::merge_cb(Fl_Widget*, void* data) {
     auto* p = static_cast<FragPanel*>(data);
     if (!p->host_) return;
@@ -290,6 +323,7 @@ void FragPanel::merge_cb(Fl_Widget*, void* data) {
         p->host_->set_status("Merge mode off");
     } else {
         p->host_->merge_pending = true;
+        p->host_->add_pending = false;
         p->host_->swap_pending = false;
         p->host_->set_status("Merge mode - click an atom in the main molecule");
     }
@@ -305,6 +339,7 @@ void FragPanel::swap_cb(Fl_Widget*, void* data) {
         p->host_->set_status("Swap mode off");
     } else {
         p->host_->swap_pending = true;
+        p->host_->add_pending = false;
         p->host_->merge_pending = false;
         p->host_->swap_element = p->host_->fragment.atoms[p->host_->hot_atom.value_or(0)].Z;
         p->host_->set_status(std::string("Swap mode - click a main atom to change it to ") +
@@ -322,6 +357,8 @@ void FragPanel::frag_view_cb(Fl_Widget*, void* data) {
 
     p->host_->pick_frag_hot_atom(sel[0]);
     p->host_->merge_pending = true;   // clicking a fragment atom (re)activates merge
+    p->host_->add_pending = false;
+    p->host_->swap_pending = false;
     p->refresh_view();  // updates highlight + mode buttons, keeps the zoom
 
     auto& frag = p->host_->fragment;

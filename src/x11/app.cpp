@@ -290,7 +290,7 @@ void X11App::draw_fragment_panel(int vw, int sw, int fh) {
         // Mode banner across the top of the panel.
         win_.set_font(11, true);
         XSetForeground(win_.dpy(), win_.gc(), win_.rgb(colors::SELECTION_COLOR));
-        const char* banner = swap_pending ? "swap" : "merge";
+        const char* banner = add_pending ? "add" : swap_pending ? "swap" : "merge";
         XDrawString(win_.dpy(), win_.buf(), win_.gc(), vw + 6, 14,
                     banner, static_cast<int>(strlen(banner)));
     } else if (show_frag_list) {
@@ -577,6 +577,7 @@ void X11App::handle_key(XKeyEvent& ev) {
         if (!handle_shared_escape()) {  // opt cancel / playback pause first
             selection_.clear();
             merge_pending = false;
+            add_pending = false;
             swap_pending = false;
             swap_element = 0;
             update_selection_info();
@@ -716,6 +717,8 @@ void X11App::handle_release(XButtonEvent& ev) {
         if (fpicked >= 0) {
             pick_frag_hot_atom(fpicked);
             merge_pending = true;
+            add_pending = false;
+            swap_pending = false;
             selection_.clear();
             char buf[64];
             if (expendable_h)
@@ -732,9 +735,10 @@ void X11App::handle_release(XButtonEvent& ev) {
 
     int picked = pick_atom(ev.x, ev.y);
 
-    auto result = handle_atom_click(picked);
+    auto result = handle_atom_click(picked, ev.x, ev.y);
     switch (result.action) {
         case ClickAction::PLACED:
+        case ClickAction::ADDED:
         case ClickAction::MERGED:
             set_status(result.message);
             draw();

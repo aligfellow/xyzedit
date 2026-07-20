@@ -35,6 +35,25 @@ static Mat3 align_rotation(const Vec3& from, const Vec3& to) {
     return Mat3::rotation_axis(axis.normalized(), angle);
 }
 
+AddResult add_fragment(Molecule& main, const Molecule& fragment, const Vec3& position) {
+    if (fragment.empty()) return {false, "No fragment loaded", 0, 0};
+
+    double cx, cy, cz;
+    fragment.centroid(cx, cy, cz);
+    const int first = main.size();
+    for (const auto& atom : fragment.atoms) {
+        main.add_atom(atom.Z,
+                      atom.x - cx + position.x,
+                      atom.y - cy + position.y,
+                      atom.z - cz + position.z);
+    }
+    for (int i = 0; i < fragment.size(); ++i)
+        for (int neighbor : fragment.adj[i])
+            if (neighbor > i) main.add_bond(first + i, first + neighbor);
+
+    return {true, "", first, main.size() - 1};
+}
+
 MergeResult merge_fragment(Molecule& main, const Molecule& fragment,
                            int target_idx, int hot_idx, int expendable_h) {
     MergeResult result{false, "", 0, 0};
