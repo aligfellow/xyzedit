@@ -128,7 +128,7 @@ g-xTB, so `:o gxtb` works too.
 | `all` | Optimise every atom (else just the selection) | selection |
 | `gfn2` / `gxtb` | Method (else GFN-FF) | `gfnff` |
 | `n=N` | Threads (also the Preferences → Cores box, saved to config) | `4` |
-| `c=N` / `m=N` | Charge / spin multiplicity | `0` / `1` |
+| `c=N` / `m=N` | Charge / spin multiplicity | neutral / electron parity |
 | `l=LEVEL` | Convergence: `crude`…`extreme` | `loose` |
 
 With atoms selected, only those move and the rest are constrained — handy for relaxing a
@@ -142,6 +142,10 @@ restored.
 :o gxtb            g-xTB
 :o all c=1 m=2     charge +1, doublet, whole molecule
 ```
+
+With no `m=N`, xyzedit chooses the lowest multiplicity consistent with the electron count:
+singlet for an even count and doublet for an odd count. Charge cannot be determined reliably
+from XYZ coordinates alone, so it remains neutral unless `c=N` is given.
 
 ## Theming
 
@@ -192,7 +196,7 @@ RDKit/Boost are bundled and FLTK is baked in, so it runs with no toolchain.
 
 ```bash
 # check Releases for the current version; macOS: swap linux-x86_64 -> macos-arm64
-curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.4.9/xyzedit-0.4.9-linux-x86_64.tar.xz
+curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.4.10/xyzedit-0.4.10-linux-x86_64.tar.xz
 tar -xf xyzedit-*.tar.xz
 ./xyzedit-*/bin/xyzedit molecule.xyz          # or add its bin/ to PATH
 ```
