@@ -16,6 +16,7 @@ enum class InputAction {
     BondThicker, BondThinner,
     OutlineThicker, OutlineThinner,
     GrowSelection, ShrinkSelection,
+    CopySelection, PasteSelection,
     NudgePlus, NudgeMinus,
     DumpXyz,
     NextFrame, PrevFrame,               // read mode: Enter / Backspace
@@ -31,8 +32,8 @@ enum class AppMode { Edit, Read };
 
 // A normalized key event. `ch` is the effective printable character as typed
 // (case-sensitive, 0 if none); `special` is a non-character key; `ctrl` marks the
-// control modifier. Each frontend fills this from its own event and hands it to
-// map_key so the binding table lives in exactly one place.
+// shortcut modifier (Ctrl, Command on macOS, or Super on Linux). Each frontend
+// normalizes its event for map_key so the binding table lives in exactly one place.
 struct KeyEvent {
     char ch = 0;
     SpecialKey special = SpecialKey::NoKey;
@@ -40,7 +41,7 @@ struct KeyEvent {
 };
 
 // The single source of truth for view/interaction key bindings. Returns
-// InputAction::NoAction for anything unbound (e.g. ':' , '@', 'h', or any Ctrl chord),
+// InputAction::NoAction for anything unbound (e.g. ':' , '@', 'h'),
 // which the frontend is then free to handle itself. Read mode adds frame/play keys
 // and shadows the nudge keys (+/-) with playback speed.
 InputAction map_key(const KeyEvent& ev, AppMode mode);

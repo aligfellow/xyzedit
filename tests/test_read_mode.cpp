@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cstdio>
 #include <fstream>
@@ -7,6 +8,7 @@
 #include "core/view_state.h"
 
 using namespace xyzedit;
+using Catch::Matchers::WithinAbs;
 
 namespace {
 // Minimal concrete AppHost for exercising shared logic without a GUI.
@@ -326,4 +328,126 @@ TEST_CASE("read mode - :sb toggles chrome and stays exempt from mode gating") {
     REQUIRE(h.sidebar_visible);
     h.execute_command(":sidebar");
     REQUIRE_FALSE(h.sidebar_visible);
+}
+
+TEST_CASE("atom clipboard - five selected atoms survive file changes and paste as one undo") {
+    const char* a = "test_clipboard_a.xyz";
+    const char* b = "test_clipboard_b.xyz";
+    { std::ofstream(a) << "6\nsource\nC 0 0 0\nH 1 0 0\nO 2 1 0\nN 2 0 0\nF 4 0 0\nCl 3 1 0\n"; }
+    { std::ofstream(b) << "1\ntarget\nC 0 0 0\n"; }
+    TestHost h;
+    h.input_files = {a, b};
+    h.file_idx = 0;
+    REQUIRE(h.open_file(a));
+    std::remove(a);
+    // Preserve deliberate bonds, including a bond to an unselected atom.
+    h.mol.adj.assign(h.mol.size(), {});
+    h.mol.add_bond(5, 3);
+    h.mol.add_bond(3, 1);
+    h.mol.add_bond(1, 0);
+    h.mol.add_bond(0, 2);
+    h.mol.add_bond(2, 4);
+    const auto source_atoms = h.mol.atoms;
+    const std::vector<int> copied = {5, 3, 1, 0, 2};
+    h.sel = {5, 3, 1, 0, 2, 5, -1, 99};  // duplicates and stale indices are ignored
+    h.enter_read_mode();
+    REQUIRE(h.dispatch_action(InputAction::CopySelection));
+    REQUIRE(h.last_status == "Copied 5 atoms");
+    REQUIRE(h.mol.size() == 6);
+    h.mol.atoms[5].x = 99;  // the clipboard must hold a snapshot
+
+    h.execute_command(":n");
+    std::remove(b);
+    REQUIRE(h.filepath == b);
+    REQUIRE(h.sel.empty());
+    h.dispatch_action(InputAction::CopySelection);
+    REQUIRE(h.last_warning == "Select atoms to copy");  // keep the previous copy
+    h.dispatch_action(InputAction::PasteSelection);
+    REQUIRE(h.mol.size() == 1);
+    REQUIRE(h.last_warning == "Read mode - press i to edit");
+    h.exit_read_mode();
+    h.opt.running = true;
+    h.dispatch_action(InputAction::PasteSelection);
+    h.opt.running = false;
+    REQUIRE(h.mol.size() == 1);
+    REQUIRE(h.last_warning == "Optimization running - please wait");
+
+    h.merge_pending = h.add_pending = h.swap_pending = true;
+    h.nudge_active_ = true;
+    h.view.rotation = Mat3::rotation_z(0.5 * M_PI);
+    const double old_pan_x = h.view.pan_x;
+    const double old_pan_y = h.view.pan_y;
+    const double zoom = h.view.zoom;
+    REQUIRE(h.dispatch_action(InputAction::PasteSelection));
+    REQUIRE(h.mol.size() == 6);
+    REQUIRE(h.mol.modified);
+    REQUIRE(h.sel == std::vector<int>{1, 2, 3, 4, 5});
+    REQUIRE_FALSE(h.merge_pending);
+    REQUIRE_FALSE(h.add_pending);
+    REQUIRE_FALSE(h.swap_pending);
+    REQUIRE_FALSE(h.nudge_active_);
+    REQUIRE(h.mol.adj[0].empty());  // no bonds to the destination, even at overlapping coordinates
+    for (int i = 0; i < 5; ++i) {
+        const auto& pasted = h.mol.atoms[i + 1];
+        const auto& original = source_atoms[copied[i]];
+        REQUIRE(pasted.Z == original.Z);
+        REQUIRE_THAT(pasted.x, WithinAbs(original.x, 1e-12));
+        REQUIRE_THAT(pasted.y, WithinAbs(original.y, 1e-12));
+        REQUIRE_THAT(pasted.z, WithinAbs(original.z, 1e-12));
+        REQUIRE(h.mol.adj[i + 1].size() == ((i == 0 || i == 4) ? 1 : 2));
+        if (i < 4) REQUIRE(h.mol.has_bond(i + 1, i + 2));
+    }
+    const Vec3 center{h.view.center_x, h.view.center_y, h.view.center_z};
+    const Vec3 projected = h.view.rotation * (Vec3{0, 0, 0} - center);
+    REQUIRE_THAT(h.view.pan_x + projected.x * zoom, WithinAbs(old_pan_x, 1e-10));
+    REQUIRE_THAT(h.view.pan_y - projected.y * zoom, WithinAbs(old_pan_y, 1e-10));
+
+    h.do_undo();
+    REQUIRE(h.mol.size() == 1);
+    REQUIRE_FALSE(h.mol.modified);
+    h.do_redo();
+    REQUIRE(h.mol.size() == 6);
+    h.dispatch_action(InputAction::PasteSelection);
+    REQUIRE(h.mol.size() == 11);
+    REQUIRE(h.sel == std::vector<int>{6, 7, 8, 9, 10});
+    h.do_undo();
+    REQUIRE(h.mol.size() == 6);
+}
+
+TEST_CASE("atom clipboard - frame changes and host lifetime do not change the copy") {
+    {
+        TestHost source;
+        load_frames(source);
+        source.sel = {0, 1, 2};
+        source.enter_read_mode();
+        source.dispatch_action(InputAction::CopySelection);
+        source.execute_command(":j 3");
+        source.exit_read_mode();
+        source.dispatch_action(InputAction::PasteSelection);
+        REQUIRE(source.mol.size() == 6);
+        REQUIRE(source.sel == std::vector<int>{3, 4, 5});
+        REQUIRE(source.mol.atoms[3].x == 0);
+        REQUIRE(source.frames[2].size() == 3);  // only the displayed frame is edited
+        source.execute_command(":j 3");  // revisiting the current frame keeps the paste and undo
+        REQUIRE(source.mol.size() == 6);
+        source.opt.running = true;
+        source.execute_command(":p");
+        source.opt.running = false;
+        REQUIRE(*source.frame_idx == 2);
+        REQUIRE(source.mol.size() == 6);
+        REQUIRE(source.last_warning == "Optimization running - please wait");
+        source.do_undo();
+        REQUIRE(source.mol.size() == 3);
+    }
+    TestHost target;
+    target.dispatch_action(InputAction::PasteSelection);
+    REQUIRE(target.mol.size() == 3);
+    REQUIRE(target.sel == std::vector<int>{0, 1, 2});
+    REQUIRE(target.mol.has_bond(0, 1));
+    REQUIRE(target.mol.has_bond(0, 2));
+    REQUIRE(target.mol.atoms[0].x == 0);
+    target.do_undo();
+    REQUIRE(target.mol.empty());
+    target.do_redo();
+    REQUIRE(target.mol.size() == 3);
 }

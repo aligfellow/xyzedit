@@ -71,6 +71,15 @@ TEST_CASE("map_key - unbound and ctrl chords yield NoAction") {
     REQUIRE(ch('g', /*ctrl=*/true) == InputAction::NoAction);
 }
 
+TEST_CASE("map_key - copy/paste shortcuts work in edit and read modes") {
+    for (auto mode : {AppMode::Edit, AppMode::Read}) {
+        REQUIRE(ch('c', true, mode) == InputAction::CopySelection);
+        REQUIRE(ch('C', true, mode) == InputAction::CopySelection);
+        REQUIRE(ch('v', true, mode) == InputAction::PasteSelection);
+        REQUIRE(ch('V', true, mode) == InputAction::PasteSelection);
+    }
+}
+
 TEST_CASE("map_key - read-mode keys only bind in read mode") {
     // Edit mode: Enter/Backspace/Space/i are free (command bar owns Enter/Bksp there).
     REQUIRE(special(SpecialKey::Enter) == InputAction::NoAction);

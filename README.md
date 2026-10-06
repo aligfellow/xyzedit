@@ -95,6 +95,11 @@ commands act on the current selection when no atoms are given.
 | `Enter` / `Backspace` | Next / previous frame (read mode) |
 | `Space`, `+` / `-` | Play/pause frames, playback speed (read mode) |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
+| `Cmd+C` / `Cmd+V` (macOS), `Super+C` / `Super+V` (Linux), `Ctrl+C` / `Ctrl+V` (also supported) | Copy / paste selected atoms |
+
+The atom clipboard works across files and trajectory frames within the app. Paste keeps
+the copied coordinates and bonds between copied atoms, and selects all pasted atoms.
+In read mode, press `i` to enable pasting; undo removes the paste in one step.
 
 ## Fragment building
 
@@ -192,7 +197,7 @@ RDKit/Boost are bundled and FLTK is baked in, so it runs with no toolchain.
 
 ```bash
 # check Releases for the current version; macOS: swap linux-x86_64 -> macos-arm64
-curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.4.9/xyzedit-0.4.9-linux-x86_64.tar.xz
+curl -LO https://github.com/aligfellow/xyzedit/releases/download/v0.4.10/xyzedit-0.4.10-linux-x86_64.tar.xz
 tar -xf xyzedit-*.tar.xz
 ./xyzedit-*/bin/xyzedit molecule.xyz          # or add its bin/ to PATH
 ```

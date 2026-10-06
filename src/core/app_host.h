@@ -148,6 +148,11 @@ public:
     ClickResult handle_atom_click(int picked_idx, int viewport_x = -1, int viewport_y = -1);
 
 private:
+    // Atom clipboard shared by hosts; survives file/frame changes.
+    static Molecule clipboard_;
+    void copy_selection();
+    void paste_selection();
+
     // Per-command handlers (called from execute_command)
     void cmd_quit(const Command& cmd);
     void cmd_write(const Command& cmd);

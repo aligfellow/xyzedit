@@ -37,6 +37,10 @@ namespace xyzedit {
 static KeyEvent x11_key_event(KeySym ks, const char* text, int len, bool ctrl) {
     KeyEvent ev;
     ev.ctrl = ctrl;
+    if (ctrl && ((ks >= XK_a && ks <= XK_z) || (ks >= XK_A && ks <= XK_Z))) {
+        ev.ch = static_cast<char>(ks);
+        return ev;
+    }
     switch (ks) {
         case XK_Up:    ev.special = SpecialKey::Up;    return ev;
         case XK_Down:  ev.special = SpecialKey::Down;  return ev;
@@ -500,7 +504,7 @@ void X11App::handle_key(XKeyEvent& ev) {
     char text[32];
     KeySym ks;
     int len = XLookupString(&ev, text, sizeof(text), &ks, nullptr);
-    bool ctrl = (ev.state & ControlMask) != 0;
+    bool ctrl = (ev.state & (ControlMask | Mod4Mask)) != 0;
 
     // A bare modifier press changes nothing — without this, every Shift (e.g. the
     // one before ':') repainted the whole scene.

@@ -2,6 +2,7 @@
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
+#include <FL/Fl_Input_.H>
 #include <FL/Fl_Native_File_Chooser.H>
 #include <FL/fl_ask.H>
 #include <FL/fl_draw.H>
@@ -50,8 +51,15 @@ public:
             !app->is_command_active()) {
             int key = Fl::event_key();
             const char* text = Fl::event_text();
-            bool ctrl = (Fl::event_state() & FL_CTRL) != 0;
+            bool ctrl = (Fl::event_state() & (FL_CTRL | FL_META)) != 0;
             bool shift = (Fl::event_state() & FL_SHIFT) != 0;
+
+            if (ctrl && (key == 'c' || key == 'v')) {
+                if (dynamic_cast<Fl_Input_*>(Fl::focus()))
+                    return Fl_Double_Window::handle(event);
+                app->dispatch_action(map_key(fltk_key_event(key, text, true), app->mode));
+                return 1;
+            }
 
             if (text && text[0] == ':') {
                 if (app->consume_pending_at_repeat()) app->repeat_last_command();
