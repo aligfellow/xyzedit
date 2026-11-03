@@ -708,7 +708,7 @@ static bool opt_allows(const Command& cmd) {
 struct OptArgs {
     bool all = false;
     XtbMethod method = XtbMethod::GFNFF;
-    int charge = 0, mult = 1;
+    int charge = 0, mult = 0;  // multiplicity 0 = infer from electron parity
     int threads = 0;  // 0 = use configured default (settings().opt_threads)
     std::string level = "loose";
     bool error = false;
@@ -724,11 +724,13 @@ static OptArgs parse_opt_args(const std::vector<std::string>& args) {
         else if (tok == "gxtb" || tok == "g-xtb") r.method = XtbMethod::GXTB;
         else if (tok == "gfnff") r.method = XtbMethod::GFNFF;
         else if (tok.substr(0, 2) == "c=" || tok.substr(0, 5) == "chrg=") {
-            try { r.charge = std::stoi(tok.substr(tok.find('=') + 1)); }
-            catch (...) { r.error = true; return r; }
+            if (!parse_int_strict(tok.substr(tok.find('=') + 1), r.charge)) {
+                r.error = true; return r;
+            }
         } else if (tok.substr(0, 2) == "m=" || tok.substr(0, 5) == "mult=") {
-            try { r.mult = std::stoi(tok.substr(tok.find('=') + 1)); }
-            catch (...) { r.error = true; return r; }
+            if (!parse_int_strict(tok.substr(tok.find('=') + 1), r.mult) || r.mult < 1) {
+                r.error = true; return r;
+            }
         } else if (tok.substr(0, 2) == "n=" || tok.substr(0, 3) == "np=" ||
                    tok.substr(0, 6) == "cores=") {
             try { r.threads = std::stoi(tok.substr(tok.find('=') + 1)); }
@@ -1544,6 +1546,7 @@ void AppHost::cmd_opt(const Command& cmd) {
     auto o = parse_opt_args(cmd.args);
     if (o.error) { set_warning("Usage: :o [all] [gfnff|gfn2|gxtb] [n=N] [c=N] [m=N] [l=loose]"); return; }
     int threads = o.threads > 0 ? o.threads : settings().opt_threads;
+    if (o.mult == 0) o.mult = infer_multiplicity(mol, o.charge);
     start_optimization(o.all, o.method, o.charge, o.mult, o.level, threads);
 }
 

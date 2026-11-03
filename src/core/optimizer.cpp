@@ -301,6 +301,12 @@ const char* xtb_method_name(XtbMethod method) {
     }
 }
 
+int infer_multiplicity(const Molecule& mol, int charge) {
+    long long electrons = -static_cast<long long>(charge);
+    for (const Atom& atom : mol.atoms) electrons += atom.Z;
+    return electrons % 2 == 0 ? 1 : 2;
+}
+
 OptimizeResult optimize_geometry(const Molecule& input, const OptimizeOptions& options) {
     return optimize_with_xtb(input, options);
 }
@@ -490,9 +496,12 @@ OptimizeResult optimize_with_xtb(const Molecule& input, const OptimizeOptions& o
         cmd += " --chrg " + std::to_string(options.charge);
     }
 
-    // Multiplicity: xtb uses --uhf = (mult - 1)
-    if (options.multiplicity > 1) {
-        cmd += " --uhf " + std::to_string(options.multiplicity - 1);
+    // Multiplicity: xTB uses --uhf = (mult - 1).
+    int multiplicity = options.multiplicity > 0
+        ? options.multiplicity
+        : infer_multiplicity(input, options.charge);
+    if (multiplicity > 1) {
+        cmd += " --uhf " + std::to_string(multiplicity - 1);
     }
 
     cmd += " > " + shell_quote(log_path.filename().string()) + " 2>&1";

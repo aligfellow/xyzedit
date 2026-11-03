@@ -133,12 +133,13 @@ g-xTB, so `:o gxtb` works too.
 | `all` | Optimise every atom (else just the selection) | selection |
 | `gfn2` / `gxtb` | Method (else GFN-FF) | `gfnff` |
 | `n=N` | Threads (also the Preferences → Cores box, saved to config) | `4` |
-| `c=N` / `m=N` | Charge / spin multiplicity | `0` / `1` |
+| `c=N` / `m=N` | Charge / spin multiplicity | neutral / electron parity |
 | `l=LEVEL` | Convergence: `crude`…`extreme` | `loose` |
 
 With atoms selected, only those move and the rest are constrained — handy for relaxing a
 freshly merged fragment (which is auto-selected). Press **Esc** to cancel; the geometry is
-restored.
+restored. With no `m=N`, multiplicity is inferred from electron-count parity; charge stays
+neutral unless `c=N` is given.
 
 ```
 :o                 GFN-FF, relax the selection

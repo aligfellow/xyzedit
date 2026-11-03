@@ -19,7 +19,7 @@ struct OptimizeOptions {
     XtbMethod method = XtbMethod::GFNFF;
     std::string opt_level = "loose"; // crude/sloppy/loose/lax/normal/tight/vtight/extreme
     int charge = 0;
-    int multiplicity = 1;           // passed as --uhf (mult-1) to xtb
+    int multiplicity = 0;           // 0 = infer from electron parity
     bool optimize_all = false;
     int threads = 4;                // xTB OpenMP threads (OMP_NUM_THREADS)
     std::vector<int> active_atoms;  // 0-based indices to optimize
@@ -43,6 +43,9 @@ struct OptimizeResult {
 std::vector<int> expand_scope(const Molecule& mol, const std::vector<int>& seeds, int shells);
 
 const char* xtb_method_name(XtbMethod method);
+
+// Lowest spin multiplicity consistent with the electron-count parity.
+int infer_multiplicity(const Molecule& mol, int charge);
 
 // Run geometry optimization with xTB.
 OptimizeResult optimize_geometry(const Molecule& input, const OptimizeOptions& options);

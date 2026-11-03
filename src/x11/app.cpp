@@ -444,10 +444,11 @@ void X11App::start_optimization(bool optimize_all, XtbMethod method, int charge,
     const char* method_name = xtb_method_name(method);
     char buf[128];
     if (fallback_full || opts.optimize_all)
-        snprintf(buf, sizeof(buf), "%s (%d atoms)", method_name, mol.size());
+        snprintf(buf, sizeof(buf), "%s (%d atoms, q=%d, m=%d)",
+                 method_name, mol.size(), charge, mult);
     else
-        snprintf(buf, sizeof(buf), "%s (%d/%d atoms)", method_name,
-                 static_cast<int>(opts.active_atoms.size()), mol.size());
+        snprintf(buf, sizeof(buf), "%s (%d/%d atoms, q=%d, m=%d)", method_name,
+                 static_cast<int>(opts.active_atoms.size()), mol.size(), charge, mult);
     opt.status_prefix = buf;
     set_status(opt.status_prefix + " starting...");
     opt_anim_next_ = std::chrono::steady_clock::now();
