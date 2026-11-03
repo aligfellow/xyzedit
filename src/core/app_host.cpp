@@ -29,6 +29,8 @@ static constexpr const char* kReadOnlyWarn = "Read mode - press i to edit";
 static constexpr const char* kOptRunningWarn = "Optimization running - please wait";
 static constexpr const char* kNoFramesWarn = "Not a multi-frame file";
 
+Molecule AppHost::clipboard_;
+
 // --- Shared utility methods ---
 
 void AppHost::redraw() {
@@ -77,6 +79,48 @@ bool AppHost::edits_allowed() {
         return false;
     }
     return true;
+}
+
+void AppHost::copy_selection() {
+    const auto sel = prune_selection(mol, get_selection());
+    if (sel.empty()) { set_warning("Select atoms to copy"); return; }
+
+    Molecule copied;
+    std::vector<int> remap(mol.size(), -1);
+    for (int idx : sel) {
+        if (remap[idx] >= 0) continue;
+        const auto& atom = mol.atoms[idx];
+        remap[idx] = copied.add_atom(atom.Z, atom.x, atom.y, atom.z);
+    }
+    for (int idx : sel)
+        for (int nb : mol.adj[idx])
+            if (remap[nb] >= 0 && remap[idx] < remap[nb])
+                copied.add_bond(remap[idx], remap[nb]);
+    clipboard_ = std::move(copied);
+    set_status("Copied " + std::to_string(clipboard_.size()) + " atoms");
+}
+
+void AppHost::paste_selection() {
+    if (!edits_allowed()) return;
+    if (clipboard_.empty()) { set_warning("No atoms copied"); return; }
+
+    const Vec3 old_center{get_view().center_x, get_view().center_y, get_view().center_z};
+    const bool was_empty = mol.empty();
+    Vec3 position;
+    clipboard_.centroid(position.x, position.y, position.z);
+    push_undo();
+    const auto result = add_fragment(mol, clipboard_, position);
+    if (!result.ok) { set_warning(result.msg); return; }
+    merge_pending = false;
+    add_pending = false;
+    swap_pending = false;
+    last_merge_start.reset();
+    last_merge_end.reset();
+    nudge_active_ = false;
+    finish_add(result, was_empty, old_center);
+    on_fragment_changed();
+    on_selection_changed();
+    set_status("Pasted " + std::to_string(clipboard_.size()) + " atoms");
 }
 
 // --- Read mode / chrome / playback ---
@@ -265,6 +309,9 @@ bool AppHost::dispatch_action(InputAction action) {
 
         case InputAction::GrowSelection:   { auto s = grow_selection(mol, get_selection(),  1); set_selection(s); on_selection_changed(); return true; }
         case InputAction::ShrinkSelection: { auto s = grow_selection(mol, get_selection(), -1); set_selection(s); on_selection_changed(); return true; }
+
+        case InputAction::CopySelection:  copy_selection(); return true;
+        case InputAction::PasteSelection: paste_selection(); return true;
 
         case InputAction::NudgePlus:  if (nudge_geometry(get_selection(),  1.0)) redraw(); return true;
         case InputAction::NudgeMinus: if (nudge_geometry(get_selection(), -1.0)) redraw(); return true;

@@ -67,6 +67,10 @@ inline const std::vector<HelpSection>& help_model() {
             "Enter/Bksp frame",
             "Space play, i edit",
             "@: repeat", "Ctrl+Z/Y undo",
+            "Ctrl/Cmd/Super+C",
+            "  copy atoms",
+            "Ctrl/Cmd/Super+V",
+            "  paste atoms",
             "R/Shift+L box", "L/M-drag rotate",
         }});
         return m;
@@ -153,6 +157,7 @@ inline std::string cli_help() {
         "  Ent/Bksp  Next/prev frame (read mode)\n"
         "  Space     Play/pause frames (read mode)\n"
         "  Ctrl+Z/Y  Undo/redo\n"
+        "  Ctrl/Cmd/Super+C/V  Copy/paste selected atoms across files/frames\n"
         "  R-drag or Shift+L-drag  Box-select\n"
         "  L/M-drag  Rotate\n";
 }

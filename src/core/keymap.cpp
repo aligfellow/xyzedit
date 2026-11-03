@@ -3,8 +3,13 @@
 namespace xyzedit {
 
 InputAction map_key(const KeyEvent& ev, AppMode mode) {
-    // Ctrl chords (undo/redo, etc.) are handled by the frontends, not here.
-    if (ev.ctrl) return InputAction::NoAction;
+    if (ev.ctrl) {
+        switch (ev.ch) {
+            case 'c': case 'C': return InputAction::CopySelection;
+            case 'v': case 'V': return InputAction::PasteSelection;
+            default: return InputAction::NoAction;
+        }
+    }
 
     if (mode == AppMode::Read) {
         switch (ev.special) {

@@ -166,6 +166,11 @@ bool raw_draw_scene(const RenderScene& scene, bool reduce_bands,
 KeyEvent fltk_key_event(int fl_key, const char* fl_text, bool ctrl) {
     KeyEvent ev;
     ev.ctrl = ctrl;
+    // Ctrl text may be a control byte rather than a printable letter.
+    if (ctrl && fl_key >= 'a' && fl_key <= 'z') {
+        ev.ch = static_cast<char>(fl_key);
+        return ev;
+    }
     switch (fl_key) {
         case FL_Up:    ev.special = SpecialKey::Up;    return ev;
         case FL_Down:  ev.special = SpecialKey::Down;  return ev;
@@ -481,9 +486,9 @@ int MolViewport::handle(int event) {
         case FL_KEYBOARD: {
             // Route view/interaction keys through the shared keymap + host dispatch, so
             // the FLTK and X11 frontends share one binding table. Keys that map to no
-            // action (':' , '@', 'h', Ctrl chords) bubble up to AppWindow::handle.
+            // action (':' , '@', 'h', undo/redo) bubble up to AppWindow::handle.
             if (!host_) return 0;
-            bool ctrl = (Fl::event_state() & FL_CTRL) != 0;
+            bool ctrl = (Fl::event_state() & (FL_CTRL | FL_META)) != 0;
             KeyEvent ev = fltk_key_event(Fl::event_key(), Fl::event_text(), ctrl);
             InputAction action = map_key(ev, host_->mode);
             if (action != InputAction::NoAction) return host_->dispatch_action(action) ? 1 : 0;
